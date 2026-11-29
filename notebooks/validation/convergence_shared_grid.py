@@ -125,7 +125,7 @@ def chi2_per_dataset(settings):
 grid_size = {}
 for label, settings in {"reference": REFERENCE, **CANDIDATES}.items():
     set_rebinning(**settings)
-    grid_size[label] = sum(len(like.Rebin_data.k_kms[key][0]) for keys in like.Rebin_data.groups
+    grid_size[label] = sum(len(like.Rebin_data.k_ikms[key][0]) for keys in like.Rebin_data.groups
                            for key in keys[:1])
     print(f"{label:>26s}: {grid_size[label]:5d} fine points at z = {like.data['DESIY1_QMLE3'].z[0]:.1f}")
 
@@ -194,7 +194,7 @@ fig, ax = plt.subplots(figsize=(8, 3.5))
 ax.plot(k, upper - lower, ".", ms=2, color="k", label="fine cells")
 for key, color in zip(like.data, ("C0", "C1")):
     data = like.data[key]
-    for lo, hi in zip(data.k_kms_min[0], data.k_kms_max[0]):
+    for lo, hi in zip(data.k_ikms_min[0], data.k_ikms_max[0]):
         ax.axvspan(lo, hi, ymin=0.0 if color == "C0" else 0.5, ymax=0.5 if color == "C0" else 1.0,
                    alpha=0.15, color=color, lw=0)
     ax.plot([], [], color=color, lw=6, alpha=0.3, label=key.replace("_", r"\_"))

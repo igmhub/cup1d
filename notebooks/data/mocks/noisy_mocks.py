@@ -90,19 +90,19 @@ gadget_noisy.plot_p1d()
 number_of_samples = 50
 redshift_index = 0
 realizations = eboss_fiducial.get_Pk_iz_perturbed(
-    eboss_fiducial.Pk_kms,
-    eboss_fiducial.cov_Pk_kms,
+    eboss_fiducial.P1D_kms,
+    eboss_fiducial.cov_P1D_kms,
     nsamples=number_of_samples,
     seed=0,
 )
 
-k_kms = eboss_fiducial.k_kms[redshift_index]
-p1d = eboss_fiducial.Pk_kms[redshift_index]
-sigma_p1d = np.sqrt(np.diag(eboss_fiducial.cov_Pk_kms[redshift_index]))
+k_ikms = eboss_fiducial.k_ikms[redshift_index]
+p1d = eboss_fiducial.P1D_kms[redshift_index]
+sigma_p1d = np.sqrt(np.diag(eboss_fiducial.cov_P1D_kms[redshift_index]))
 
-plt.errorbar(k_kms, p1d, sigma_p1d, fmt="o", label="fiducial")
+plt.errorbar(k_ikms, p1d, sigma_p1d, fmt="o", label="fiducial")
 for realization in realizations[redshift_index]:
-    plt.plot(k_kms, realization, color="k", alpha=0.1)
+    plt.plot(k_ikms, realization, color="k", alpha=0.1)
 plt.xlabel(r"$k\,[\mathrm{km}^{-1}\,\mathrm{s}]$")
 plt.ylabel(r"$P_\mathrm{1D}(k)$")
 plt.title(rf"$z={eboss_fiducial.z[redshift_index]:.1f}$")
@@ -116,17 +116,17 @@ plt.tight_layout()
 # %%
 number_of_samples = 1000
 realizations = eboss_fiducial.get_Pk_iz_perturbed(
-    eboss_fiducial.Pk_kms,
-    eboss_fiducial.cov_Pk_kms,
+    eboss_fiducial.P1D_kms,
+    eboss_fiducial.cov_P1D_kms,
     nsamples=number_of_samples,
     seed=1,
 )
 mean_p1d = realizations[redshift_index].mean(axis=0)
 measured_sigma_p1d = realizations[redshift_index].std(axis=0)
 
-plt.plot(k_kms, mean_p1d / p1d - 1, label="realization mean / fiducial - 1")
+plt.plot(k_ikms, mean_p1d / p1d - 1, label="realization mean / fiducial - 1")
 plt.plot(
-    k_kms,
+    k_ikms,
     measured_sigma_p1d / sigma_p1d,
     label=r"realization $\sigma_P$ / covariance $\sigma_P$",
 )

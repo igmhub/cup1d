@@ -20,14 +20,16 @@ def test_p1d_array_contract():
         validate_p1d_contract([0.001, 0.002], [1.0, 2.0], np.eye(3))
 
 
-def test_data_uses_canonical_names_with_shared_legacy_aliases():
+def test_data_uses_canonical_names_only():
     k_ikms = np.array([0.001, 0.002])
     P1D_kms = np.array([1.0, 2.0])
     covariance = np.eye(2)
     data = BaseDataP1D([3.0], [k_ikms], [P1D_kms], [covariance])
-    assert data.k_kms is data.k_ikms
-    assert data.Pk_kms is data.P1D_kms
-    assert data.cov_Pk_kms is data.cov_P1D_kms
+    np.testing.assert_array_equal(data.k_ikms[0], k_ikms)
+    np.testing.assert_array_equal(data.P1D_kms[0], P1D_kms)
+    np.testing.assert_array_equal(data.cov_P1D_kms[0], covariance)
+    for legacy in ("k_kms", "Pk_kms", "cov_Pk_kms", "full_Pk_kms", "covstat_P1D_kms"):
+        assert not hasattr(data, legacy)
     assert data.get_Pk_iz(0) is data.get_P1D_iz(0)
 
 
@@ -128,11 +130,11 @@ def test_rebinning_batch_matches_scalar_for_ragged_k_grids():
 
 
 def test_identity_rebinning_preserves_the_native_grid_and_spectral_shape():
-    native_k_kms = np.array([0.001, 0.003, 0.008])
-    data = SimpleNamespace(z=np.array([3.0]), k_kms=[native_k_kms])
+    native_k_ikms = np.array([0.001, 0.003, 0.008])
+    data = SimpleNamespace(z=np.array([3.0]), k_ikms=[native_k_ikms])
     rebin = Rebinning({"data": data}, k_rebin_factor=1)
 
-    np.testing.assert_array_equal(rebin.k_kms["data"][0], native_k_kms)
+    np.testing.assert_array_equal(rebin.k_ikms["data"][0], native_k_ikms)
     np.testing.assert_array_equal(rebin.cover["data"][0], np.eye(3))
     spectrum = np.array([1.0, 2.0, 4.0])
     np.testing.assert_array_equal(
@@ -146,16 +148,16 @@ def test_identity_rebinning_preserves_the_native_grid_and_spectral_shape():
 def test_emulator_grid_spans_rebinning_grid_and_interpolates_smooth_p1d():
     from cup1d.theory.projection import interpolate_p1d
 
-    k_kms = np.linspace(0.002, 0.03, 20)
+    k_ikms = np.linspace(0.002, 0.03, 20)
     data = SimpleNamespace(
         z=np.array([3.0]),
-        k_kms=[k_kms],
-        k_kms_min=[k_kms - 0.0007],
-        k_kms_max=[k_kms + 0.0007],
+        k_ikms=[k_ikms],
+        k_ikms_min=[k_ikms - 0.0007],
+        k_ikms_max=[k_ikms + 0.0007],
     )
-    assert Rebinning({"data": data}, k_rebin_factor=4).k_kms_emu["data"] is None
+    assert Rebinning({"data": data}, k_rebin_factor=4).k_ikms_emu["data"] is None
     rebin = Rebinning({"data": data}, k_rebin_factor=4, n_k_emu=32)
-    fine, coarse = rebin.k_kms["data"][0], rebin.k_kms_emu["data"][0]
+    fine, coarse = rebin.k_ikms["data"][0], rebin.k_ikms_emu["data"][0]
     assert len(coarse) == 32
     np.testing.assert_allclose(coarse[[0, -1]], fine[[0, -1]])
     np.testing.assert_allclose(np.diff(np.log(coarse)), np.log(coarse[1] / coarse[0]))

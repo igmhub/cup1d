@@ -40,17 +40,12 @@ CM2026 model. Inactive (the default), ``f_SiII W_SiII = 1``.
 
 import numpy as np
 
+from cup1d.constants import LINE_WAVELENGTHS_A, SPEED_OF_LIGHT_KMS
 from cup1d.models.contaminants.base_contaminants import Contaminant
 from cup1d.utils.batch import as_columns, as_redshift_rows
 
-C_KMS = 299792.458
-WAVELENGTHS = {
-    "Lya": 1215.67,
-    "SiIII": 1206.51,
-    "SiIIa": 1190.42,
-    "SiIIb": 1193.28,
-    "SiIIc": 1260.42,
-}
+C_KMS = SPEED_OF_LIGHT_KMS
+WAVELENGTHS = LINE_WAVELENGTHS_A
 # Species of each transition: beta and sigma are shared within a species.
 SPECIES = {"SiIII": "SiIII", "SiIIa": "SiII", "SiIIb": "SiII", "SiIIc": "SiII"}
 # Coefficient families: one bias per transition, beta and sigma per species.
@@ -64,12 +59,12 @@ def velocity_offset(line1, line2):
     return C_KMS * abs(np.log(WAVELENGTHS[line1] / WAVELENGTHS[line2]))
 
 
-def lya_metal_damping(k_kms, sigma_kms, form="gaussian"):
+def lya_metal_damping(k_ikms, sigma_kms, form="gaussian"):
     """Return the line-of-sight damping ``W(k_par)`` of a Lya x metal term.
 
     Parameters
     ----------
-    k_kms : array_like
+    k_ikms : array_like
         Parallel wavenumbers in s/km.
     sigma_kms : float
         Damping scale in km/s.
@@ -87,7 +82,7 @@ def lya_metal_damping(k_kms, sigma_kms, form="gaussian"):
     ValueError
         If ``form`` is unknown.
     """
-    x = np.asarray(k_kms, dtype=float) * sigma_kms
+    x = np.asarray(k_ikms, dtype=float) * sigma_kms
     if form == "sigmoid":
         return 2 - 2 / (1 + np.exp(-x))
     if form == "gaussian":
@@ -176,17 +171,17 @@ class SiKaiser(Contaminant):
             )
         return out
 
-    def p1d_terms(self, z, k_kms, moments, like_params=None):
+    def p1d_terms(self, z, k_ikms, moments, like_params=None):
         """Return each additive metal term at one redshift.
 
         Parameters
         ----------
         z : float
             Redshift.
-        k_kms : array_like
+        k_ikms : array_like
             Parallel wavenumbers in s/km.
         moments : mapping
-            Moments ``A0, A1, I0, I1, I2`` on ``k_kms`` in km/s, ``(n_k,)`` or
+            Moments ``A0, A1, I0, I1, I2`` on ``k_ikms`` in km/s, ``(n_k,)`` or
             ``(n_batch, n_k)``.
         like_params : mapping, optional
             Coefficient overrides.
@@ -198,7 +193,7 @@ class SiKaiser(Contaminant):
             ``"<line1>_<line2>"``, each already including ``2 cos(k dv)`` for
             crosses. Their sum is the additive contamination.
         """
-        k = np.asarray(k_kms, dtype=float)
+        k = np.asarray(k_ikms, dtype=float)
         A0, A1 = (np.asarray(moments[name], dtype=float) for name in ("A0", "A1"))
         I0, I1, I2 = (np.asarray(moments[name], dtype=float) for name in ("I0", "I1", "I2"))
         par = self.coefficients(z, like_params)
@@ -227,7 +222,7 @@ class SiKaiser(Contaminant):
             terms[m + "_" + n] = 2 * np.cos(k * dv) * metal_metal(m, n)
         return terms
 
-    def get_contamination(self, z, k_kms, mF=None, like_params=None, remove=None,
+    def get_contamination(self, z, k_ikms, mF=None, like_params=None, remove=None,
                           metal_moments=None):
         """Return the additive metal contamination of P1D in km/s.
 
@@ -235,7 +230,7 @@ class SiKaiser(Contaminant):
         ----------
         z : array_like
             Redshifts.
-        k_kms : sequence of ndarray
+        k_ikms : sequence of ndarray
             Per-redshift wavenumbers in s/km.
         mF : array_like, optional
             Unused; accepted for interface compatibility.
@@ -245,7 +240,7 @@ class SiKaiser(Contaminant):
             Term names (as returned by :meth:`p1d_terms`) mapped to true to
             omit them, in addition to ``self.exclude``.
         metal_moments : sequence of mapping
-            Per-redshift moments on ``k_kms``, ``(n_k,)`` or ``(n_batch, n_k)``.
+            Per-redshift moments on ``k_ikms``, ``(n_k,)`` or ``(n_batch, n_k)``.
 
         Returns
         -------
@@ -263,12 +258,12 @@ class SiKaiser(Contaminant):
                 "the Kaiser metal model needs metal moments from a ForestFlow "
                 "projection (cup1d.theory.projection.project_metal_moments)")
         remove = {} if remove is None else remove
-        z, k_kms = as_redshift_rows(z, k_kms)
+        z, k_ikms = as_redshift_rows(z, k_ikms)
         _, n_batch, scalar = as_columns(like_params)
         out = []
         for iz, zz in enumerate(z):
-            terms = self.p1d_terms(zz, k_kms[iz], metal_moments[iz], like_params)
-            total = np.zeros(len(k_kms[iz]) if scalar else (n_batch, len(k_kms[iz])))
+            terms = self.p1d_terms(zz, k_ikms[iz], metal_moments[iz], like_params)
+            total = np.zeros(len(k_ikms[iz]) if scalar else (n_batch, len(k_ikms[iz])))
             for name, term in terms.items():
                 if name not in self.exclude and not remove.get(name, False):
                     total = total + term

@@ -18,8 +18,8 @@
 #
 # This is the DR1 tutorial using the ForestFlow MPG emulator.  It is a
 # like-for-like counterpart of ``notebooks/tutorials/dr1.py``: the only
-# likelihood configuration change is ``emulator_label: forest_mpg_cinn`` (neural
-# network) or ``forest_mpg_gp`` (Gaussian process); choose below.
+# likelihood configuration change is ``emulator_label: forest_mpg_gp`` (ForestFlow's
+# Gaussian process, the only ForestFlow emulator used by cup1d).
 
 # %%
 # %load_ext autoreload
@@ -39,12 +39,10 @@ from cup1d.utils.utils import get_path_repo
 # ## Load P1D measurements and set likelihood
 
 # %%
-# EMULATOR_LABEL = "forest_mpg_cinn"  # or "forest_mpg_gp"
 # EMULATOR_LABEL = "forest_mpg_gp"
 # EMULATOR_LABEL = "forest_mpg_gp_no_inflate"
 EMULATOR_LABEL = "forest_mpg_gp_fixcosmo"
 config_names = {
-    "forest_mpg_cinn": "desi_dr1_tests/cm2026_base_forestmpgcinn.yaml",
     "forest_mpg_gp": "cm2026/cm2026_base_forestmpggp.yaml",
     "forest_mpg_gp_fixcosmo": "desi_dr1_tests/cm2026_base_forestmpggp_fixcosmo.yaml",
     "forest_mpg_gp_no_inflate": "desi_dr1_tests/cm2026_base_forestmpggp_no_inflate.yaml",

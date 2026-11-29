@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.linalg import cho_solve
 
-from cup1d.utils.rebinning import Rebinning
+from cup1d.utils.rebinning import K_REBIN_MARGIN, Rebinning
 
 from cup1d.models.observation import apply_observation_model, apply_resolution, dataset_nuisance, without_resolution
 from cup1d.theory.projection import PredictionGroup, PredictionRequest
@@ -71,7 +71,7 @@ class ExternalP1DLikelihood:
     the immutable :class:`PredictionRequest` contract.
     """
 
-    def __init__(self, data, model_cont, model_syst, cov_factor, emulator_covariance, fiducial_conversion, emu_cov_type="block", k_rebin_factor=1, configuration_id=None, include_logdet=False, syst_data_labels=None, shared_k_grid=True):
+    def __init__(self, data, model_cont, model_syst, cov_factor, emulator_covariance, fiducial_conversion, emu_cov_type="block", k_rebin_factor=1, configuration_id=None, include_logdet=False, syst_data_labels=None, shared_k_grid=True, k_rebin_margin=K_REBIN_MARGIN):
         """Initialize static data response, covariance, and prediction request.
 
         Parameters
@@ -83,7 +83,7 @@ class ExternalP1DLikelihood:
         cov_factor : mapping
             Redshift-dependent covariance scaling arrays.
         emulator_covariance : mapping
-            Emulator covariance metadata with ``zz_zk``, ``k_Mpc_zk``, and
+            Emulator covariance metadata with ``zz_zk``, ``k_iMpc_zk``, and
             ``cov_zk`` entries.
         fiducial_conversion : mapping or array-like
             Fiducial velocity-to-comoving conversion information used to
@@ -102,6 +102,9 @@ class ExternalP1DLikelihood:
         shared_k_grid : bool, default=True
             One fine grid per redshift for data sets with the same redshifts,
             as native ``args.shared_k_grid`` (:class:`Rebinning`).
+        k_rebin_margin : float, default=0.05
+            Extension of the fine grid beyond the first and last bin edges,
+            as native ``args.k_rebin_margin`` (:class:`Rebinning`).
 
         Raises
         ------
@@ -113,7 +116,8 @@ class ExternalP1DLikelihood:
         self.data, self.model_cont, self.model_syst = data, model_cont, model_syst
         if not isinstance(k_rebin_factor, int) or k_rebin_factor < 1 or not data:
             raise ValueError("nonempty data and positive integer rebin factor required")
-        self.Rebin_data = Rebinning(data, k_rebin_factor=k_rebin_factor, shared_k_grid=shared_k_grid)
+        self.Rebin_data = Rebinning(data, k_rebin_factor=k_rebin_factor, shared_k_grid=shared_k_grid,
+                                    k_rebin_margin=k_rebin_margin)
         self.cov_factor = {key: np.asarray(value) for key, value in cov_factor.items()}
         self.emu_cov_type, self.include_logdet = emu_cov_type, include_logdet
         self.syst_data_labels = None if syst_data_labels is None else tuple(syst_data_labels)
@@ -125,17 +129,17 @@ class ExternalP1DLikelihood:
             if value is None or value.shape != z_factors.shape or np.any(~np.isfinite(value)) or np.any(value < 0):
                 raise ValueError(f"invalid covariance scaling {name}")
         for key, dataset in data.items():
-            if dataset.full_Pk_kms is not None:
-                expected_z = np.concatenate([np.full(len(k), z) for z, k in zip(dataset.z, dataset.k_kms)])
-                if not np.array_equal(dataset.full_zs, expected_z) or not np.array_equal(dataset.full_k_kms, np.concatenate(dataset.k_kms)) or not np.array_equal(dataset.full_Pk_kms, np.concatenate(dataset.Pk_kms)):
+            if dataset.full_P1D_kms is not None:
+                expected_z = np.concatenate([np.full(len(k), z) for z, k in zip(dataset.z, dataset.k_ikms)])
+                if not np.array_equal(dataset.full_zs, expected_z) or not np.array_equal(dataset.full_k_ikms, np.concatenate(dataset.k_ikms)) or not np.array_equal(dataset.full_P1D_kms, np.concatenate(dataset.P1D_kms)):
                     raise ValueError(f"full data vector ordering differs from redshift blocks for {key}")
         if emu_cov_type not in {"diagonal", "block", "full"}:
             raise ValueError("unknown emulator covariance type")
-        for name in ("zz_zk", "k_Mpc_zk", "cov_zk"):
+        for name in ("zz_zk", "k_iMpc_zk", "cov_zk"):
             if name not in emulator_covariance:
                 raise ValueError(f"missing emulator covariance metadata {name}")
-        matrices = [matrix for dataset in data.values() for matrix in dataset.cov_Pk_kms]
-        matrices += [dataset.full_cov_Pk_kms for dataset in data.values() if dataset.full_Pk_kms is not None]
+        matrices = [matrix for dataset in data.values() for matrix in dataset.cov_P1D_kms]
+        matrices += [dataset.full_cov_P1D_kms for dataset in data.values() if dataset.full_P1D_kms is not None]
         matrices += [emulator_covariance["cov_zk"]]
         for matrix in matrices:
             matrix = np.asarray(matrix)
@@ -143,14 +147,14 @@ class ExternalP1DLikelihood:
             if matrix.ndim != 2 or matrix.shape[0] != matrix.shape[1] or not np.all(np.isfinite(matrix)) or not np.allclose(matrix, matrix.T, rtol=0, atol=tolerance):
                 raise ValueError("covariance must be finite and symmetric")
         Likelihood.set_icov(self, emulator_covariance, fiducial_conversion)
-        effective = [matrix for rows in self.cov_Pk_kms.values() for matrix in rows] + [matrix for matrix in self.full_cov_Pk_kms.values() if matrix is not None]
+        effective = [matrix for rows in self.cov_P1D_kms.values() for matrix in rows] + [matrix for matrix in self.full_cov_P1D_kms.values() if matrix is not None]
         for matrix in effective:
             tolerance = 1e-12 * max(np.max(np.abs(matrix)), np.finfo(float).tiny)
             if not np.all(np.isfinite(matrix)) or not np.allclose(matrix, matrix.T, rtol=0, atol=tolerance):
                 raise ValueError("effective covariance must be finite and symmetric")
         self.request = PredictionRequest(tuple(
-            PredictionGroup(key, self.Rebin_data.zs[key], self.Rebin_data.k_kms[key],
-                            k_coverage_ikms=[np.max(k) for k in data[key].k_kms])
+            PredictionGroup(key, self.Rebin_data.zs[key], self.Rebin_data.k_ikms[key],
+                            k_coverage_ikms=[np.max(k) for k in data[key].k_ikms])
             for key in data), configuration_id)
 
     def get_prediction_request(self):
@@ -209,11 +213,11 @@ class ExternalP1DLikelihood:
             k_rows = [np.asarray(k) for k in group.k_ikms]
             inds = [index[z] for z in group.redshifts]
             mean_flux = np.asarray(context.mean_flux)[inds]
-            M_of_z = np.asarray(context.dkms_diMpc)[inds]
+            dkms_diMpc = np.asarray(context.dkms_diMpc)[inds]
             moments = None if metal_moments is None else metal_moments[group.identifier]
             # contaminants once per group; each data set adds its resolution correction
             base = nuisance_parameters if len(keys) == 1 else without_resolution(nuisance_parameters)
-            observed, _ = apply_observation_model(self.model_cont, self.model_syst, zs, k_rows, rows, mean_flux, M_of_z, dataset_nuisance(keys[0], base, self.syst_data_labels), metal_moments=moments)
+            observed, _ = apply_observation_model(self.model_cont, self.model_syst, zs, k_rows, rows, mean_flux, dkms_diMpc, dataset_nuisance(keys[0], base, self.syst_data_labels), metal_moments=moments)
             for key in keys:
                 own = observed if len(keys) == 1 else apply_resolution(
                     self.model_syst, zs, k_rows, observed,
@@ -245,10 +249,10 @@ class ExternalP1DLikelihood:
         chi2, logdet, ndata = 0.0, 0.0, 0
         chi2_by_dataset, ndata_by_dataset = {}, {}
         for key, dataset in self.data.items():
-            if dataset.full_Pk_kms is not None:
-                diffs, factors = [dataset.full_Pk_kms - np.concatenate(predictions[key])], [self.full_chol_Pk_kms[key]]
+            if dataset.full_P1D_kms is not None:
+                diffs, factors = [dataset.full_P1D_kms - np.concatenate(predictions[key])], [self.full_chol_P1D_kms[key]]
             else:
-                diffs, factors = [data - model for data, model in zip(dataset.Pk_kms, predictions[key])], self.chol_Pk_kms[key]
+                diffs, factors = [data - model for data, model in zip(dataset.P1D_kms, predictions[key])], self.chol_P1D_kms[key]
             chi2_by_dataset[key], ndata_by_dataset[key] = 0.0, 0
             for diff, factor in zip(diffs, factors):
                 contribution, determinant = gaussian_residual(diff, factor)

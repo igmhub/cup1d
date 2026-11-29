@@ -15,6 +15,7 @@ The figures themselves are written by
 import os
 
 import numpy as np
+from lace.conventions import canonicalize_unit_keys
 
 CONTOUR_LEVELS = (0.68, 0.95)
 
@@ -90,7 +91,7 @@ def save_contours(x, y, folder, flag="", weights=None):
     return path
 
 
-def chain_summary(folder, samples, lnprob_max=None):
+def chain_summary(folder, samples, lnprob_max=None, contour_offsets=None):
     """Summary of a chain: best-fit chi2 and probability, star parameters.
 
     Parameters
@@ -101,6 +102,10 @@ def chain_summary(folder, samples, lnprob_max=None):
         Samples of the chain (star parameters as stored, i.e. blinded).
     lnprob_max : float, optional
         Highest log probability of the chain; compared with the saved best fit.
+    contour_offsets : mapping, optional
+        Offsets subtracted from the star parameters for the contour centre
+        (as in :func:`write_chain_products`); the quantiles keep the stored
+        values.
 
     Returns
     -------
@@ -120,10 +125,12 @@ def chain_summary(folder, samples, lnprob_max=None):
         lnprob_mle = -0.5 * data["fit"]["mle_chi2"]
     else:
         data = np.load(os.path.join(folder, "fitter_results.npy"), allow_pickle=True).item()
-        if "full_Pk_kms" in data["data"]:
-            out["ndata"] = data["data"]["full_Pk_kms"].shape[0]
+        # legacy products store the data under Pk_kms / full_Pk_kms
+        data["data"] = canonicalize_unit_keys(data["data"])
+        if "full_P1D_kms" in data["data"]:
+            out["ndata"] = data["data"]["full_P1D_kms"].shape[0]
         else:
-            out["ndata"] = int(sum(np.shape(pk)[0] for pk in data["data"]["Pk_kms"]))
+            out["ndata"] = int(sum(np.shape(pk)[0] for pk in data["data"]["P1D_kms"]))
         out["npar"] = data["fitter"]["mle_cube"].shape[0]
         lnprob_mle = data["fitter"]["lnprob_mle"]
     out["ndeg"] = out["ndata"] - out["npar"]
@@ -131,7 +138,9 @@ def chain_summary(folder, samples, lnprob_max=None):
     out["chi2"] = -2 * best
     out["prob_chi2"] = chi2_distribution.sf(out["chi2"], out["ndeg"])
 
-    contours = contour_polygons(samples.column("Delta2_star"), samples.column("n_star"), samples.weights)
+    offsets = contour_offsets or {}
+    contours = contour_polygons(samples.column("Delta2_star") - offsets.get("Delta2_star", 0.0),
+                                samples.column("n_star") - offsets.get("n_star", 0.0), samples.weights)
     inner = contours[CONTOUR_LEVELS[0]][0]
     out["delta2_star_2dcen"] = np.median(inner[0])
     out["nstar_2dcen"] = np.median(inner[1])
@@ -142,7 +151,7 @@ def chain_summary(folder, samples, lnprob_max=None):
     return out
 
 
-def write_chain_products(folder, out_folder=None, nburn_extra=0, thin=1):
+def write_chain_products(folder, out_folder=None, nburn_extra=0, thin=1, contour_offsets=None):
     """Write ``line_sigmas.npy``, ``line_sigmas_Asns.npy`` and ``summary.npy``.
 
     Parameters
@@ -156,6 +165,14 @@ def write_chain_products(folder, out_folder=None, nburn_extra=0, thin=1):
         Extra initial steps to discard.
     thin : int, default=1
         Keep every ``thin``-th step.
+    contour_offsets : mapping, optional
+        ``{"Delta2_star": ..., "n_star": ...}`` subtracted from the stored
+        star parameters before the (Delta2_star, n_star) contours and the
+        contour centre of the summary are computed. The DR1 products are
+        unblinded this way (offsets of
+        :func:`cup1d.postprocessing.literature.load_blinding_dr1`); without
+        offsets they keep the stored (blinded) values. The quantiles of the
+        summary always keep the stored values.
 
     Returns
     -------
@@ -167,9 +184,12 @@ def write_chain_products(folder, out_folder=None, nburn_extra=0, thin=1):
     out_folder = folder if out_folder is None else out_folder
     os.makedirs(out_folder, exist_ok=True)
     samples = PosteriorSamples.from_cup1d_folder(folder, nburn_extra=nburn_extra, thin=thin)
-    save_contours(samples.column("Delta2_star"), samples.column("n_star"), out_folder)
+    offsets = contour_offsets or {}
+    save_contours(samples.column("Delta2_star") - offsets.get("Delta2_star", 0.0),
+                  samples.column("n_star") - offsets.get("n_star", 0.0), out_folder)
     if "As" in samples and "ns" in samples:
         save_contours(samples.column("As"), samples.column("ns"), out_folder, flag="_Asns")
-    summary = chain_summary(folder, samples, lnprob_max=-float(np.min(samples.minuslogpost)))
+    summary = chain_summary(folder, samples, lnprob_max=-float(np.min(samples.minuslogpost)),
+                            contour_offsets=offsets)
     np.save(os.path.join(out_folder, "summary.npy"), summary)
     return summary

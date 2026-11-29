@@ -41,7 +41,9 @@ from cup1d.utils.utils import get_path_repo
 # %%
 config_path = (Path(get_path_repo("cup1d")) / "configs" / "cm2026" / "variations"
                / "global_all_QMLE3.yaml")
-args = Args.from_yaml(config_path, verbose=False)
+# the one-redshift-at-a-time fits have emulator inputs outside the training
+# hull at some redshifts: evaluate them there instead of rejecting them
+args = Args.from_yaml(config_path, verbose=False, hull_reject=False)
 pip = Analysis(args, create_output=False)
 
 # %%

@@ -63,13 +63,13 @@ axes = axes.reshape(-1)
 
 for iz, z in enumerate(baseline_data.z):
     axis = axes[iz]
-    k_baseline = baseline_data.k_kms[iz]
-    p_baseline = baseline_data.Pk_kms[iz]
+    k_baseline = baseline_data.k_ikms[iz]
+    p_baseline = baseline_data.P1D_kms[iz]
     for label, variation_data in variations.items():
-        k_variation = variation_data.k_kms[iz]
+        k_variation = variation_data.k_ikms[iz]
         mask = (k_baseline >= k_variation.min()) & (k_baseline <= k_variation.max())
         p_variation = np.interp(
-            k_baseline[mask], k_variation, variation_data.Pk_kms[iz]
+            k_baseline[mask], k_variation, variation_data.P1D_kms[iz]
         )
         axis.plot(k_baseline[mask], p_variation / p_baseline[mask] - 1, label=label)
     axis.set_title(rf"$z={z:.1f}$")
@@ -94,15 +94,15 @@ axes = axes.reshape(-1)
 
 for iz, z in enumerate(baseline_data.z):
     axis = axes[iz]
-    k_baseline = baseline_data.k_kms[iz]
-    sigma_baseline = np.sqrt(np.diag(baseline_data.cov_Pk_kms[iz]))
+    k_baseline = baseline_data.k_ikms[iz]
+    sigma_baseline = np.sqrt(np.diag(baseline_data.cov_P1D_kms[iz]))
     for label, variation_data in variations.items():
-        k_variation = variation_data.k_kms[iz]
+        k_variation = variation_data.k_ikms[iz]
         mask = (k_baseline >= k_variation.min()) & (k_baseline <= k_variation.max())
         sigma_variation = np.interp(
             k_baseline[mask],
             k_variation,
-            np.sqrt(np.diag(variation_data.cov_Pk_kms[iz])),
+            np.sqrt(np.diag(variation_data.cov_P1D_kms[iz])),
         )
         axis.plot(
             k_baseline[mask],

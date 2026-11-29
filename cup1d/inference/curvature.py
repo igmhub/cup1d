@@ -14,7 +14,7 @@ unit-cube coordinates. This module holds the pieces every caller needs:
 * :data:`FLAT_PRIOR_CURVATURE`: flat priors as Gaussians of the same variance.
 
 :meth:`cup1d.inference.fitter.Fitter.estimate_mle_errors` (native fits) and
-``lya_interface.diagnostics.estimate_local_errors`` (Cobaya graphs, which add
+``lya_interface.errors.estimate_local_errors`` (Cobaya graphs, which add
 Vega blocks and Cobaya priors) both build on them.
 """
 
@@ -56,8 +56,8 @@ def p1d_blocks(likelihood, zmask=None):
     likelihood : object
         ``cup1d.likelihood.likelihood.Likelihood`` or
         ``cup1d.likelihood.external.ExternalP1DLikelihood``: exposes ``data``
-        and the Cholesky factors ``chol_Pk_kms[key][iz]`` and
-        ``full_chol_Pk_kms[key]``.
+        and the Cholesky factors ``chol_P1D_kms[key][iz]`` and
+        ``full_chol_P1D_kms[key]``.
     zmask : array-like, optional
         Redshifts to keep (absolute tolerance 1e-3). Selecting redshifts uses
         per-redshift blocks, as the likelihood does.
@@ -67,7 +67,7 @@ def p1d_blocks(likelihood, zmask=None):
     list of P1DBlock
     """
     blocks = []
-    full_factors = getattr(likelihood, "full_chol_Pk_kms", {}) or {}
+    full_factors = getattr(likelihood, "full_chol_P1D_kms", {}) or {}
     for key, data in likelihood.data.items():
         z = np.asarray(data.z)
         if zmask is None:
@@ -78,10 +78,10 @@ def p1d_blocks(likelihood, zmask=None):
         if len(indices) == 0:
             continue
         full = full_factors.get(key)
-        if zmask is None and full is not None and getattr(data, "full_Pk_kms", None) is not None:
+        if zmask is None and full is not None and getattr(data, "full_P1D_kms", None) is not None:
             blocks.append(P1DBlock(key, tuple(int(i) for i in indices), full))
         else:
-            blocks += [P1DBlock(key, (int(i),), likelihood.chol_Pk_kms[key][i]) for i in indices]
+            blocks += [P1DBlock(key, (int(i),), likelihood.chol_P1D_kms[key][i]) for i in indices]
     if not blocks:
         raise ValueError("no P1D data selected")
     return blocks

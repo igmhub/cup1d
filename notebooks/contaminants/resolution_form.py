@@ -82,7 +82,7 @@ fig, axes = plt.subplots(1, 2, figsize=(11, 4.5), sharey=True)
 colors = plt.cm.viridis(np.linspace(0, 1, len(zs)))
 for ax, r_label in zip(axes, ("prior edges", "best fit")):
     for iz, z in enumerate(zs):
-        k = np.asarray(data.k_kms[iz])
+        k = np.asarray(data.k_ikms[iz])
         values = (-0.1, 0.1) if r_label == "prior edges" else (r_best[iz],)
         for r in values:
             ax.plot(k, resolution_correction(r, z, k, "exponential"), color=colors[iz])
@@ -95,7 +95,7 @@ plt.show()
 
 print("x = 2 R_coeff R^2 k^2 at the largest k of each redshift, for R_coeff = 0.1:")
 for iz, z in enumerate(zs):
-    print(f"  z = {z:.1f}: x = {2 * 0.1 * get_Rz_Naim(z) ** 2 * np.max(data.k_kms[iz]) ** 2:.3f}")
+    print(f"  z = {z:.1f}: x = {2 * 0.1 * get_Rz_Naim(z) ** 2 * np.max(data.k_ikms[iz]) ** 2:.3f}")
 
 # %% [markdown]
 # ## $\chi^2$ of the best fit with each form

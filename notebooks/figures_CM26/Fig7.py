@@ -48,7 +48,7 @@ pip = Analysis(args, create_output=False)
 data = next(iter(pip.like.data.values()))
 
 # %%
-npoints = np.array([len(k) for k in data.k_kms])
+npoints = np.array([len(k) for k in data.k_ikms])
 npoints
 
 # %% [markdown]

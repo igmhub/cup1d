@@ -8,6 +8,8 @@ from copy import deepcopy
 from pathlib import Path
 
 import numpy as np
+
+from cup1d.postprocessing.style import styled
 from lace.cosmo.cosmology import Cosmology
 from lace.cosmo.rescale_cosmology import RescaledCosmology
 
@@ -471,6 +473,7 @@ class CosmoScalingPlotter:
             return rf"$\sum m_\nu={value:.2f}$ eV"
         return rf"$\Omega_\mathrm{{cdm}}h^2={value:.3f}$"
 
+    @styled
     def plot(
         self,
         parameter,
@@ -603,6 +606,7 @@ class CosmoScalingPlotter:
         np.save(path, data)
         return path
 
+    @styled
     def plot_fiducial(self):
         """Plot the fiducial dimensionless velocity-space P1D.
 
@@ -627,6 +631,7 @@ class CosmoScalingPlotter:
         )
         return fig, ax
 
+    @styled
     def plot_matched_detail(self, parameter):
         """Compare two- and three-parameter linear matching residuals.
 

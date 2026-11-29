@@ -35,8 +35,8 @@
 # CAMB's comoving upper limit is increased automatically if required to cover
 # sqrt(k_parallel^2 + k_perp^2) for any background.
 #
-# D=H(z)/(1+z) differs by background: k_Mpc=D*k_kms, P3D_kms=D^3*P3D_Mpc,
-# whereas P1D_kms=D*P1D_Mpc. Damping exp[-(k_kms/0.4)^2] applies to total k
+# D=H(z)/(1+z) differs by background: k_iMpc=D*k_ikms, P3D_kms=D^3*P3D_Mpc,
+# whereas P1D_kms=D*P1D_Mpc. Damping exp[-(k_ikms/0.4)^2] applies to total k
 # before projection. Direct evaluation avoids the old tabulation endpoint
 # clamping. The original 99-point integral changed residuals by up to 3.9e-4
 # relative to 397 points, so this notebook uses 397 points. Set n_k_perp=99

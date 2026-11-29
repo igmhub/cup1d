@@ -72,10 +72,10 @@ hcd_model.get_A_damp(z=10)
 # Plot the fiducial multiplicative correction at the reference redshift.
 
 # %%
-k_kms = np.linspace(0.001, 0.02, 1000)
-contamination = hcd_model.get_contamination(z=3, k_kms=k_kms)
+k_ikms = np.linspace(0.001, 0.02, 1000)
+contamination = hcd_model.get_contamination(z=3, k_ikms=k_ikms)
 fig, ax = plt.subplots()
-ax.plot(k_kms, contamination)
+ax.plot(k_ikms, contamination)
 ax.axhline(1, color="k", linestyle=":")
 ax.set(xlabel=r"$k_\parallel$ [s/km]", ylabel="HCD contamination", ylim=(0.9, 1.2))
 
@@ -91,13 +91,13 @@ hcd_model_test = HCD_Model_McDonald2005(ln_A_damp_coeff=[1, -0.1])
 # easily seen by keeping the same vertical range in each panel.
 
 # %%
-k_kms = np.linspace(0.001, 0.03, 1000)
+k_ikms = np.linspace(0.001, 0.03, 1000)
 fig, axes = plt.subplots(1, 3, figsize=(12, 3.5), sharey=True)
 for redshift, ax in zip([2, 3, 4], axes):
-    fiducial_contamination = hcd_model.get_contamination(redshift, k_kms)
-    test_contamination = hcd_model_test.get_contamination(redshift, k_kms)
-    ax.plot(k_kms, fiducial_contamination, label="one coefficient")
-    ax.plot(k_kms, test_contamination, label="two coefficients")
+    fiducial_contamination = hcd_model.get_contamination(redshift, k_ikms)
+    test_contamination = hcd_model_test.get_contamination(redshift, k_ikms)
+    ax.plot(k_ikms, fiducial_contamination, label="one coefficient")
+    ax.plot(k_ikms, test_contamination, label="two coefficients")
     ax.axhline(1, color="k", linestyle=":")
     ax.set_title(f"z = {redshift}")
     ax.set_xlabel(r"$k_\parallel$ [s/km]")

@@ -104,14 +104,14 @@ class HCD_BOSS(Contaminant):
             Gauss_priors=Gauss_priors,
         )
 
-    def get_contamination(self, z, k_kms, like_params=None):
+    def get_contamination(self, z, k_ikms, like_params=None):
         """BOSS-like HCD multiplicative correction on velocity k grids.
 
         Parameters
         ----------
         z : array-like
             Redshifts.
-        k_kms : sequence of ndarray
+        k_ikms : sequence of ndarray
             Per-redshift wavenumbers in s/km.
         like_params : mapping, optional
             Scalar values (one point) or columns of shape ``(n_batch,)``.
@@ -122,8 +122,8 @@ class HCD_BOSS(Contaminant):
             One array per redshift: ``(n_k,)`` for one point,
             ``(n_batch, n_k)`` for a batch.
         """
-        z, k_kms = as_redshift_rows(z, k_kms)
+        z, k_ikms = as_redshift_rows(z, k_ikms)
         values, scalar = self.histories(z, like_params, null="exp")
-        output = [fun_cont(values["HCD_damp1"][:, iz, None], k_kms[iz][None, :]) for iz in range(len(z))]
+        output = [fun_cont(values["HCD_damp1"][:, iz, None], k_ikms[iz][None, :]) for iz in range(len(z))]
         return unbatch(output, scalar)
 

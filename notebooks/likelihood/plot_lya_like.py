@@ -31,7 +31,7 @@
 # - Given an input cosmological model, it computes the parameters describing
 #   the linear power spectrum (linP).
 # - Given a set of linP parameters, it evaluates a precomputed likelihood.
-#   Here these are Gaussian approximations in ($\Delta_\star^2$, $n_\star$): the
+#   Here these are Gaussian approximations in ($\Delta^2_\star$, $n_\star$): the
 #   amplitude and slope of the linear power at $z_\star=3$ and
 #   $k_\star=0.009\,\mathrm{s/km}$.
 
@@ -55,7 +55,7 @@ from lace.cosmo import cosmology
 # ### Compare published constraints, including DESI DR1
 #
 # McDonald et al. (2005) is only approximately Gaussian.  The DESI DR1
-# Gaussian is defined by $\Delta_\star^2=0.379\pm0.032$,
+# Gaussian is defined by $\Delta^2_\star=0.379\pm0.032$,
 # $n_\star=-2.309\pm0.019$, and their correlation $r=-0.1738$, all at the
 # common pivot.
 
@@ -94,7 +94,7 @@ ax.grid()
 ax.legend(loc="upper left")
 ax.set_title(r"Linear-power constraints at ($z_\star=3$, $k_\star=0.009$ s/km)")
 ax.set_xlabel(r"$n_\star$")
-ax.set_ylabel(r"$\Delta_\star^2$")
+ax.set_ylabel(r"$\Delta^2_\star$")
 
 # %% [markdown]
 # ### Palanque-Delabrouille et al. (2015) view
@@ -111,7 +111,7 @@ ax.set(xlim=(0.14, 0.44), ylim=(-2.41, -2.29))
 ax.grid()
 ax.legend(loc="upper left")
 ax.set_title(r"Linear-power constraints at ($z_\star=3$, $k_\star=0.009$ s/km)")
-ax.set_xlabel(r"$\Delta_\star^2$")
+ax.set_xlabel(r"$\Delta^2_\star$")
 ax.set_ylabel(r"$n_\star$")
 
 # %% [markdown]
@@ -128,7 +128,7 @@ ax.set(xlim=(0.24, 0.42), ylim=(-2.36, -2.3))
 ax.grid()
 ax.legend(loc="upper left")
 ax.set_title(r"Linear-power constraints at ($z_\star=3$, $k_\star=0.009$ s/km)")
-ax.set_xlabel(r"$\Delta_\star^2$")
+ax.set_xlabel(r"$\Delta^2_\star$")
 ax.set_ylabel(r"$n_\star$")
 
 # %% [markdown]
@@ -168,7 +168,7 @@ ax.set(xlim=(0.2, 0.45), ylim=(-2.4, -2.28))
 ax.grid()
 ax.legend(loc="upper left")
 ax.set_title(r"Linear-power constraints at ($z_\star=3$, $k_\star=0.009$ s/km)")
-ax.set_xlabel(r"$\Delta_\star^2$")
+ax.set_xlabel(r"$\Delta^2_\star$")
 ax.set_ylabel(r"$n_\star$")
 
 # %%

@@ -32,7 +32,9 @@ from cup1d.postprocessing.literature import dr1_chain_directory
 from cup1d.postprocessing.p1d import P1DPlotter, p1d_figure_data, plot_p1d_bins
 
 # %%
-args = Args.from_baseline()
+# the paper best fit has emulator inputs outside the training hull at some
+# redshifts: evaluate it there instead of rejecting it
+args = Args.from_baseline(hull_reject=False)
 pip = Analysis(args, create_output=False)
 
 # %% [markdown]

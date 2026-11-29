@@ -5,6 +5,15 @@ from cup1d.theory.theory import Theory
 from cup1d.models.observation import apply_observation_model
 
 
+
+def _kaiser_defaults():
+    """Otypes and flat priors of the Kaiser families in the CM2026 defaults YAML."""
+    from cup1d.configuration import make_cm2026_defaults
+    from cup1d.models.contaminants.metals.si_kaiser import FAMILIES
+
+    cont = make_cm2026_defaults()["fid_cont"]
+    return {name: cont[name + "_otype"] for name in FAMILIES}, cont["flat_priors"]
+
 class Contaminants:
     def get_contamination(self,zs,ks,flux,M,**kwargs):
         return {name:[np.full(len(k),v) for k in ks] for name,v in
@@ -115,7 +124,6 @@ def test_coverage_is_checked_at_data_bin_centres():
 @pytest.mark.parametrize("rule", ["k_perp", "k_mu"])
 def test_kaiser_metal_moments_equal_direct_projection_of_contaminated_p3d(rule, damping):
     """Moments + SiKaiser reproduce the k_perp integral of the full contaminated P3D."""
-    from cup1d.configuration.args import Args
     from cup1d.theory.projection import PredictionGroup, PredictionRequest, _quadrature, make_integrator, project_arinyo_request, project_metal_moments
     from cup1d.models.contaminants.metals.si_kaiser import SiKaiser, lya_metal_damping, velocity_offset
     from forestflow.model.arinyo import ArinyoModel
@@ -129,8 +137,8 @@ def test_kaiser_metal_moments_equal_direct_projection_of_contaminated_p3d(rule, 
 
     z = 2.5
     snapshot = ProjectionCosmology()
-    k_kms = np.geomspace(1e-3, 0.03, 40)
-    request = PredictionRequest((PredictionGroup("fixture", (z,), (tuple(k_kms),)),), "fixture")
+    k_ikms = np.geomspace(1e-3, 0.03, 40)
+    request = PredictionRequest((PredictionGroup("fixture", (z,), (tuple(k_ikms),)),), "fixture")
     arinyo = {z: dict(bias=-.15, bias_eta=-.2, q1=.2, q2=.01, kvav=.5, av=.3, bv=1.2, kp=8.)}
     projection = ({"rule": "k_mu", "k_perp_max_iMpc": 10.} if rule == "k_mu"
                   else {"rule": "k_perp", "n_k_perp": 120, "k_perp_max_iMpc": 10.})
@@ -143,19 +151,19 @@ def test_kaiser_metal_moments_equal_direct_projection_of_contaminated_p3d(rule, 
               "sig_SiIII": [np.log(80.)], "sig_SiII": [np.log(150.)],
               "f_SiIIxSiII": [0.0], "sig_SiIIxSiII": [-20.0]}  # inactive SiII x SiII factor
     prop_coeffs = {}
-    for name, otype in Args._KAISER_OTYPES.items():
+    for name, otype in _kaiser_defaults()[0].items():
         prop_coeffs[name + "_ztype"] = "pivot"
         prop_coeffs[name + "_otype"] = otype
-    metals = SiKaiser(coeffs=coeffs, prop_coeffs=prop_coeffs, flat_priors=Args._CONT_FLAT_PRIORS,
+    metals = SiKaiser(coeffs=coeffs, prop_coeffs=prop_coeffs, flat_priors=_kaiser_defaults()[1],
                       damping=damping)
     assert np.isclose(metals.coefficients(z)["SiIII"][0], -0.02)
-    contaminated = lya + metals.get_contamination([z], [k_kms], metal_moments=[moments])[0]
+    contaminated = lya + metals.get_contamination([z], [k_ikms], metal_moments=[moments])[0]
 
     # Direct: build the contaminated P3D on the same quadrature and integrate it.
     M = float(snapshot.get_dkms_diMpc(np.array([z]))[0])
     model = ArinyoModel(fiducial_cosmology=snapshot)
     linear = LinearTheoryGrid(z=np.array([z]), cosmology=snapshot)
-    k_par = (k_kms * M)[None, :]
+    k_par = (k_ikms * M)[None, :]
     k3d, mu, integrate = _quadrature(integrator, k_par)
     k_par = k_par[..., None]
     mu2 = mu**2
@@ -183,7 +191,6 @@ def test_kaiser_metal_moments_equal_direct_projection_of_contaminated_p3d(rule, 
 
 def test_kaiser_sii_x_sii_factor_acts_only_on_sii_x_sii_terms():
     """f_SiIIxSiII and sig_SiIIxSiII rescale and decorrelate only the SiII x SiII terms."""
-    from cup1d.configuration.args import Args
     from cup1d.models.contaminants.metals.si_kaiser import SPECIES, SiKaiser
 
     k = np.geomspace(1e-3, 0.03, 7)
@@ -193,14 +200,14 @@ def test_kaiser_sii_x_sii_factor_acts_only_on_sii_x_sii_terms():
               "b_SiIIc": [np.log(0.012)], "beta_SiIII": [0.7], "beta_SiII": [1.1],
               "sig_SiIII": [np.log(80.)], "sig_SiII": [np.log(150.)]}
     prop_coeffs = {}
-    for name, otype in Args._KAISER_OTYPES.items():
+    for name, otype in _kaiser_defaults()[0].items():
         prop_coeffs[name + "_ztype"] = "pivot"
         prop_coeffs[name + "_otype"] = otype
 
     def terms(f, sigma):
         extra = {"f_SiIIxSiII": [np.log(f)], "sig_SiIIxSiII": [np.log(sigma)]}
         model = SiKaiser(coeffs=coeffs | extra, prop_coeffs=prop_coeffs,
-                         flat_priors=Args._CONT_FLAT_PRIORS)
+                         flat_priors=_kaiser_defaults()[1])
         return model.p1d_terms(2.5, k, moments)
 
     base = terms(1.0, np.exp(-20.0))
@@ -234,13 +241,12 @@ def test_coefficient_families_match_exactly_not_by_substring():
     """sig_SiII and sig_SiIIxSiII keep their own priors, counts and overrides."""
     from copy import deepcopy
 
-    from cup1d.configuration.args import Args
     from cup1d.models.contaminants.metals.si_kaiser import FAMILIES, SiKaiser
 
-    priors = deepcopy(Args._CONT_FLAT_PRIORS)
+    priors = deepcopy(_kaiser_defaults()[1])
     priors["sig_SiIIxSiII"] = [[-1, 1], [1.0, 6.0]]  # sig_SiII precedes it with [0, 7]
     prop_coeffs = {}
-    for name, otype in Args._KAISER_OTYPES.items():
+    for name, otype in _kaiser_defaults()[0].items():
         prop_coeffs[name + "_ztype"] = "interp_lin"
         prop_coeffs[name + "_otype"] = otype
         prop_coeffs[name + "_znodes"] = [2.2, 3.0]

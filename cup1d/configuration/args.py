@@ -41,119 +41,20 @@ def get_training_set(emulator_label):
 class Args:
     """Analysis arguments resolved from CM2026 defaults and YAML overrides.
 
-    Most analysis choices originate in YAML. Stable package-level choices,
-    including broad cosmological prior limits, are internal defaults and can
-    still be overridden with an optional YAML ``cosmo_priors`` section.
+    Every analysis choice originates in YAML: the CM2026 defaults file
+    (``configs/cm2026/cm2026_defaults.yaml``, or the synthetic one) merged
+    with the user's overrides. This includes the modelling tables of each
+    model section (``fiducial_values``, ``null_values``, ``flat_priors``,
+    ``const_otype_defaults``) and the broad cosmological prior limits
+    (``cosmo_priors``).
     """
 
-    _CONT_PARAMS = {
-        "f_Lya_SiIII": [0, -20.0], "s_Lya_SiIII": [0, 2.1],
-        "f_Lya_SiII": [0, -20.0], "s_Lya_SiII": [0, 2.1],
-        "f_SiIIa_SiIIb": [0, -20.0], "s_SiIIa_SiIIb": [0, 0.1],
-        "f_SiIIa_SiIII": [0, 0.0], "f_SiIIb_SiIII": [0, 0.0],
-        "HCD_damp1": [0, -20.0], "HCD_damp2": [0, -20.0],
-        "HCD_damp3": [0, -20.0], "HCD_damp4": [0, -20.0],
-        "HCD_const": [0, 0.0],
-        # Kaiser silicon model (metal_model_type: Kaiser): |bias| per
-        # transition, beta and line-of-sight decorrelation (km/s) per species.
-        "b_SiIII": [0, -20.0], "b_SiIIa": [0, -20.0],
-        "b_SiIIb": [0, -20.0], "b_SiIIc": [0, -20.0],
-        "beta_SiIII": [0, 0.5], "beta_SiII": [0, 0.5],
-        "sig_SiIII": [0, -20.0], "sig_SiII": [0, -20.0],
-        # Optional SiII x SiII amplitude factor and decorrelation (km/s).
-        "f_SiIIxSiII": [0, 0.0], "sig_SiIIxSiII": [0, -20.0],
-    }
-    _SYST_PARAMS = {"R_coeff": [0, 0.0]}
-    # Default history types of the Kaiser silicon families when the
-    # configuration does not set them (inactive: pivot, no free nodes).
-    _KAISER_OTYPES = {"b_SiIII": "exp", "b_SiIIa": "exp", "b_SiIIb": "exp",
-                      "b_SiIIc": "exp", "beta_SiIII": "const", "beta_SiII": "const",
-                      "sig_SiIII": "exp", "sig_SiII": "exp",
-                      "f_SiIIxSiII": "exp", "sig_SiIIxSiII": "exp"}
-    _CONT_FLAT_PRIORS = {
-        "f_Lya_SiIII": [[-1, 1], [-6, -2]],
-        "s_Lya_SiIII": [[-1, 1], [2, 7]],
-        "f_Lya_SiII": [[-1, 1], [-6, -2]],
-        "s_Lya_SiII": [[-1, 1], [2, 7]],
-        "f_SiIIa_SiIIb": [[-1, 4], [-3, 3]],
-        "s_SiIIa_SiIIb": [[-1, 3], [0, 7.5]],
-        "f_SiIIa_SiIII": [[-1, 2], [-1, 3]],
-        "f_SiIIb_SiIII": [[-1, 1], [-1, 5]],
-        "HCD_damp1": [[-0.5, 0.5], [-10.0, -0.03]],
-        "HCD_damp2": [[-0.5, 0.5], [-10.0, -1.0]],
-        "HCD_damp3": [[-0.5, 0.5], [-10.0, -1.0]],
-        "HCD_damp4": [[-0.5, 0.5], [-10.0, -1.0]],
-        "HCD_const": [[-1, 1], [-0.2, 0.2]],
-        # ln|b| and ln(sigma / km/s) with exp otype; beta with const otype.
-        "b_SiIII": [[-1, 1], [-12.0, -2.0]],
-        "b_SiIIa": [[-1, 1], [-12.0, -2.0]],
-        "b_SiIIb": [[-1, 1], [-12.0, -2.0]],
-        "b_SiIIc": [[-1, 1], [-12.0, -2.0]],
-        "beta_SiIII": [[-1, 1], [0.0, 3.0]],
-        "beta_SiII": [[-1, 1], [0.0, 3.0]],
-        "sig_SiIII": [[-1, 1], [0.0, 7.0]],
-        "sig_SiII": [[-1, 1], [0.0, 7.0]],
-        "f_SiIIxSiII": [[-1, 1], [-5.0, 5.0]],
-        "sig_SiIIxSiII": [[-1, 1], [0.0, 7.0]],
-    }
-    _FIDUCIAL_VALUES = {
-        "fid_igm": {"tau_eff": 0.0, "sigT_kms": 1.0, "gamma": 1.0, "kF_kms": 1.0},
-        "fid_cont": {
-            "f_Lya_SiIII": -4.0, "s_Lya_SiIII": 5.0,
-            "f_Lya_SiII": -4.0, "s_Lya_SiII": 5.5,
-            "f_SiIIa_SiIIb": 0.5, "s_SiIIa_SiIIb": 4.0,
-            "f_SiIIa_SiIII": 1.0, "f_SiIIb_SiIII": 1.0,
-            "HCD_damp1": -1.4, "HCD_damp2": -6.0,
-            "HCD_damp3": -5.0, "HCD_damp4": -5.0, "HCD_const": 0.0,
-            # ln|b| of the DESI DR2 Lya BAO baseline metal biases (Vega,
-            # z=2.33), beta = 0.5 and ln(100 km/s).
-            "b_SiIII": -4.906, "b_SiIIa": -5.259,
-            "b_SiIIb": -6.032, "b_SiIIc": -5.382,
-            "beta_SiIII": 0.5, "beta_SiII": 0.5,
-            "sig_SiIII": 4.605, "sig_SiII": 4.605,
-            # SiII x SiII factor 1 and ln(100 km/s)
-            "f_SiIIxSiII": 0.0, "sig_SiIIxSiII": 4.605,
-        },
-        "fid_syst": {"R_coeff": 0.0},
-    }
-    _NULL_VALUES = {
-        "tau_eff": 0.0, "sigT_kms": 1.0, "gamma": 1.0, "kF_kms": 1.0,
-        "f_Lya_SiIII": -10.0, "s_Lya_SiIII": 2.1,
-        "f_Lya_SiII": -10.0, "s_Lya_SiII": 2.1,
-        "f_SiIIa_SiIIb": -10.0, "s_SiIIa_SiIIb": 0.1,
-        "f_SiIIa_SiIII": 0.0, "f_SiIIb_SiIII": 0.0,
-        "HCD_damp1": -10.0, "HCD_damp2": -10.0,
-        "HCD_damp3": -10.0, "HCD_damp4": -10.0,
-        "HCD_const": 0.0, "R_coeff": 0.0,
-        # Not free: negligible metals (exp(-20)), beta fixed to 0.5, no
-        # decorrelation (sigma = exp(-20) km/s) and SiII x SiII factor 1.
-        "b_SiIII": -20.0, "b_SiIIa": -20.0, "b_SiIIb": -20.0, "b_SiIIc": -20.0,
-        "beta_SiIII": 0.5, "beta_SiII": 0.5,
-        "sig_SiIII": -20.0, "sig_SiII": -20.0,
-        "f_SiIIxSiII": 0.0, "sig_SiIIxSiII": -20.0,
-    }
-    # Defaults of families whose history is linear (otype: const) although
-    # the tables above are written for their logarithmic (exp) default. They
-    # replace the flat prior, the fiducial value and the null value when the
-    # configuration sets ``<family>_otype: const``.
-    # HCD amplitudes: physical lower bound 0 and upper bounds as the exp
-    # priors (exp(-0.03), exp(-1)). Fiducials are exp of the exp fiducials.
-    # Slopes of pivot histories may change the amplitude by its full range.
-    _CONST_OTYPE_DEFAULTS = {
-        "HCD_damp1": {"prior": [[-0.97, 0.97], [0.0, 0.97]], "fiducial": 0.25, "null": 0.0},
-        "HCD_damp2": {"prior": [[-0.37, 0.37], [0.0, 0.37]], "fiducial": 0.0025, "null": 0.0},
-        "HCD_damp3": {"prior": [[-0.37, 0.37], [0.0, 0.37]], "fiducial": 0.0067, "null": 0.0},
-        "HCD_damp4": {"prior": [[-0.37, 0.37], [0.0, 0.37]], "fiducial": 0.0067, "null": 0.0},
-    }
-    _COSMO_PRIORS = {
-        "ombh2": [0.018, 0.026],
-        "omch2": [0.10, 0.14],
-        "As": None,
-        "ns": None,
-        "mnu": [0.0, 1.0],
-        "nrun": None,
-        "H0": [50.0, 100.0],
-    }
+    # Every modelling table (flat priors, fiducial and null values, linear-otype
+    # defaults, cosmological prior limits) comes from the defaults YAML:
+    # ``fid_igm``/``fid_cont``/``fid_syst`` keys ``fiducial_values``,
+    # ``null_values``, ``flat_priors`` and ``const_otype_defaults``, and the
+    # top-level ``cosmo_priors``. Args holds no physics tables.
+    _TABLE_KEYS = ("fiducial_values", "null_values", "flat_priors", "const_otype_defaults")
 
     def __init__(self, synthetic=False, **options):
         """Resolve CM2026 defaults and programmatic overrides.
@@ -185,9 +86,6 @@ class Args:
         self.synthetic = synthetic
         factory = make_cm2026_synth_defaults if synthetic else make_cm2026_defaults
         defaults = factory()
-        # Keep stable broad limits out of the baseline YAML while allowing a
-        # dedicated YAML overlay to override individual entries.
-        defaults["cosmo_priors"] = deepcopy(self._COSMO_PRIORS)
         config = apply_overrides(
             defaults, options, verbose=False, warn_unknown=warn_unknown
         )
@@ -200,12 +98,31 @@ class Args:
         if self.file_ic is not None and not os.path.isabs(self.file_ic):
             self.file_ic = os.path.join(self.path_ic, self.file_ic)
         self.training_set = get_training_set(self.emulator_label)
-        self.cont_params = {name: values.copy() for name, values in self._CONT_PARAMS.items()}
-        self.syst_params = {name: values.copy() for name, values in self._SYST_PARAMS.items()}
+        # parameter layout: the families configured (``n_<family>``) in each
+        # section, in YAML order, with their null values
+        self.cont_params = self._families(self.fid_cont)
+        self.syst_params = self._families(self.fid_syst)
         # nodes and covariance factors are derived by update_cm2026_derived
         self.cov_factor["z"] = np.asarray(self.cov_factor["z"], dtype=float)
         self._set_fiducial_values()
         self._set_contaminant_priors()
+
+    @staticmethod
+    def _families(section):
+        """Return ``{family: [0, null value]}`` for the families of a section.
+
+        Parameters
+        ----------
+        section : dict
+            ``fid_cont`` or ``fid_syst``: families are the names of its
+            ``n_<family>`` keys, in order.
+
+        Returns
+        -------
+        dict
+        """
+        nulls = section.get("null_values", {})
+        return {key[2:]: [0, nulls.get(key[2:], 0.0)] for key in section if key.startswith("n_")}
 
     # settings derived from the machine, re-derived wherever a configuration is read
     _MACHINE_KEYS = ("path_ic",)
@@ -237,6 +154,25 @@ class Args:
         return {key: plain(value) for key, value in self._resolved_config.items()
                 if key not in self._MACHINE_KEYS}
 
+    def config_fingerprint(self):
+        """Return a stable hash of the complete resolved settings.
+
+        Returns
+        -------
+        str
+            SHA-256 hex digest of :meth:`to_config` (machine-derived paths
+            excluded) serialized as canonical JSON (sorted keys). Two
+            configurations have the same fingerprint if and only if they
+            resolve to the same settings, so a copy of it detects any change
+            of the YAML or of the CM2026 defaults (e.g. the Cobaya
+            configurations generated by lya_interface store it).
+        """
+        import hashlib
+        import json
+
+        text = json.dumps(self.to_config(), sort_keys=True, separators=(",", ":"), default=str)
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
     def write_yaml(self, filename, header=""):
         """Freeze the complete resolved settings in a YAML file.
 
@@ -259,17 +195,20 @@ class Args:
         return path
 
     def _set_fiducial_values(self):
-        """Create internal model reference values from the parameter layout."""
+        """Create internal model reference values from the parameter layout.
+
+        A family without an explicit value in its section takes its
+        ``fiducial_values`` entry when it has free nodes and its
+        ``null_values`` entry otherwise (``const_otype_defaults`` for linear
+        histories).
+        """
 
         sections = {"fid_igm": self.igm_params, "fid_cont": self.cont_params, "fid_syst": self.syst_params}
         for section, names in sections.items():
             values = getattr(self, section)
+            fiducials = values.get("fiducial_values", {})
+            nulls = values.get("null_values", {})
             for name in names:
-                if name in self._KAISER_OTYPES:
-                    values.setdefault(f"{name}_ztype", "pivot")
-                    values.setdefault(f"{name}_otype", self._KAISER_OTYPES[name])
-                    values.setdefault(f"n_{name}", 0)
-                    values.setdefault(f"{name}_fixed", values[f"n_{name}"] == 0)
                 n_nodes = values.get(f"n_{name}", 0)
                 if name in values:
                     self._preserve_configured_fiducial_values(
@@ -280,31 +219,36 @@ class Args:
                 if linear is not None:
                     reference = linear["fiducial"] if n_nodes > 0 else linear["null"]
                 else:
-                    reference = self._FIDUCIAL_VALUES[section][name] if n_nodes > 0 else self._NULL_VALUES[name]
+                    table, label = (fiducials, "fiducial_values") if n_nodes > 0 else (nulls, "null_values")
+                    if name not in table:
+                        raise ValueError(f"{section}.{label} has no entry for {name}")
+                    reference = table[name]
                 if values.get(f"{name}_ztype") == "pivot":
                     values[name] = [0, reference]
                 else:
                     values[name] = np.full(len(values.get(f"{name}_znodes", [])), reference)
 
-    @classmethod
-    def _const_otype_defaults(cls, section, name):
+    @staticmethod
+    def _const_otype_defaults(section, name):
         """Return the linear-history defaults of ``name`` if they apply.
 
         Parameters
         ----------
         section : dict
-            Configuration section holding ``<name>_otype``.
+            Configuration section holding ``<name>_otype`` and
+            ``const_otype_defaults``.
         name : str
             Family name.
 
         Returns
         -------
         dict or None
-            Entry of ``_CONST_OTYPE_DEFAULTS`` when the family is configured
-            with ``otype: const`` and has linear defaults, else ``None``.
+            Entry of the section's ``const_otype_defaults`` (``prior``,
+            ``fiducial``, ``null``) when the family is configured with
+            ``otype: const`` and has linear defaults, else ``None``.
         """
         if section.get(f"{name}_otype") == "const":
-            return cls._CONST_OTYPE_DEFAULTS.get(name)
+            return section.get("const_otype_defaults", {}).get(name)
         return None
 
     @staticmethod
@@ -345,9 +289,16 @@ class Args:
             )
 
     def _set_contaminant_priors(self):
-        """Set built-in flat priors and ensure they contain reference values."""
+        """Resolve the contaminant flat priors and ensure they contain reference values.
 
-        priors = deepcopy(self._CONT_FLAT_PRIORS)
+        Starts from ``fid_cont.flat_priors`` of the configuration, replaced by
+        ``const_otype_defaults`` for linear histories and with the lower bound
+        of the logarithmic amplitudes set by ``cont_log_amp_min``; the result
+        replaces ``fid_cont["flat_priors"]`` (the configured table is kept in
+        :meth:`to_config`).
+        """
+
+        priors = deepcopy(self.fid_cont["flat_priors"])
         linear = set()
         for name in priors:
             defaults = self._const_otype_defaults(self.fid_cont, name)
@@ -459,7 +410,6 @@ class Args:
 
         factory = make_cm2026_synth_defaults if synthetic else make_cm2026_defaults
         defaults = factory()
-        defaults["cosmo_priors"] = deepcopy(cls._COSMO_PRIORS)
         config = apply_overrides(defaults, overrides, verbose=False)
         config = update_cm2026_derived(config, overrides)
         config = restore_runtime_types(config)

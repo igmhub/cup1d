@@ -10,6 +10,10 @@ from scipy.stats import gaussian_kde, norm
 
 from cup1d.likelihood import marginal
 from cup1d.postprocessing.chains import planck
+from cup1d.postprocessing.labels import STAR_LABELS
+from cup1d.postprocessing.literature import load_blinding_dr1
+from cup1d.postprocessing.primitives import draw_contour_polygons
+from cup1d.postprocessing.style import apply_house_style
 from cup1d.utils.utils import get_path_repo
 from cup1d.utils.various_dicts import get_blob_value
 
@@ -33,6 +37,7 @@ class HistoricalLinearPowerPlotter:
         """
         self.fontsize = fontsize
         self._is_loaded = False
+        apply_house_style()
 
     def load_data(
         self,
@@ -70,8 +75,6 @@ class HistoricalLinearPowerPlotter:
                 / "CH24_mpgcen_gpr"
                 / "chain_7"
             )
-        if blinding_path is None:
-            blinding_path = repository_path / "data" / "blinding_dr1.npy"
 
         desi_chain_directory = Path(desi_chain_directory)
         self.cmb = planck.get_planck_2018(
@@ -87,7 +90,8 @@ class HistoricalLinearPowerPlotter:
         self.desi_summary = np.load(
             desi_chain_directory / "summary.npy", allow_pickle=True
         ).item()
-        self.blinding = np.load(blinding_path, allow_pickle=True).item()
+        self.blinding = (load_blinding_dr1() if blinding_path is None
+                         else np.load(blinding_path, allow_pickle=True).item())
         self._is_loaded = True
         return self
 
@@ -249,13 +253,9 @@ class HistoricalLinearPowerPlotter:
             Axes receiving DESI contours and normalized KDEs.
         """
         blues = plt.colormaps["Blues"]
-        for index, probability in enumerate([0.68, 0.95]):
-            color = blues([0.7, 0.3][index])
-            for polygon in self.desi_contours[probability]:
-                delta2_star = polygon[0] - self.blinding["Delta2_star"]
-                n_star = polygon[1] - self.blinding["n_star"]
-                joint_axis.plot(delta2_star, n_star, color=color, lw=[3, 2][index], alpha=0.7)
-                joint_axis.fill(delta2_star, n_star, color=color, alpha=0.7)
+        draw_contour_polygons(joint_axis, self.desi_contours,
+                              offset=(self.blinding["Delta2_star"], self.blinding["n_star"]),
+                              line_alpha=0.7, fill_alpha=0.7)
 
         delta2_star = get_blob_value(self.desi_blobs, "Delta2_star").reshape(-1) - self.blinding["Delta2_star"]
         n_star = get_blob_value(self.desi_blobs, "n_star").reshape(-1) - self.blinding["n_star"]
@@ -310,9 +310,9 @@ class HistoricalLinearPowerPlotter:
         slope_axis.set_xticks([-2.35, -2.30, -2.25])
         for axis in [joint_axis, slope_axis]:
             axis.tick_params(axis="both", which="major", labelsize=self.fontsize)
-        joint_axis.set_xlabel(r"$\Delta^2_\star$", fontsize=self.fontsize)
-        joint_axis.set_ylabel(r"$n_\star$", fontsize=self.fontsize)
-        slope_axis.set_xlabel(r"$n_\star$", fontsize=self.fontsize)
+        joint_axis.set_xlabel(STAR_LABELS["Delta2_star"], fontsize=self.fontsize)
+        joint_axis.set_ylabel(STAR_LABELS["n_star"], fontsize=self.fontsize)
+        slope_axis.set_xlabel(STAR_LABELS["n_star"], fontsize=self.fontsize)
         for axis in joint_axis.figure.axes:
             for label in axis.get_xticklabels():
                 label.set_rotation(45)

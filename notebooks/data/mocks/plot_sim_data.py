@@ -72,21 +72,21 @@ def combined_plot(datasets,zmin=1.7,zmax=6.0,kmin=0.001,kmax=0.1):
         label=datasets[idata]['label']
         marker=datasets[idata]['marker']
         data=datasets[idata]['data']
-        k_kms=data.k_kms
-        kplot=(k_kms>kmin) & (k_kms<kmax)
-        k_kms=k_kms[kplot]
+        k_ikms=data.k_ikms
+        kplot=(k_ikms>kmin) & (k_ikms<kmax)
+        k_ikms=k_ikms[kplot]
         zs=data.z
         Nz=len(zs)
         for iz in range(Nz):
             z=zs[iz]
             if z < zmin: continue
             if z > zmax: continue
-            Pk_kms=data.get_Pk_iz(iz)[kplot]
-            err_Pk_kms=np.sqrt(np.diagonal(data.get_cov_iz(iz)))[kplot]    
-            fact=k_kms/np.pi
-            plt.errorbar(k_kms,fact*Pk_kms,
+            P1D_kms=data.get_Pk_iz(iz)[kplot]
+            err_P1D_kms=np.sqrt(np.diagonal(data.get_cov_iz(iz)))[kplot]    
+            fact=k_ikms/np.pi
+            plt.errorbar(k_ikms,fact*P1D_kms,
                          marker=marker,ms=4.5,ls="none",
-                         yerr=fact*err_Pk_kms,
+                         yerr=fact*err_P1D_kms,
                          label=label+' z = {}'.format(z))
     plt.legend()
     plt.yscale('log', nonpositive='clip')

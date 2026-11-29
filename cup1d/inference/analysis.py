@@ -69,7 +69,6 @@ class Analysis(object):
         archive=None,
         emulator=None,
         out_folder=None,
-        system="local",
         create_output=True,
     ):
         """Initialize an analysis from configuration and optional components.
@@ -78,7 +77,7 @@ class Analysis(object):
         ----------
         args : cup1d.configuration.args.Args, optional
             Resolved configuration.  When omitted, construct the CM2026
-            baseline configuration and apply ``system`` to it.
+            baseline configuration.
         data : dict, optional
             Pre-built P1D data sets keyed by every label in
             ``args.data_label``.  If omitted, construct them with
@@ -92,8 +91,6 @@ class Analysis(object):
         out_folder : str or path-like, optional
             Directory used by :class:`Fitter` for result products.  Defaults
             to the output folder in ``args``.
-        system : str, default='local'
-            Execution-system label applied only when ``args`` is omitted.
         create_output : bool, default=True
             Whether the fitter may create its output directory.  Result
             restoration disables this to avoid modifying a saved run.
@@ -102,9 +99,13 @@ class Analysis(object):
         if args is None:
             # set default args to Chaves-Montero+26 analysis
             self.args = Args.from_baseline()
-            self.args.system = system
         else:
             self.args = args
+
+        # options set to a non-default value that have no effect (once, rank 0)
+        from cup1d.configuration.checks import warn_ineffective_options
+
+        warn_ineffective_options(self.args)
 
         if out_folder is None:
             self.out_folder = self.args.out_folder
@@ -126,6 +127,7 @@ class Analysis(object):
                 print(f"Setting emulator {self.args.emulator_label}", flush=True)
                 self.emulator = set_emulator(
                     emulator_label=self.args.emulator_label,
+                    projection=getattr(self.args, "projection", None),
                 )
                 self.fprint("Done setting emulator")
                 self.fprint("----------")
@@ -337,8 +339,8 @@ class Analysis(object):
         zmask=None,
         restart=False,
         estimate_errors=False,
-        hessian_step=1.0e-4,
-        error_method="gauss_newton",
+        hessian_step=None,
+        error_method=None,
     ):
         """Run Nelder--Mead on rank zero and broadcast its best-fit cube.
 
@@ -355,10 +357,13 @@ class Analysis(object):
             Forward restart handling to :meth:`Fitter.run_minimizer`.
         estimate_errors : bool, default=False
             Estimate parameter errors after minimization.
-        hessian_step : float, default=1e-4
-            Finite-difference displacement used for error estimation.
-        error_method : str, default='gauss_newton'
-            Error-estimation method understood by :class:`Fitter`.
+        hessian_step : float, optional
+            Finite-difference displacement used for error estimation; default
+            ``errors.step`` of the configuration.
+        error_method : str, optional
+            Error-estimation method understood by :class:`Fitter`; default
+            ``errors.method`` of the configuration. The Nelder--Mead settings
+            come from the ``minimizer`` section of the configuration.
 
         Notes
         -----

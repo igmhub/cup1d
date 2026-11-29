@@ -67,9 +67,9 @@ def literature_igm():
         ``gamma``) with their ``<quantity>_err``.
     """
     # the table lives with the IGM model, which also uses it for priors
-    from cup1d.likelihood.likelihood import others_igm
+    from cup1d.models.igm.literature import literature_igm_measurements
 
-    return dict(zip(("Gaikwad+21", "Turner+24"), others_igm()))
+    return dict(zip(("Gaikwad+21", "Turner+24"), literature_igm_measurements()))
 
 
 def dr1_output_root():

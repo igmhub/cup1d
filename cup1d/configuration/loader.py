@@ -10,7 +10,7 @@ import yaml
 
 # options that were never read and were removed; ignored when found in old
 # frozen configurations
-RETIRED_KEYS = frozenset({"pre_defined", "drop_emu_sim", "cov_label_hires"})
+RETIRED_KEYS = frozenset({"pre_defined", "drop_emu_sim", "cov_label_hires", "system"})
 
 
 def read_config(filename: str | Path) -> dict[str, Any]:

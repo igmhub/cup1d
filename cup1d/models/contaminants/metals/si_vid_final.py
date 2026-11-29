@@ -1,7 +1,7 @@
 import numpy as np
 from cup1d.models.contaminants.base_contaminants import Contaminant
 from cup1d.utils.batch import as_redshift_rows, unbatch
-from cup1d.models.contaminants.metals._common import rstrength, vel_diff
+from cup1d.models.contaminants.metals._common import line_data, rstrength, vel_diff
 
 
 class SiVid(Contaminant):
@@ -29,19 +29,8 @@ class SiVid(Contaminant):
         damping histories are exponentially transformed pivot polynomials.
         """
 
-        self.wav = {
-            "SiIII": 1206.51,
-            "SiIIc": 1260.42,
-            "SiIIb": 1193.28,
-            "SiIIa": 1190.42,
-            "Lya": 1215.67,
-        }
-        self.osc_strength = {
-            "SiIII": 1.67,
-            "SiIIc": 1.22,
-            "SiIIb": 0.575,
-            "SiIIa": 0.277,
-        }
+        # rest wavelengths and oscillator strengths (cup1d.constants)
+        self.wav, self.osc_strength = line_data(("SiIII", "SiIIc", "SiIIb", "SiIIa", "Lya"))
 
         self.dv = {
             "SiIII_Lya": vel_diff(self.wav["SiIII"], self.wav["Lya"]),
@@ -154,14 +143,14 @@ class SiVid(Contaminant):
             Gauss_priors=Gauss_priors,
         )
 
-    def get_contamination(self, z, k_kms, mF, like_params=None, remove=None):
+    def get_contamination(self, z, k_ikms, mF, like_params=None, remove=None):
         """SiVid multiplicative correction (Ma+2026, Eq. 18) on velocity k grids.
 
         Parameters
         ----------
         z : array-like
             Redshifts.
-        k_kms : sequence of ndarray
+        k_ikms : sequence of ndarray
             Per-redshift wavenumbers in s/km.
         mF : array-like
             Mean flux, ``(n_z,)`` for one point or ``(n_batch, n_z)``.
@@ -176,12 +165,12 @@ class SiVid(Contaminant):
             One array per redshift: ``(n_k,)`` for one point,
             ``(n_batch, n_k)`` for a batch.
         """
-        z, k_kms = as_redshift_rows(z, k_kms)
+        z, k_ikms = as_redshift_rows(z, k_ikms)
         values, scalar = self.histories(z, like_params)
         mF = np.atleast_2d(np.asarray(mF, dtype=float))
         output = []
         for iz in range(len(z)):
-            k = k_kms[iz][None, :]
+            k = k_ikms[iz][None, :]
             one_minus_flux = 1 - mF[:, iz, None]
             p_siiii = values["f_Lya_SiIII"][:, iz, None] / one_minus_flux * np.exp(
                 values["s_Lya_SiIII"][:, iz, None] * k)

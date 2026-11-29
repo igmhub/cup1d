@@ -40,8 +40,11 @@ standard-deviation bands carry P1D units.
 Compatibility
 -------------
 
-Old attributes such as ``k_kms``, ``Pk_kms``,
-``cov_Pk_kms``, ``kmax_Mpc``, and methods named
-``get_p1d_kms`` remain aliases during migration. Existing YAML and
-archive products remain loadable. New code should use only the canonical
-spellings.
+Data objects expose only the canonical attributes (``k_ikms``,
+``P1D_kms``, ``cov_P1D_kms``, ``full_P1D_kms``, ``full_cov_P1D_kms``,
+``cov_stat_P1D_kms``, ``P1Dsmooth_kms``, ``k_ikms_min``/``k_ikms_max``);
+the former ``k_kms``/``Pk_kms`` aliases were removed. Method names such as
+``get_p1d_kms`` are unchanged. YAML option names are unchanged, and files
+written before the convention (emulator covariances with ``k_Mpc_zk``,
+legacy ``fitter_results.npy`` data, LaCE archives) are translated at load
+time with :func:`lace.conventions.canonicalize_unit_keys`.

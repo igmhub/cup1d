@@ -15,6 +15,11 @@ from cup1d.likelihood import parameter as likelihood_parameter
 from cup1d.utils.batch import as_columns
 from cup1d.utils.utils import split_string
 
+# pivot redshift z_0 of pivot-type histories when a configuration section
+# does not set it (YAML ``fid_igm.z_0``, ``fid_cont.metal_z_0``,
+# ``fid_cont.hcd_z_0``, ``fid_syst.z_0``; default 3.0)
+DEFAULT_PIVOT_Z = 3.0
+
 
 class CoefficientHistories:
     """Parameters and redshift histories of coefficient families.

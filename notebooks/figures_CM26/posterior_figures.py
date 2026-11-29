@@ -73,13 +73,13 @@ for name in ["Delta2_star", "n_star"]:
 # emulated by the posterior figures.
 
 # %%
-args = Args(pre_defined="CM2026", system="local")
+args = Args.from_baseline()
 pip = Analysis(args, out_folder=None)
 like = pip.fitter.like
 
 data = next(iter(like.data.values()))
 iz = np.argmin(np.abs(data.z - 3))
-k_kms = np.linspace(data.k_kms[iz].min(), data.k_kms[iz].max(), 300)
+k_ikms = np.linspace(data.k_ikms[iz].min(), data.k_ikms[iz].max(), 300)
 z_grid = np.linspace(data.z.min(), data.z.max(), 60)
 
 # %% [markdown]
@@ -179,15 +179,15 @@ plt.show()
 
 # %%
 metals = contaminants.metal_contamination(like.theory.model_cont, like.theory.model_igm,
-                                          draws.columns(), 3.0, k_kms)
+                                          draws.columns(), 3.0, k_ikms)
 ylabel = {label: r"$C_\mathrm{metal}$" for label in metals}
 ylabel["SiII-SiII (additive)"] = r"$P_\mathrm{SiII-SiII}\,[\mathrm{km\,s^{-1}}]$"
-fig = contaminants.plot_contamination(metals, k_kms, ylabel=ylabel, stacked=True, title=r"$z=3$")
+fig = contaminants.plot_contamination(metals, k_ikms, ylabel=ylabel, stacked=True, title=r"$z=3$")
 plt.show()
 
 # %%
-hcd = contaminants.hcd_contamination(like.theory.model_cont, draws.columns(), 3.0, k_kms)
-fig = contaminants.plot_contamination(hcd, k_kms, ylabel=r"$C_\mathrm{HCD}$", title=r"$z=3$")
+hcd = contaminants.hcd_contamination(like.theory.model_cont, draws.columns(), 3.0, k_ikms)
+fig = contaminants.plot_contamination(hcd, k_ikms, ylabel=r"$C_\mathrm{HCD}$", title=r"$z=3$")
 plt.show()
 
 # %% [markdown]
@@ -209,6 +209,6 @@ if save:
     plotter = PosteriorPlotter(
         samples, "figs/posterior", igm=like.theory.model_igm, contaminants=like.theory.model_cont,
         syst_znodes={"R_coeff": args.fid_syst["R_coeff_znodes"]},
-        z_range=(data.z.min(), data.z.max()), k_range=(k_kms[0], k_kms[-1]), best_fit=best,
+        z_range=(data.z.min(), data.z.max()), k_range=(k_ikms[0], k_ikms[-1]), best_fit=best,
     )
     plotter.plot_all()

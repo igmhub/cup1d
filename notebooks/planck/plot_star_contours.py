@@ -17,7 +17,7 @@
 # # Linear-power amplitude--slope contours
 #
 # This notebook creates the cumulative DESI P1D and Planck contour figures in
-# the $(\Delta_\star^2,n_\star)$ plane.
+# the $(\Delta^2_\star,n_\star)$ plane.
 
 # %% [markdown]
 # The plotter loads the six Planck chains and the DESI contour polygons itself.

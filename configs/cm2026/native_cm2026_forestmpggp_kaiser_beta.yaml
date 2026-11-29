@@ -1,0 +1,81 @@
+# native_cm2026_forestmpggp.yaml with the line-of-sight Kaiser silicon model
+# (cup1d metal_model_type: Kaiser) instead of the CM2026 silicon templates.
+# Like the DR1 metal and HCD parameters, the magnitude of each silicon flux bias
+# (ln|b|) and each species' line-of-sight decorrelation (ln sigma/km/s) have two
+# nodes interpolated linearly in z (exp output, power-law-like evolution).
+# The SiII x SiII amplitude factor and decorrelation are free too (two nodes each).
+# beta_SiIII and beta_SiII are free (one node each).
+# Fiducial cosmology of the Vega DR2 template (Planck 2018 without BAO, mnu=0.06).
+fid_cosmo_label: Planck18_noBAO_wnu
+emulator_label: forest_mpg_gp
+# Output folder.
+out_folder: ./DESIY1_QMLE3/global_opt/forest_mpg_gp_noBAO_kaiser_beta
+fid_cont:
+  metal_model_type: Kaiser
+  n_f_Lya_SiIII: 0
+  f_Lya_SiIII_ztype: pivot
+  f_Lya_SiIII_fixed: true
+  n_s_Lya_SiIII: 0
+  s_Lya_SiIII_ztype: pivot
+  s_Lya_SiIII_fixed: true
+  n_f_Lya_SiII: 0
+  f_Lya_SiII_ztype: pivot
+  f_Lya_SiII_fixed: true
+  n_s_Lya_SiII: 0
+  s_Lya_SiII_ztype: pivot
+  s_Lya_SiII_fixed: true
+  n_f_SiIIa_SiIIb: 0
+  f_SiIIa_SiIIb_ztype: pivot
+  f_SiIIa_SiIIb_fixed: true
+  n_s_SiIIa_SiIIb: 0
+  s_SiIIa_SiIIb_ztype: pivot
+  s_SiIIa_SiIIb_fixed: true
+  n_f_SiIIa_SiIII: 0
+  f_SiIIa_SiIII_ztype: pivot
+  f_SiIIa_SiIII_fixed: true
+  n_f_SiIIb_SiIII: 0
+  f_SiIIb_SiIII_ztype: pivot
+  f_SiIIb_SiIII_fixed: true
+  n_b_SiIII: 2
+  b_SiIII_ztype: interp_lin
+  b_SiIII_otype: exp
+  b_SiIII_fixed: false
+  n_b_SiIIa: 2
+  b_SiIIa_ztype: interp_lin
+  b_SiIIa_otype: exp
+  b_SiIIa_fixed: false
+  n_b_SiIIb: 2
+  b_SiIIb_ztype: interp_lin
+  b_SiIIb_otype: exp
+  b_SiIIb_fixed: false
+  n_b_SiIIc: 2
+  b_SiIIc_ztype: interp_lin
+  b_SiIIc_otype: exp
+  b_SiIIc_fixed: false
+  n_sig_SiIII: 2
+  sig_SiIII_ztype: interp_lin
+  sig_SiIII_otype: exp
+  sig_SiIII_fixed: false
+  n_sig_SiII: 2
+  sig_SiII_ztype: interp_lin
+  sig_SiII_otype: exp
+  sig_SiII_fixed: false
+  n_beta_SiIII: 1
+  beta_SiIII_ztype: interp_lin
+  beta_SiIII_otype: const
+  beta_SiIII_fixed: false
+  n_beta_SiII: 1
+  beta_SiII_ztype: interp_lin
+  beta_SiII_otype: const
+  beta_SiII_fixed: false
+  # SiII x SiII terms (SiII autos and crosses between SiII lines): free amplitude
+  # factor (ln f) and line-of-sight decorrelation (ln sigma/km/s), two nodes each,
+  # needed in the cup1d P1D fits; Vega receives their values at z_eff.
+  n_f_SiIIxSiII: 2
+  f_SiIIxSiII_ztype: interp_lin
+  f_SiIIxSiII_otype: exp
+  f_SiIIxSiII_fixed: false
+  n_sig_SiIIxSiII: 2
+  sig_SiIIxSiII_ztype: interp_lin
+  sig_SiIIxSiII_otype: exp
+  sig_SiIIxSiII_fixed: false

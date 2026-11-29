@@ -55,7 +55,7 @@ from cup1d.postprocessing.chains.products import load_parameter_bounds
 # there.
 
 # %%
-args = Args(pre_defined="CM2026", system="local")
+args = Args.from_baseline()
 pip = Analysis(args, out_folder=None)
 like = pip.fitter.like
 key = next(iter(like.data))
@@ -80,11 +80,11 @@ points = {"paper best fit": paper_best}
 
 # %%
 fname = set_p1d_filename("QMLE3")
-baseline_smooth = [np.array(p) for p in data.Pksmooth_kms]
+baseline_smooth = [np.array(p) for p in data.P1Dsmooth_kms]
 full = cut_rows = None
 for entry in read_cache(fname).values():
-    rows = [np.flatnonzero((entry["z"] == z) & np.isin(entry["k"], k)) for z, k in zip(data.z, data.k_kms)]
-    if all(len(r) == len(k) for r, k in zip(rows, data.k_kms)) and all(
+    rows = [np.flatnonzero((entry["z"] == z) & np.isin(entry["k"], k)) for z, k in zip(data.z, data.k_ikms)]
+    if all(len(r) == len(k) for r, k in zip(rows, data.k_ikms)) and all(
             np.allclose(entry["smooth"][r], p) for r, p in zip(rows, baseline_smooth)):
         full, cut_rows = entry, rows
 assert full is not None, "no cache entry matches the likelihood data"
@@ -98,25 +98,25 @@ def spline_variant(**options):
 
 def spline_after_cuts(**options):
     """Spline fitted to the data after the scale cuts."""
-    z = np.concatenate([np.full(len(k), zz) for zz, k in zip(data.z, data.k_kms)])
-    var = np.concatenate([np.diag(c) for c in data.cov_Pk_kms])
-    smooth = smooth_rows(z, np.concatenate(data.k_kms), np.concatenate(data.Pk_kms), var, **options)
-    return np.split(smooth, np.cumsum([len(k) for k in data.k_kms])[:-1])
+    z = np.concatenate([np.full(len(k), zz) for zz, k in zip(data.z, data.k_ikms)])
+    var = np.concatenate([np.diag(c) for c in data.cov_P1D_kms])
+    smooth = smooth_rows(z, np.concatenate(data.k_ikms), np.concatenate(data.P1D_kms), var, **options)
+    return np.split(smooth, np.cumsum([len(k) for k in data.k_ikms])[:-1])
 
 
 with fits.open(fname) as hdu:
     psmooth_file = [np.asarray(hdu["P1D_BLIND"].data["PSMOOTH"])[r] for r in cut_rows]
-measured = [np.array(p) for p in data.Pk_kms]
+measured = [np.array(p) for p in data.P1D_kms]
 
 
-def nearest_z_weights(z, k_Mpc, emu_z, emu_k_Mpc):
+def nearest_z_weights(z, k_iMpc, emu_z, emu_k_iMpc):
     """Paper mapping: nearest emulator redshift, nearest wavenumber there."""
-    z, k_Mpc = np.atleast_1d(z), np.atleast_1d(k_Mpc)
-    emu_z, emu_k_Mpc = np.asarray(emu_z), np.asarray(emu_k_Mpc)
+    z, k_iMpc = np.atleast_1d(z), np.atleast_1d(k_iMpc)
+    emu_z, emu_k_iMpc = np.asarray(emu_z), np.asarray(emu_k_iMpc)
     weights = np.zeros((z.size, emu_z.size))
-    for i, (z_point, k_point) in enumerate(zip(z, k_Mpc)):
+    for i, (z_point, k_point) in enumerate(zip(z, k_iMpc)):
         candidates = np.flatnonzero(emu_z == emu_z[np.argmin(np.abs(emu_z - z_point))])
-        weights[i, candidates[np.argmin(np.abs(emu_k_Mpc[candidates] - k_point))]] = 1.0
+        weights[i, candidates[np.argmin(np.abs(emu_k_iMpc[candidates] - k_point))]] = 1.0
     return weights
 
 
@@ -134,14 +134,14 @@ baseline_emu_cov_type = like.emu_cov_type
 
 def evaluate(point, smooth=None, weights=None, emu_cov_type=None):
     """chi2 (total, per-redshift blocks) with some ingredients swapped."""
-    data.Pksmooth_kms = smooth if smooth is not None else baseline_smooth
+    data.P1Dsmooth_kms = smooth if smooth is not None else baseline_smooth
     likelihood_module.emulator_interpolation_weights = weights or interpolation_weights
     like.emu_cov_type = emu_cov_type or baseline_emu_cov_type
     try:
         like.set_icov()
         chi2, each = like.get_chi2(point, return_all=True)
     finally:
-        data.Pksmooth_kms = baseline_smooth
+        data.P1Dsmooth_kms = baseline_smooth
         likelihood_module.emulator_interpolation_weights = interpolation_weights
         like.emu_cov_type = baseline_emu_cov_type
     return chi2, np.asarray(each[key])

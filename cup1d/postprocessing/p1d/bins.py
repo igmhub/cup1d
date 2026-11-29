@@ -50,9 +50,14 @@ class P1DPlotter:
     ``z_at_time=True``. Redshifts are ordered as in the input datasets, with
     duplicates removed. ``rand_posterior`` is a two-dimensional array of
     sampling points used to estimate pointwise model uncertainty.
+
+    A figure illustrates the points it is given: points with emulator inputs
+    outside the training hull are evaluated (the emulator extrapolates, and
+    the theory warns once) instead of being rejected, unless
+    ``allow_outside_hull=False``.
     """
 
-    def __init__(self, likelihood):
+    def __init__(self, likelihood, allow_outside_hull=True):
         """Bind a P1D plotting adapter to one likelihood.
 
         Parameters
@@ -60,8 +65,28 @@ class P1DPlotter:
         likelihood : object
             Re-binned likelihood exposing P1D data, predictions, covariances,
             and chi-squared evaluation.
+        allow_outside_hull : bool, default=True
+            Evaluate points outside the emulator training hull instead of
+            rejecting them (the likelihood's ``hull_reject`` setting is
+            switched off only while the figure is prepared).
         """
         self.like = likelihood
+        self.allow_outside_hull = allow_outside_hull
+
+    def prepare(self, values=None, **options):
+        """Prepare selected P1D bins, predictions, diagnostics, and draws.
+
+        See :meth:`_prepare` for the options.
+        """
+        theory = getattr(self.like, "theory", None)
+        if not self.allow_outside_hull or not hasattr(theory, "hull_reject"):
+            return self._prepare(values, **options)
+        previous = theory.hull_reject
+        theory.hull_reject = False
+        try:
+            return self._prepare(values, **options)
+        finally:
+            theory.hull_reject = previous
 
     def _predict(self, values):
         """Evaluate a P1D prediction and reject out-of-domain points.
@@ -86,7 +111,7 @@ class P1DPlotter:
             raise ValueError("Cannot plot P1D: the sampling point is outside the model domain.")
         return result[0]
 
-    def prepare(self, values=None, *, zmask=None, plot_every_iz=1,
+    def _prepare(self, values=None, *, zmask=None, plot_every_iz=1,
                 z_at_time=False, rand_posterior=None, n_perturb=0,
                 collapse=False, plot_panels=False, glob_full=False,
                 fix_cosmo=False, n_param_glob_full=16, chi2_nozcov=False):
@@ -229,7 +254,7 @@ class P1DPlotter:
                       for i in indices}
             noise = self._realizations(key, models, indices, n_perturb)
             for i in indices:
-                ndata = np.count_nonzero(data.Pk_kms[i])
+                ndata = np.count_nonzero(data.P1D_kms[i])
                 total_ndata += ndata
                 stats = self.dataset_stats.setdefault(key, [0.0, 0])
                 stats[0] += float(chi2_bins[key][i])
@@ -248,7 +273,7 @@ class P1DPlotter:
                     dof = ndata - n_param_glob_full
                 if i % plot_every_iz:
                     continue
-                k = np.asarray(data.k_kms[i])
+                k = np.asarray(data.k_ikms[i])
                 model = models[i]
                 if model.shape != k.shape:
                     raise ValueError(f"P1D prediction shape mismatch for dataset {key}, z={data.z[i]}.")
@@ -259,8 +284,8 @@ class P1DPlotter:
                 color = plt.cm.jet(i / (nz - 1)) if nz > 1 and not plot_panels else 'C0'
                 shift = 4 * i / (nz - 1) if nz > 1 and not collapse and not plot_panels else 0
                 bins.append(P1DBin(
-                    key, i, float(data.z[i]), k, np.asarray(data.Pk_kms[i]), model,
-                    np.sqrt(np.diag(self.like.cov_Pk_kms[key][i])),
+                    key, i, float(data.z[i]), k, np.asarray(data.P1D_kms[i]), model,
+                    np.sqrt(np.diag(self.like.cov_P1D_kms[key][i])),
                     float(chi2_bins[key][i]), dof, color, shift, model_error, noise.get(i),
                 ))
         if not bins:
@@ -292,10 +317,10 @@ class P1DPlotter:
         if not count or not indices:
             return {}
         data = self.like.data[key]
-        lengths = [len(k) for k in data.k_kms]
+        lengths = [len(k) for k in data.k_ikms]
         offsets = np.cumsum([0] + lengths)
         chosen = np.concatenate([np.arange(offsets[i], offsets[i + 1]) for i in indices])
-        covariance = self.like.full_cov_Pk_kms[key][np.ix_(chosen, chosen)]
+        covariance = self.like.full_cov_P1D_kms[key][np.ix_(chosen, chosen)]
         draws = np.random.multivariate_normal(np.concatenate([models[i] for i in indices]), covariance, count)
         split = np.cumsum([len(models[i]) for i in indices])[:-1]
         return dict(zip(indices, np.split(draws, split, axis=1)))

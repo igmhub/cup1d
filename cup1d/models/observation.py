@@ -39,7 +39,7 @@ def without_resolution(like_params):
     return {name: value for name, value in like_params.items() if not name.startswith("R_coeff")}
 
 
-def apply_resolution(model_syst, zs, k_kms, powers, like_params):
+def apply_resolution(model_syst, zs, k_ikms, powers, like_params):
     """Multiply contaminated P1D rows by one data set's resolution correction.
 
     With a shared fine grid, the contaminated P1D is computed once without
@@ -50,7 +50,7 @@ def apply_resolution(model_syst, zs, k_kms, powers, like_params):
     ----------
     model_syst : object
         cup1d resolution-systematics model.
-    zs, k_kms : sequence
+    zs, k_ikms : sequence
         Redshifts and fine wavenumber rows in s/km.
     powers : sequence of ndarray
         Contaminated P1D rows, scalar ``(n_k,)`` or columnar ``(n_batch, n_k)``.
@@ -65,21 +65,21 @@ def apply_resolution(model_syst, zs, k_kms, powers, like_params):
     """
     if not any(name.startswith("R_coeff") for name in like_params):
         return list(powers)
-    syst = model_syst.get_contamination(zs, k_kms, like_params=like_params)
+    syst = model_syst.get_contamination(zs, k_ikms, like_params=like_params)
     return [power * correction for power, correction in zip(powers, syst)]
 
 
-def apply_observation_model(model_cont, model_syst, zs, k_kms, p1d_kms, mean_flux, M_of_z, like_params=None, remove=None, metal_moments=None):
+def apply_observation_model(model_cont, model_syst, zs, k_ikms, P1D_kms, mean_flux, dkms_diMpc, like_params=None, remove=None, metal_moments=None):
     """Apply contaminant, resolution, and IC responses to raw P1D arrays.
 
     Parameters
     ----------
     model_cont, model_syst : object
         cup1d contaminant and systematic response models.
-    zs, k_kms, p1d_kms : sequence
+    zs, k_ikms, P1D_kms : sequence
         Redshifts, matching wavenumber rows in s/km, and uncontaminated P1D
         rows: ``(n_k,)`` for one point or ``(n_batch, n_k)`` for a batch.
-    mean_flux, M_of_z : array-like
+    mean_flux, dkms_diMpc : array-like
         Mean flux and km/s-to-Mpc conversion at each redshift, ``(n_z,)`` or
         ``(n_batch, n_z)``.
     like_params : mapping, optional
@@ -99,10 +99,10 @@ def apply_observation_model(model_cont, model_syst, zs, k_kms, p1d_kms, mean_flu
         Per-redshift response components for diagnostics.
     """
     like_params = {} if like_params is None else like_params
-    syst = model_syst.get_contamination(zs, k_kms, like_params=like_params) if any(name.startswith("R_coeff") for name in like_params) else np.ones(len(zs))
-    cont = model_cont.get_contamination(zs, k_kms, mean_flux, M_of_z, like_params=like_params, remove=remove, metal_moments=metal_moments)
+    syst = model_syst.get_contamination(zs, k_ikms, like_params=like_params) if any(name.startswith("R_coeff") for name in like_params) else np.ones(len(zs))
+    cont = model_cont.get_contamination(zs, k_ikms, mean_flux, dkms_diMpc, like_params=like_params, remove=remove, metal_moments=metal_moments)
     powers, terms = [], []
     for index, z in enumerate(zs):
-        powers.append((cont["cont_HCD"][index] * cont["cont_mul_metals"][index] * cont["IC_corr"][index] * p1d_kms[index] + cont["cont_add_metals"][index]) * syst[index])
-        terms.append(dict(z=z, k_kms=k_kms[index], p1d_emu_kms=p1d_kms[index], C_res=syst[index], C_mul_metals=cont["cont_mul_metals"][index], C_add_metals=cont["cont_add_metals"][index], C_HCD=cont["cont_HCD"][index], IC_corr=cont["IC_corr"][index], p1d_tot_kms="[(C_mul_metals * C_HCD * IC_corr * p1d_emu_kms + C_add_metals) * C_res]"))
+        powers.append((cont["cont_HCD"][index] * cont["cont_mul_metals"][index] * cont["IC_corr"][index] * P1D_kms[index] + cont["cont_add_metals"][index]) * syst[index])
+        terms.append(dict(z=z, k_ikms=k_ikms[index], p1d_emu_kms=P1D_kms[index], C_res=syst[index], C_mul_metals=cont["cont_mul_metals"][index], C_add_metals=cont["cont_add_metals"][index], C_HCD=cont["cont_HCD"][index], IC_corr=cont["IC_corr"][index], p1d_tot_kms="[(C_mul_metals * C_HCD * IC_corr * p1d_emu_kms + C_add_metals) * C_res]"))
     return powers, terms

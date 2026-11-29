@@ -190,24 +190,21 @@ def set_process_p1d_chain(
     if store_p1d:
         # p1d at zeff is that of the first data redshift (2.2), as the k grid
         data_label = pip.args.data_label[0]
-        k_kms = pip.data[data_label].k_kms
+        k_ikms = pip.data[data_label].k_ikms
         iz_data = [0, 0] + list(range(1, zs.shape[0] - 1))
-        nk = max(len(k_kms[iz]) for iz in iz_data)
-        pars_chain["k_kms"] = np.zeros((zs.shape[0], nk))
+        nk = max(len(k_ikms[iz]) for iz in iz_data)
+        pars_chain["k_ikms"] = np.zeros((zs.shape[0], nk))
         pars_chain["p1d"] = np.zeros((ind.shape[0], zs.shape[0], nk))
         for jj, iz in enumerate(iz_data):
-            pars_chain["k_kms"][jj, : len(k_kms[iz])] = k_kms[iz]
+            pars_chain["k_ikms"][jj, : len(k_ikms[iz])] = k_ikms[iz]
 
     ## fill the holder
     # set cosmology
     class_planck = cosmology.Cosmology(cosmo_label="Planck18_wonu")
     planck_f = class_planck.get_growth_rate(zeff)
-    dkms_dMpc_zs = class_planck.get_dkms_dMpc(pars_chain["z"])
+    dkms_diMpc_zs = class_planck.get_dkms_dMpc(pars_chain["z"])
 
     for ii in range(ind.shape[0]):
-        if ii % 100 == 0:
-            print(ii)
-
         like_params = {name: values[name][ii] for name in values}
 
         pars_chain["mF"][ii] = igm_models["F_model"].get_mean_flux(
@@ -217,9 +214,9 @@ def set_process_p1d_chain(
             zs, like_params=like_params
         )
         sigT_kms = igm_models["T_model"].get_sigT_kms(zs, like_params=like_params)
-        pars_chain["sigT_Mpc"][ii] = sigT_kms / dkms_dMpc_zs
+        pars_chain["sigT_Mpc"][ii] = sigT_kms / dkms_diMpc_zs
         kF_kms = igm_models["P_model"].get_kF_kms(zs, like_params=like_params)
-        pars_chain["kF_Mpc"][ii] = kF_kms * dkms_dMpc_zs
+        pars_chain["kF_Mpc"][ii] = kF_kms * dkms_diMpc_zs
 
         class_new = rescale_cosmology.RescaledCosmology(
             fid_cosmo=class_planck,
@@ -244,7 +241,7 @@ def set_process_p1d_chain(
 
     dict_save_file = {"zs": pars_chain["z"]}
     for par in pars_chain.keys():
-        if par not in ["k_kms", "p1d", "z"]:
+        if par not in ["k_ikms", "p1d", "z"]:
             dict_save_file[par] = pars_chain[par]
 
     np.save(

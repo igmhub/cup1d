@@ -74,12 +74,12 @@ def unbatch(rows, scalar):
     return [item[0] for item in rows] if scalar else rows
 
 
-def as_redshift_rows(z, k_kms):
+def as_redshift_rows(z, k_ikms):
     """Redshifts as an array and wavenumbers as one array per redshift.
 
     A single redshift may come with a single wavenumber array.
     """
     z = np.atleast_1d(np.asarray(z, dtype=float))
-    if len(z) == 1 and np.ndim(k_kms) == 1 and np.ndim(k_kms[0]) == 0:
-        k_kms = [k_kms]
-    return z, [np.asarray(values, dtype=float) for values in k_kms]
+    if len(z) == 1 and np.ndim(k_ikms) == 1 and np.ndim(k_ikms[0]) == 0:
+        k_ikms = [k_ikms]
+    return z, [np.asarray(values, dtype=float) for values in k_ikms]

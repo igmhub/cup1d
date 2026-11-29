@@ -20,6 +20,39 @@ import numpy as np
 
 
 
+class InvalidPrediction(ValueError):
+    """A prediction that is not finite or not positive: the point is rejected.
+
+    Raised by the packing of requested predictions (:func:`project_fused`,
+    :func:`emulate_request`); the Cobaya theory of lya_interface turns it into
+    a rejected point (as native cup1d maps such a point to its posterior
+    floor), unlike other ``ValueError``\ s, which are configuration errors.
+    """
+
+
+def admissible_p1d(p1d):
+    """Whether each P1D (row along the last axis) is finite and positive.
+
+    The check of the emulator P1D, on its evaluation grid and before any
+    interpolation, shared by native cup1d
+    (:meth:`cup1d.theory.theory.Theory.get_p1d_kms`) and the Cobaya route
+    (:func:`project_fused`, :func:`emulate_request`).
+
+    Parameters
+    ----------
+    p1d : array_like
+        P1D values with the wavenumber axis last.
+
+    Returns
+    -------
+    bool or ndarray of bool
+        One value per row.
+    """
+    p1d = np.asarray(p1d, dtype=float)
+    ok = np.all(np.isfinite(p1d) & (p1d > 0), axis=-1)
+    return bool(ok) if np.ndim(ok) == 0 else ok
+
+
 def interpolate_p1d(k_model, p1d_model, k_out):
     """Interpolate P1D along its last axis with a cubic spline.
 
@@ -65,25 +98,40 @@ def make_integrator(projection=None):
     Parameters
     ----------
     projection : mapping, optional
-        ``rule: k_mu`` (default) selects ForestFlow's split Gauss--Legendre
-        rule in ln k at fixed k_par (``P1DIntegratorKMu``), the quadrature of
-        native cup1d; ``rule: k_perp`` the Simpson/Gauss--Legendre rule in
-        ln k_perp (``P1DIntegrator``). Remaining keys are forwarded, so an
-        empty mapping gives ForestFlow's default ``P1DIntegratorKMu()``.
+        The ``projection`` block of the cup1d YAML. ``rule: k_mu`` (default)
+        selects ForestFlow's split Gauss--Legendre rule in ln k at fixed
+        k_par (``P1DIntegratorKMu``: ``k_perp_min_iMpc``,
+        ``k_perp_max_iMpc``, ``k_split_iMpc``, ``n_low``, ``n_high``), the
+        quadrature of native cup1d; ``rule: k_perp`` the Simpson or
+        Gauss--Legendre rule in ln k_perp (``P1DIntegrator``:
+        ``k_perp_min_iMpc``, ``k_perp_max_iMpc``, ``n_k_perp``, ``method``).
+        Keys that the selected rule does not take are ignored, so one block
+        can hold the settings of both; keys of neither rule raise. None or
+        an empty mapping gives ForestFlow's default ``P1DIntegratorKMu()``.
 
     Returns
     -------
     P1DIntegratorKMu or P1DIntegrator
+
+    Raises
+    ------
+    ValueError
+        For an unknown rule or a key of neither rule.
     """
+    import inspect
+
     from forestflow.statistics.p1d import P1DIntegrator, P1DIntegratorKMu
 
     projection = {} if projection is None else dict(projection)
     rule = projection.pop("rule", "k_mu")
-    if rule == "k_mu":
-        return P1DIntegratorKMu(**projection)
-    if rule != "k_perp":
+    if rule not in ("k_mu", "k_perp"):
         raise ValueError("projection rule must be 'k_mu' or 'k_perp'")
-    return P1DIntegrator(**projection)
+    accepted = {cls: set(inspect.signature(cls).parameters) for cls in (P1DIntegratorKMu, P1DIntegrator)}
+    unknown = set(projection) - accepted[P1DIntegratorKMu] - accepted[P1DIntegrator]
+    if unknown:
+        raise ValueError(f"unknown projection option(s): {', '.join(sorted(unknown))}")
+    cls = P1DIntegratorKMu if rule == "k_mu" else P1DIntegrator
+    return cls(**{key: value for key, value in projection.items() if key in accepted[cls]})
 
 
 def _k_perp_range(integrator):
@@ -161,7 +209,7 @@ def fused_projection_Mpc(model, linear, zs, k_iMpc, parameters, integrator, mome
 
     Returns
     -------
-    p1d_Mpc : ndarray
+    P1D_Mpc : ndarray
         Lya P1D in Mpc, shape ``(n_z, n_k)``.
     metal_moments_Mpc : dict or None
         Moments in Mpc keyed by :data:`METAL_MOMENT_NAMES`, or ``None``.
@@ -305,13 +353,13 @@ def _request_rows(request, snapshot, kmax_iMpc, n_k):
     return _RequestRows(keys, zs, rows_kms, eval_kms, lengths, conversion, k_iMpc, n_k)
 
 
-def _pack_request(request, rows, p1d_Mpc, moments_Mpc=None):
+def _pack_request(request, rows, P1D_Mpc, moments_Mpc=None):
     """P1D (and moments) in Mpc on the evaluation rows -> km/s per data set.
 
     Returns the P1D and, with moments, the moments, as immutable mappings
     ``{group identifier: (one array per redshift of the group)}``.
     """
-    projected = p1d_Mpc * rows.conversion[:, None]
+    projected = P1D_Mpc * rows.conversion[:, None]
     projected_moments = None
     if moments_Mpc is not None:
         projected_moments = {name: values * rows.conversion[:, None]
@@ -320,10 +368,13 @@ def _pack_request(request, rows, p1d_Mpc, moments_Mpc=None):
     p1d_by_key, moments_by_key = {}, {}
     for index, key in enumerate(rows.keys):
         row = projected[index, :rows.lengths[index]]
+        # the emulator P1D on its evaluation grid, as native cup1d
+        if not admissible_p1d(row):
+            raise InvalidPrediction("non-finite or non-positive emulator P1D")
         if rows.n_k is not None:
             row = interpolate_signed(rows.eval_kms[index], row, rows.rows_kms[index])
-        if not np.all(np.isfinite(row)) or np.any(row <= 0):
-            raise ValueError("non-finite/nonpositive external-coefficient projection")
+        if not np.all(np.isfinite(row)):
+            raise InvalidPrediction("non-finite interpolated P1D")
         p1d_by_key[key] = _immutable(row)
         if projected_moments is not None:
             out = {}
@@ -332,7 +383,7 @@ def _pack_request(request, rows, p1d_Mpc, moments_Mpc=None):
                 if rows.n_k is not None:
                     moment = interpolate_signed(rows.eval_kms[index], moment, rows.rows_kms[index])
                 if not np.all(np.isfinite(moment)):
-                    raise ValueError(f"non-finite metal moment {name}")
+                    raise InvalidPrediction(f"non-finite metal moment {name}")
                 out[name] = _immutable(moment)
             moments_by_key[key] = MappingProxyType(out)
 
@@ -358,8 +409,8 @@ def emulate_request(request, snapshot, emulator, inputs, kmax_iMpc=np.inf, n_k=N
     snapshot : object
         Cosmology exposing ``get_dkms_diMpc(z)``.
     emulator : object
-        P1D emulator with ``emulate_p1d_Mpc(inputs, k_Mpc)``, ``inputs``
-        mapping names to arrays with one value per row of ``k_Mpc``.
+        P1D emulator with ``emulate_p1d_Mpc(inputs, k_iMpc)``, ``inputs``
+        mapping names to arrays with one value per row of ``k_iMpc``.
     inputs : mapping
         ``{z: {emulator input: value}}`` for every requested redshift.
     kmax_iMpc : float, default=inf
@@ -375,8 +426,8 @@ def emulate_request(request, snapshot, emulator, inputs, kmax_iMpc=np.inf, n_k=N
     rows = _request_rows(request, snapshot, kmax_iMpc, n_k)
     names = next(iter(inputs.values())).keys()
     row_inputs = {name: np.asarray([inputs[z][name] for z in rows.zs], dtype=float) for name in names}
-    p1d_Mpc = np.asarray(emulator.emulate_p1d_Mpc(row_inputs, rows.k_iMpc), dtype=float)
-    return _pack_request(request, rows, p1d_Mpc)[0]
+    P1D_Mpc = np.asarray(emulator.emulate_p1d_Mpc(row_inputs, rows.k_iMpc), dtype=float)
+    return _pack_request(request, rows, P1D_Mpc)[0]
 
 
 def project_arinyo_request(request, snapshot, arinyo, projection=None,

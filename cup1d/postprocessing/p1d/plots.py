@@ -126,6 +126,7 @@ def _dataset_titles(axes, keys, stats, fontsize):
                      fontsize=fontsize - 2)
 
 
+@styled
 def plot_p1d_spectra(bins, *, panels=False, fontsize=20, print_chi2=True):
     """Render prepared bins as dimensionless P1D spectra.
 
@@ -172,6 +173,7 @@ def plot_p1d_spectra(bins, *, panels=False, fontsize=20, print_chi2=True):
     return fig, axes
 
 
+@styled
 def plot_p1d_residuals(bins, *, panels=False, fontsize=20, print_chi2=True):
     """Render data-to-model P1D ratios and uncertainty bands.
 
@@ -290,12 +292,12 @@ def _output(bins):
     Returns
     -------
     dict[str, dict[str, list]]
-        Redshifts, ``k_kms`` in ``s / km``, P1D data/model/error in ``km / s``,
+        Redshifts, ``k_ikms`` in ``s / km``, P1D data/model/error in ``km / s``,
         chi-squared values, and survival probabilities grouped by dataset.
     """
     result = {}
     for item in bins:
-        values = dict(zs=item.z, k_kms=item.k, p1d_data=item.data, p1d_model=item.model,
+        values = dict(zs=item.z, k_ikms=item.k, p1d_data=item.data, p1d_model=item.model,
                       p1d_err=item.error, chi2=item.chi2, prob=item.probability)
         entry = result.setdefault(item.key, {key: [] for key in values})
         for key, value in values.items():

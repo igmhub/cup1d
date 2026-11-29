@@ -46,8 +46,8 @@ def test_gauss_newton_hessian_scales_exponential_parameters_to_the_cube():
     # one data set, one redshift, unit covariance
     fitter.like = SimpleNamespace(
         free_params=free_params, Gauss_priors=None, get_p1d_kms=get_p1d_kms,
-        data={"data": SimpleNamespace(z=[3.0], full_Pk_kms=None)},
-        chol_Pk_kms={"data": [cho_factor(np.eye(2), lower=True)]}, full_chol_Pk_kms={},
+        data={"data": SimpleNamespace(z=[3.0], full_P1D_kms=None)},
+        chol_P1D_kms={"data": [cho_factor(np.eye(2), lower=True)]}, full_chol_P1D_kms={},
     )
     fitter.ndim = 2
     fitter.parameters_from_sampling_point = lambda cube: np.asarray(cube)

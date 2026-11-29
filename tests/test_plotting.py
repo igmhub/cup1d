@@ -18,13 +18,11 @@ from cup1d.postprocessing.p1d import P1DPlotter, plot_p1d
 class SmallLikelihood:
     """Same prediction interface as Likelihood, with known spectra."""
     plot_p1d = Likelihood.plot_p1d
-    old_plot_p1d = Likelihood.old_plot_p1d
-    plot_p1d_errors = Likelihood.plot_p1d_errors
 
     def __init__(self, nz=4, datasets=1):
         self.data = {}
-        self.cov_Pk_kms = {}
-        self.full_cov_Pk_kms = {}
+        self.cov_P1D_kms = {}
+        self.full_cov_P1D_kms = {}
         self.free_params = [object()]
         self.rank = 1
         for j in range(datasets):
@@ -32,13 +30,13 @@ class SmallLikelihood:
             k = [np.linspace(.002, .02, 5) for _ in range(nz)]
             power = [np.full(5, 10. + i + j) for i in range(nz)]
             self.data[key] = SimpleNamespace(z=np.arange(nz) * .2 + 2,
-                                            k_kms=k, Pk_kms=power)
-            self.cov_Pk_kms[key] = [np.eye(5) * .25 for _ in range(nz)]
-            self.full_cov_Pk_kms[key] = block_diag(*self.cov_Pk_kms[key])
+                                            k_ikms=k, P1D_kms=power)
+            self.cov_P1D_kms[key] = [np.eye(5) * .25 for _ in range(nz)]
+            self.full_cov_P1D_kms[key] = block_diag(*self.cov_P1D_kms[key])
 
     def get_p1d_kms(self, values=None):
         offset = .5 if values is None else np.asarray(values)[0]
-        return ({key: [p - offset for p in data.Pk_kms] for key, data in self.data.items()}, {})
+        return ({key: [p - offset for p in data.P1D_kms] for key, data in self.data.items()}, {})
 
     def get_chi2(self, values=None, return_all=False, zmask=None):
         prediction = self.get_p1d_kms(values)[0]
@@ -47,7 +45,7 @@ class SmallLikelihood:
             values_by_key[key] = np.array([
                 np.sum((p - prediction[key][i]) ** 2 / .25)
                 if zmask is None or np.any(np.isclose(z, zmask)) else 0.
-                for i, (z, p) in enumerate(zip(data.z, data.Pk_kms))
+                for i, (z, p) in enumerate(zip(data.z, data.P1D_kms))
             ])
         total = sum(np.sum(v) for v in values_by_key.values())
         return (total, values_by_key) if return_all else total
@@ -67,12 +65,12 @@ def test_rendering_and_native_outputs(residuals, panels, nz, datasets):
     axes = [ax for ax in plt.gcf().axes if ax.get_visible()]
     assert len(axes) == (nz * datasets if panels else datasets)
     for j, (key, data) in enumerate(like.data.items()):
-        np.testing.assert_allclose(result[key]['p1d_model'], np.asarray(data.Pk_kms) - .5)
+        np.testing.assert_allclose(result[key]['p1d_model'], np.asarray(data.P1D_kms) - .5)
         np.testing.assert_allclose(result[key]['p1d_err'], .5)
         np.testing.assert_allclose(result[key]['chi2'], 5.)
         ax = axes[j * nz] if panels else axes[j]
         plotted_data = ax.containers[0].lines[0].get_ydata()
-        expected = data.Pk_kms[0] / (data.Pk_kms[0] - .5) if residuals else data.k_kms[0] * data.Pk_kms[0] / np.pi
+        expected = data.P1D_kms[0] / (data.P1D_kms[0] - .5) if residuals else data.k_ikms[0] * data.P1D_kms[0] / np.pi
         np.testing.assert_allclose(plotted_data, expected)
     if panels:
         expected_label = (r'$P_{\rm 1D}^{\rm data}/P_{\rm 1D}^{\rm fit}$'
@@ -126,15 +124,24 @@ def test_store_data_multiple_datasets_does_not_overwrite():
     assert not np.array_equal(output['data0']['y0'], output['data1']['y0'])
 
 
-def test_old_alias_and_error_histograms():
+def test_error_histograms():
+    from cup1d.postprocessing.p1d import P1DPlotter, p1d_standardized_residuals, plot_p1d_errors
+
     like = SmallLikelihood(nz=1)
-    with pytest.warns(DeprecationWarning, match='old_plot_p1d'):
-        old = like.old_plot_p1d(return_all=True, show=False)
-    new = like.plot_p1d(return_all=True, show=False)
-    np.testing.assert_array_equal(old['data0']['p1d_model'], new['data0']['p1d_model'])
-    errors = like.plot_p1d_errors(show=False)
-    np.testing.assert_allclose(errors['(d-m)/err'][0], 1.)
-    assert len(plt.gcf().axes) == 2
+    fig = plot_p1d_errors(like)
+    assert len(fig.axes) == 2
+    bins, _, _ = P1DPlotter(like).prepare()
+    np.testing.assert_allclose(p1d_standardized_residuals(bins)['(d-m)/err'][0], 1.)
+
+
+def test_plot_p1d_returns_figure_and_panel_renderer():
+    from cup1d.postprocessing.p1d import P1DPlotter, plot_p1d_with_residuals
+
+    like = SmallLikelihood(datasets=2)
+    assert isinstance(plot_p1d(like), matplotlib.figure.Figure)
+    bins, _, _ = P1DPlotter(like).prepare()
+    fig, spectra = plot_p1d_with_residuals(bins, ncols=4, title="test")
+    assert len(spectra) == len(bins) and len(fig.axes) == 2 * len(bins)
 
 
 @pytest.mark.parametrize('options,error,match', [
@@ -161,37 +168,40 @@ def test_core_modules_do_not_import_rendering_libraries():
                 assert not any(m.startswith(('matplotlib', 'seaborn', 'corner')) for m in modules), path
 
 
-def test_model_and_simulation_compatibility_wrappers():
-    from cup1d.models.contaminants.HCD.hcd_model_McDonald2005 import HCD_Model_McDonald2005
-    from cup1d.p1ds.synthetic.data_accel2 import Accel2_P1D
-    from cup1d.utils.utils import get_discrete_cmap
-    from cup1d.utils.fit_ellipse import plot_ellipse
+def test_primitives():
+    from matplotlib.patches import Polygon
+    from cup1d.postprocessing.primitives import (
+        contour_delta_chi2, draw_correlation_matrix, gaussian_ellipse, plot_traces,
+    )
+    from cup1d.postprocessing.style import get_discrete_cmap
 
-    HCD_Model_McDonald2005().plot_contamination([3.], [np.linspace(.001, .02, 5)])
-    assert plt.gca().lines
     assert get_discrete_cmap(3).N == 3
     fig, ax = plt.subplots()
-    plot_ellipse(ax=ax)
-    assert len(ax.patches) == 1
-    simulation = object.__new__(Accel2_P1D)
-    simulation.plot_p1d_z({'k1d_Mpc': np.array([.1, .2]), 'p1d_Mpc': np.ones((1, 2)), 'z': [3.]})
-    assert plt.gca().lines
+    patch = gaussian_ellipse(ax, [0., 0.], np.diag([1., 4.]), nsigma=1)
+    assert isinstance(patch, Polygon)
+    np.testing.assert_allclose(np.abs(patch.get_xy()).max(axis=0), [1., 2.], rtol=1e-3)
+    assert np.isclose(contour_delta_chi2(level=0.6827), 2.30, atol=0.01)
+    draw_correlation_matrix(ax, np.eye(3), labels=list("abc"), threshold=0.5)
+    fig = plot_traces(np.random.default_rng(0).normal(size=(50, 4)), stuck=[1], show_mean=True)
+    assert fig.axes[0].get_legend() is not None
 
 
-def test_completed_fit_plotter_calls_new_renderer(tmp_path):
-    from cup1d.postprocessing import Plotter
+def test_house_style_is_not_set_at_import():
+    import importlib
+    import matplotlib as mpl
+    import cup1d.postprocessing.posterior as posterior
+    import cup1d.postprocessing.minimizer as minimizer
+    from cup1d.postprocessing.style import apply_house_style, house_style
 
-    plotter = object.__new__(Plotter)
-    plotter.fitter = SimpleNamespace(
-        like=SmallLikelihood(nz=1),
-        parameters_from_sampling_point=lambda values: values,
-    )
-    plotter.mle_values = np.array([.5])
-    plotter.save_directory = str(tmp_path)
-    plotter.plot_p1d(residuals=True, plot_panels=True)
-    plotter.plot_p1d_errors(zmask=[2.])
-    assert (tmp_path / 'P1D_mle_residuals_panels.png').exists()
-    assert (tmp_path / 'P1D_mle_errors.pdf').exists()
+    with mpl.rc_context({"font.family": "serif"}):
+        importlib.reload(posterior)
+        importlib.reload(minimizer)
+        assert mpl.rcParams["font.family"] == ["serif"]
+        with house_style():
+            assert mpl.rcParams["mathtext.fontset"] == "stix"
+        assert mpl.rcParams["font.family"] == ["serif"]
+        apply_house_style()
+        assert mpl.rcParams["font.family"] == ["STIXGeneral"]
 
 
 def test_stride_and_disabled_realizations():
@@ -211,21 +221,15 @@ def test_mask_with_no_bins_in_second_dataset():
     assert bins[0].key == 'data0'
 
 
-def test_cosmo_plot_draws_only_the_centre_when_mle_errors_are_zero():
-    import matplotlib
-
-    matplotlib.use("Agg")
-    from matplotlib.patches import Ellipse
-    from cup1d.postprocessing.cosmology import plot_cosmo_sampler_and_fit
+def test_overlay_gaussian_draws_only_the_centre_when_errors_are_zero():
+    from cup1d.postprocessing.posterior import PosteriorSamples
+    from cup1d.postprocessing.posterior.star import overlay_gaussian, plot_star_posterior
 
     rng = np.random.default_rng(0)
-    samples = rng.normal([0.35, -2.3], [0.01, 0.01], size=(2000, 2))
+    samples = PosteriorSamples(rng.normal([0.35, -2.3], [0.01, 0.01], size=(2000, 2)),
+                               ["Delta2_star", "n_star"])
     mle = {"Delta2_star": 0.35, "n_star": -2.3}
-
-    def ellipses(figure):
-        return [p for ax in figure.axes for p in ax.patches if isinstance(p, Ellipse)]
-
-    fixed = plot_cosmo_sampler_and_fit(samples, mle, np.zeros((2, 2)))
-    assert not ellipses(fixed)
-    free = plot_cosmo_sampler_and_fit(samples, mle, np.diag([1e-4, 1e-4]))
-    assert len(ellipses(free)) == 1
+    fixed = overlay_gaussian(plot_star_posterior(samples), mle, np.zeros((2, 2)))
+    assert not fixed.axes[2].patches
+    free = overlay_gaussian(plot_star_posterior(samples), mle, np.diag([1e-4, 1e-4]))
+    assert len(free.axes[2].patches) == 1

@@ -28,24 +28,24 @@ class P1D_Chabanier2019(BaseDataP1D):
         res = read_from_file(add_syst=add_syst)
         (
             zs,
-            k_kms,
-            Pk_kms,
+            k_ikms,
+            P1D_kms,
             cov,
             full_zs,
-            full_Pk_kms,
+            full_P1D_kms,
             full_cov_kms,
             blinding,
         ) = res
 
         super().__init__(
             zs,
-            k_kms,
-            Pk_kms,
+            k_ikms,
+            P1D_kms,
             cov,
             z_min=z_min,
             z_max=z_max,
             full_zs=full_zs,
-            full_Pk_kms=full_Pk_kms,
+            full_P1D_kms=full_P1D_kms,
             full_cov_kms=full_cov_kms,
             smooth_source=BaseDataP1D.BASEDIR + "/Chabanier2019/Pk1D_data.dat",
         )
@@ -81,7 +81,7 @@ def read_from_file(
 
     # start by reading Pk file
     p1d_file = datadir + "/Pk1D_data.dat"
-    zs_raw, k_kms_raw, Pk_kms_raw, diag_cov_raw, _, _ = np.loadtxt(
+    zs_raw, k_ikms_raw, P1D_kms_raw, diag_cov_raw, _, _ = np.loadtxt(
         p1d_file, unpack=True
     )
 
@@ -99,34 +99,34 @@ def read_from_file(
     incorr = np.loadtxt(corr_file, unpack=True)
 
     z_unique = np.unique(zs_raw)
-    mask_raw = np.zeros(len(k_kms_raw), dtype=bool)
+    mask_raw = np.zeros(len(k_ikms_raw), dtype=bool)
 
     zs = []
-    k_kms = []
-    Pk_kms = []
+    k_ikms = []
+    P1D_kms = []
     cov = []
     for z in z_unique:
         zs.append(z)
         mask = np.argwhere(
-            (zs_raw == z) & (diag_cov_raw > 0) & np.isfinite(Pk_kms_raw)
+            (zs_raw == z) & (diag_cov_raw > 0) & np.isfinite(P1D_kms_raw)
         )[:, 0]
         mask_raw[mask] = True
 
         # slice_cov = slice(mask[0], mask[-1] + 1)
-        k_kms.append(np.array(k_kms_raw[mask]))
-        Pk_kms.append(np.array(Pk_kms_raw[mask]))
+        k_ikms.append(np.array(k_ikms_raw[mask]))
+        P1D_kms.append(np.array(P1D_kms_raw[mask]))
 
         sigma = np.sqrt(diag_cov_raw[mask])
         zcov = np.multiply(incorr[:, mask], np.outer(sigma, sigma))
         cov.append(zcov)
 
     full_zs = zs_raw[mask_raw]
-    full_Pk_kms = Pk_kms_raw[mask_raw]
+    full_P1D_kms = P1D_kms_raw[mask_raw]
     full_cov_kms = np.zeros((full_zs.shape[0], full_zs.shape[0]))
     Nz = z_unique.shape[0]
-    Nk = np.unique(k_kms_raw).shape[0]
+    Nk = np.unique(k_ikms_raw).shape[0]
     for ii in range(Nz):
         slice_cov = slice(ii * Nk, (ii + 1) * Nk)
         full_cov_kms[slice_cov, slice_cov] = cov[ii]
 
-    return zs, k_kms, Pk_kms, cov, full_zs, full_Pk_kms, full_cov_kms, blinding
+    return zs, k_ikms, P1D_kms, cov, full_zs, full_P1D_kms, full_cov_kms, blinding

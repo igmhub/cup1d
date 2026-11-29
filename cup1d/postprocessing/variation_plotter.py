@@ -6,7 +6,9 @@ from pathlib import Path
 
 import numpy as np
 
-from cup1d.utils.utils import get_path_repo
+from cup1d.postprocessing.literature import dr1_output_root, load_blinding_dr1
+from cup1d.postprocessing.primitives import draw_contour_polygons
+from cup1d.postprocessing.style import apply_house_style
 
 
 @dataclass(frozen=True)
@@ -228,14 +230,12 @@ class VariationPlotter:
             DR1 blinding data are loaded when omitted.
         """
         if output_root is None:
-            output_root = (
-                Path(get_path_repo("cup1d")).parents[1] / "data" / "out_DESI_DR1"
-            )
+            output_root = dr1_output_root()
         self.output_root = Path(output_root)
+        apply_house_style()
         self.prior_plotter = prior_plotter
         if blinding is None:
-            blinding_path = Path(get_path_repo("cup1d")) / "data" / "blinding_dr1.npy"
-            blinding = np.load(blinding_path, allow_pickle=True).item()
+            blinding = load_blinding_dr1()
         self.blinding = blinding
         self._contours = {}
 
@@ -358,7 +358,6 @@ class VariationPlotter:
         fontsize : float
             Base font size used by :meth:`_set_axes` and the legend.
         """
-        import matplotlib.pyplot as plt
 
         names = self.GROUPS[group]
         as_ns = group.endswith("_asns")
@@ -375,36 +374,14 @@ class VariationPlotter:
             x_offset, y_offset = self._reference_point(
                 contour, name, default=(reference_x, reference_y)
             )
-            cmap = plt.colormaps[colormaps[index]]
-            for level_index, level in enumerate((0.68, 0.95)):
-                for contour_index, values in enumerate(contour[level]):
-                    x = values[0] - x_offset
-                    if as_ns:
-                        x *= 1e9
-                    y = values[1] - y_offset
-                    label = (
-                        self._SPECS[name].display_label
-                        if level_index == 0 and contour_index == 0
-                        else None
-                    )
-                    ax.plot(
-                        x,
-                        y,
-                        color=cmap((0.7, 0.3)[level_index]),
-                        lw=(3, 2)[level_index],
-                        ls=line_styles[index],
-                        alpha=0.75,
-                        label=label,
-                    )
-                    ax.fill(
-                        x,
-                        y,
-                        color=cmap((0.7, 0.3)[level_index]),
-                        alpha=0.3,
-                        hatch=hatches[index],
-                    )
-                    x_limits = [min(x_limits[0], x.min()), max(x_limits[1], x.max())]
-                    y_limits = [min(y_limits[0], y.min()), max(y_limits[1], y.max())]
+            xs, ys = draw_contour_polygons(
+                ax, contour, offset=(x_offset, y_offset), scale=(1e9 if as_ns else 1.0, 1.0),
+                cmap=colormaps[index], label=self._SPECS[name].display_label, ls=line_styles[index],
+                fill_alpha=0.3, hatch=hatches[index],
+            )
+            for x, y in zip(xs, ys):
+                x_limits = [min(x_limits[0], x.min()), max(x_limits[1], x.max())]
+                y_limits = [min(y_limits[0], y.min()), max(y_limits[1], y.max())]
 
         self._set_axes(ax, x_limits, y_limits, as_ns, fontsize)
         ax.legend(

@@ -56,43 +56,43 @@ for kk in range(2):
 
     testing_data = archive.get_testing_data(sim_lab)
 
-    _k_Mpc = testing_data[0]['k_Mpc']
-    ind = (_k_Mpc < emulator.kmax_Mpc) & (_k_Mpc > 0)
-    k_Mpc = _k_Mpc[ind]
-    k_fit = k_Mpc/emulator.kmax_Mpc
+    _k_iMpc = testing_data[0]['k_iMpc']
+    ind = (_k_iMpc < emulator.kmax_Mpc) & (_k_iMpc > 0)
+    k_iMpc = _k_iMpc[ind]
+    k_fit = k_iMpc/emulator.kmax_Mpc
     jj = 0
     if jj == 0:
-        k_Mpc_0 = k_Mpc.copy()
+        k_iMpc_0 = k_iMpc.copy()
     else:
-        if np.allclose(k_Mpc_0, k_Mpc) == False:
-            print(jj, k_Mpc)
+        if np.allclose(k_iMpc_0, k_iMpc) == False:
+            print(jj, k_iMpc)
             
     
     nz = len(testing_data)
     
-    p1d_Mpc_sim = np.zeros((nz, k_Mpc.shape[0]))
-    p1d_Mpc_emu = np.zeros((nz, k_Mpc.shape[0]))
-    p1d_Mpc_sm = np.zeros((nz, k_Mpc.shape[0]))
-    zz_full = np.zeros((nz, k_Mpc.shape[0]))
-    k_Mpc_full = np.zeros((nz, k_Mpc.shape[0]))
+    P1D_Mpc_sim = np.zeros((nz, k_iMpc.shape[0]))
+    P1D_Mpc_emu = np.zeros((nz, k_iMpc.shape[0]))
+    P1D_Mpc_sm = np.zeros((nz, k_iMpc.shape[0]))
+    zz_full = np.zeros((nz, k_iMpc.shape[0]))
+    k_iMpc_full = np.zeros((nz, k_iMpc.shape[0]))
     
     for ii in range(nz):
     
         zz_full[ii] = testing_data[ii]["z"]
-        k_Mpc_full[ii] = k_Mpc_0
+        k_iMpc_full[ii] = k_iMpc_0
     
-        p1d_Mpc_sim[ii] = testing_data[ii]['p1d_Mpc'][ind]
+        P1D_Mpc_sim[ii] = testing_data[ii]['P1D_Mpc'][ind]
         norm = np.interp(
-            k_Mpc, emulator.input_norm["k_Mpc"], emulator.norm_imF(testing_data[ii]["mF"])
+            k_iMpc, emulator.input_norm["k_iMpc"], emulator.norm_imF(testing_data[ii]["mF"])
         )
-        yfit = np.log(testing_data[ii]["p1d_Mpc"][ind]/norm)
+        yfit = np.log(testing_data[ii]["P1D_Mpc"][ind]/norm)
         popt, _ = curve_fit(emulator.func_poly, k_fit, yfit)
-        p1d_Mpc_sm[ii] = norm * np.exp(emulator.func_poly(k_fit, *popt))
+        P1D_Mpc_sm[ii] = norm * np.exp(emulator.func_poly(k_fit, *popt))
 
     if kk == 0:
         zz_full_seed = zz_full.copy()
-        p1d_Mpc_sim_seed = p1d_Mpc_sim.copy()
-        p1d_Mpc_sm_seed = p1d_Mpc_sm.copy()
+        P1D_Mpc_sim_seed = P1D_Mpc_sim.copy()
+        P1D_Mpc_sm_seed = P1D_Mpc_sm.copy()
 
 # %%
 
@@ -106,18 +106,18 @@ ztar = 3
 ii = np.argwhere(zz_full == ztar)[0,0]
 jj = np.argwhere(zz_full_seed == ztar)[0,0] 
     
-psm = 0.5 * (p1d_Mpc_sm_seed[jj] + p1d_Mpc_sm[ii])
+psm = 0.5 * (P1D_Mpc_sm_seed[jj] + P1D_Mpc_sm[ii])
 
-ax.plot(k_Mpc_full[ii], p1d_Mpc_sim[ii]/psm-1, "C0-", lw=2, label=r"$P_\mathrm{1D}^x=P_\mathrm{1D}^\mathrm{central}$")
-ax.plot(k_Mpc_full[ii], p1d_Mpc_sim_seed[jj]/psm-1, "C1-", lw=2, label=r"$P_\mathrm{1D}^x=P_\mathrm{1D}^\mathrm{seed}$")
-ax.plot(k_Mpc_full[ii], p1d_Mpc_sm[ii]/psm-1, "C0--", lw=2, label=r"$P_\mathrm{1D}^x=P_\mathrm{1D}^\mathrm{sm,\,central}$")
-ax.plot(k_Mpc_full[ii], p1d_Mpc_sm_seed[jj]/psm-1, "C1--", lw=2, label=r"$P_\mathrm{1D}^x=P_\mathrm{1D}^\mathrm{sm,\,seed}$")
+ax.plot(k_iMpc_full[ii], P1D_Mpc_sim[ii]/psm-1, "C0-", lw=2, label=r"$P_\mathrm{1D}^x=P_\mathrm{1D}^\mathrm{central}$")
+ax.plot(k_iMpc_full[ii], P1D_Mpc_sim_seed[jj]/psm-1, "C1-", lw=2, label=r"$P_\mathrm{1D}^x=P_\mathrm{1D}^\mathrm{seed}$")
+ax.plot(k_iMpc_full[ii], P1D_Mpc_sm[ii]/psm-1, "C0--", lw=2, label=r"$P_\mathrm{1D}^x=P_\mathrm{1D}^\mathrm{sm,\,central}$")
+ax.plot(k_iMpc_full[ii], P1D_Mpc_sm_seed[jj]/psm-1, "C1--", lw=2, label=r"$P_\mathrm{1D}^x=P_\mathrm{1D}^\mathrm{sm,\,seed}$")
 
-store_data["x"] = k_Mpc_full[ii]
-store_data["y_blue_solid"] = p1d_Mpc_sim[ii]/psm-1
-store_data["y_orange_solid"] = p1d_Mpc_sim_seed[ii]/psm-1
-store_data["y_blue_dashed"] = p1d_Mpc_sm[ii]/psm-1
-store_data["y_orange_dashed"] = p1d_Mpc_sm_seed[ii]/psm-1
+store_data["x"] = k_iMpc_full[ii]
+store_data["y_blue_solid"] = P1D_Mpc_sim[ii]/psm-1
+store_data["y_orange_solid"] = P1D_Mpc_sim_seed[ii]/psm-1
+store_data["y_blue_dashed"] = P1D_Mpc_sm[ii]/psm-1
+store_data["y_orange_dashed"] = P1D_Mpc_sm_seed[ii]/psm-1
 
 
 ax.axhline(color="k", linestyle=":")

@@ -22,7 +22,6 @@ def spa_chains_dir(root_dir):
         root_dir = os.path.join(
             get_path_repo("cup1d"), "data", "cmbspa_linP_chains"
         )
-    print("root_dir", root_dir)
     return root_dir
 
 
@@ -52,7 +51,6 @@ def planck_chains_dir(release, root_dir):
         root_dir = os.path.join(
             get_path_repo("cup1d"), "data", "planck_linP_chains"
         )
-    print("root_dir", root_dir)
     if release == 2013:
         return os.path.join(root_dir, "COM_CosmoParams_fullGrid_R1.10")
     elif release == 2015:
@@ -83,13 +81,10 @@ def load_samples(file_root):
         If neither an unpacked nor gzipped chain is available.
     """
 
-    print("loading", file_root)
-
     try:
         samples = loadMCSamples(file_root)
     except IOError:
         if os.path.exists(file_root + ".txt.gz"):
-            print("unzip chain", file_root)
             cmd = "gzip -dk " + file_root + ".txt.gz"
             os.system(cmd)
             samples = loadMCSamples(file_root)

@@ -59,26 +59,26 @@ class Forecast_P1D(BaseMockP1D):
         else:
             raise ValueError("Unknown data_label", data_label)
 
-        # evaluate theory at k_kms, for all redshifts. get Pk_kms from emulator
+        # evaluate theory at k_ikms, for all redshifts. get P1D_kms from emulator
         zs = np.array(data_from_obs.z)
         theory.model_igm.set_fid_igm(zs)
         theory.set_fid_cosmo(zs)
-        Pk_kms = theory.get_p1d_kms(zs, data_from_obs.k_kms, return_blob=False)
-        full_Pk_kms = np.concatenate(np.array(Pk_kms, dtype=object)).reshape(-1)
+        P1D_kms = theory.get_p1d_kms(zs, data_from_obs.k_ikms, return_blob=False)
+        full_P1D_kms = np.concatenate(np.array(P1D_kms, dtype=object)).reshape(-1)
 
         super().__init__(
             zs=data_from_obs.z,
-            k_kms=data_from_obs.k_kms,
-            Pk_kms=Pk_kms,
-            cov_Pk_kms=data_from_obs.cov_Pk_kms,
-            cov_stat=data_from_obs.covstat_Pk_kms,
+            k_ikms=data_from_obs.k_ikms,
+            P1D_kms=P1D_kms,
+            cov_P1D_kms=data_from_obs.cov_P1D_kms,
+            cov_stat=data_from_obs.cov_stat_P1D_kms,
             add_noise=add_noise,
             seed=seed,
             z_min=z_min,
             z_max=z_max,
             full_zs=data_from_obs.full_zs,
-            full_Pk_kms=full_Pk_kms,
-            full_cov_kms=data_from_obs.full_cov_Pk_kms,
-            full_cov_stat_kms=data_from_obs.full_cov_stat_Pk_kms,
+            full_P1D_kms=full_P1D_kms,
+            full_cov_kms=data_from_obs.full_cov_P1D_kms,
+            full_cov_stat_kms=data_from_obs.full_cov_stat_P1D_kms,
             theory=theory,
         )

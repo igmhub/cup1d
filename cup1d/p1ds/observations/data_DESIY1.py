@@ -2,10 +2,16 @@ import os
 from astropy.io import fits
 import numpy as np
 
+from cup1d.constants import DESI_PIXEL_WIDTH_A, LYA_WAVELENGTH_A, SPEED_OF_LIGHT_KMS
 from cup1d.p1ds.base_p1d_data import BaseDataP1D
 from cup1d.p1ds.smooth_p1d import smooth_measurement
 from cup1d.utils.utils import get_path_repo
 from cup1d.utils.warn_once import warn_once
+
+# scale cuts applied when the configuration leaves kmin_ikms and
+# kmax_nyquist_fraction null (DESI DR1 P1D, Karacayli et al. 2025)
+DEFAULT_KMIN_IKMS = 1e-3
+DEFAULT_KMAX_NYQUIST_FRACTION = 0.5
 
 
 def set_p1d_filename(data_label="QMLE3"):
@@ -240,6 +246,10 @@ class P1D_DESIY1(BaseDataP1D):
         p1d_fname=None,
         cov_fname=None,
         data_bias=1.0,
+        kmin_ikms=None,
+        kmax_ikms=None,
+        kmax_nyquist_fraction=None,
+        pixel_width_A=DESI_PIXEL_WIDTH_A,
     ):
         """Load a DESI DR1 velocity-space P1D measurement.
 
@@ -258,6 +268,20 @@ class P1D_DESIY1(BaseDataP1D):
         data_bias : float, default: 1
             Multiplicative correction applied to P1D and consistently squared
             in the statistical covariance.
+        kmin_ikms : float, optional
+            Strict lower wavenumber cut in s/km; None keeps the default
+            ``DEFAULT_KMIN_IKMS`` (1e-3 s/km).
+        kmax_ikms : float, optional
+            Strict upper wavenumber cut in s/km, applied together with the
+            Nyquist rule (the stricter one wins); None applies only the
+            Nyquist rule.
+        kmax_nyquist_fraction : float, optional
+            Fraction of the redshift-dependent Nyquist wavenumber
+            ``pi / dv(z)`` retained; None keeps the default
+            ``DEFAULT_KMAX_NYQUIST_FRACTION`` (0.5).
+        pixel_width_A : float, default: 0.8
+            Wavelength pixel width of the DESI spectra in Angstrom, which sets
+            ``dv(z)`` (:data:`cup1d.constants.DESI_PIXEL_WIDTH_A`).
         """
 
         if p1d_fname is None:
@@ -274,38 +298,43 @@ class P1D_DESIY1(BaseDataP1D):
             cov_fname=cov_fname,
             cov_syst_type=cov_syst_type,
             data_bias=data_bias,
+            kmin=DEFAULT_KMIN_IKMS if kmin_ikms is None else kmin_ikms,
+            nknyq=(DEFAULT_KMAX_NYQUIST_FRACTION if kmax_nyquist_fraction is None
+                   else kmax_nyquist_fraction),
+            kmax=kmax_ikms,
+            pixel_width_A=pixel_width_A,
         )
         (
             zs,
-            k_kms,
-            Pk_kms,
+            k_ikms,
+            P1D_kms,
             cov,
             full_zs,
-            full_Pk_kms,
+            full_P1D_kms,
             full_cov_kms,
             full_cov_stat_kms,
             self.blinding,
-            Pksmooth_kms,
+            P1Dsmooth_kms,
             cov_stat,
-            k_kms_min,
-            k_kms_max,
+            k_ikms_min,
+            k_ikms_max,
         ) = res
 
         super().__init__(
             zs,
-            k_kms,
-            Pk_kms,
+            k_ikms,
+            P1D_kms,
             cov,
             z_min=z_min,
             z_max=z_max,
             full_zs=full_zs,
-            full_Pk_kms=full_Pk_kms,
+            full_P1D_kms=full_P1D_kms,
             full_cov_kms=full_cov_kms,
             full_cov_stat_kms=full_cov_stat_kms,
-            Pksmooth_kms=Pksmooth_kms,
+            P1Dsmooth_kms=P1Dsmooth_kms,
             cov_stat=cov_stat,
-            k_kms_min=k_kms_min,
-            k_kms_max=k_kms_max,
+            k_ikms_min=k_ikms_min,
+            k_ikms_max=k_ikms_max,
         )
 
         return
@@ -319,6 +348,8 @@ def read_from_file(
     max_cov=1e3,
     cov_syst_type="red",
     data_bias=1.0,
+    kmax=None,
+    pixel_width_A=DESI_PIXEL_WIDTH_A,
 ):
     """Read and quality-filter a DESI DR1 P1D FITS data product.
 
@@ -340,6 +371,12 @@ def read_from_file(
         Systematic model forwarded to :func:`compute_cov`.
     data_bias : float, default: 1
         Multiplicative P1D correction; covariance scales as its square.
+    kmax : float, optional
+        Strict upper wavenumber cut in ``s / km`` applied in addition to the
+        Nyquist rule; None applies only the Nyquist rule.
+    pixel_width_A : float, default: 0.8
+        Wavelength pixel width in Angstrom defining the Nyquist wavenumber
+        ``pi / dv(z)``, ``dv = c * pixel_width_A / lambda_Lya / (1 + z)``.
 
     Returns
     -------
@@ -412,78 +449,79 @@ def read_from_file(
     cov_raw = cov_stat_raw + cov_syst_raw
 
     zs_raw = hdu[iuse].data["Z"]
-    k_kms_raw = hdu[iuse].data["K"]
-    k_kms_min_raw = hdu[iuse].data["K1"]
-    k_kms_max_raw = hdu[iuse].data["K2"]
-    Pk_kms_raw = hdu[iuse].data["PLYA"] * data_bias
+    k_ikms_raw = hdu[iuse].data["K"]
+    k_ikms_min_raw = hdu[iuse].data["K1"]
+    k_ikms_max_raw = hdu[iuse].data["K2"]
+    P1D_kms_raw = hdu[iuse].data["PLYA"] * data_bias
     diag_cov_raw = np.diag(cov_raw)
 
     # smooth P1D for the emulator error, from the whole measurement (before cuts)
-    Pksmooth_kms_raw = smooth_measurement(
-        p1d_fname, zs_raw, k_kms_raw, Pk_kms_raw, diag_cov_raw
+    P1Dsmooth_kms_raw = smooth_measurement(
+        p1d_fname, zs_raw, k_ikms_raw, P1D_kms_raw, diag_cov_raw
     )
 
     z_unique = np.unique(zs_raw)
-    mask_raw = np.zeros(len(k_kms_raw), dtype=bool)
+    mask_raw = np.zeros(len(k_ikms_raw), dtype=bool)
 
     zs = []
-    k_kms = []
-    k_kms_min = []
-    k_kms_max = []
-    Pk_kms = []
-    Pksmooth_kms = []
+    k_ikms = []
+    k_ikms_min = []
+    k_ikms_max = []
+    P1D_kms = []
+    P1Dsmooth_kms = []
     cov = []
     cov_stat = []
     for z in z_unique:
-        dv = 2.99792458e5 * 0.8 / 1215.67 / (1 + z)
+        dv = SPEED_OF_LIGHT_KMS * pixel_width_A / LYA_WAVELENGTH_A / (1 + z)
         k_nyq = np.pi / dv
+        k_cut = k_nyq * nknyq if kmax is None else min(k_nyq * nknyq, kmax)
         zs.append(z)
         mask = np.argwhere(
             (zs_raw == z)
             & (diag_cov_raw > 0)
             & (diag_cov_raw < max_cov)
-            & np.isfinite(Pk_kms_raw)
+            & np.isfinite(P1D_kms_raw)
             & np.isfinite(diag_cov_raw)
-            & (k_kms_raw > kmin)
-            & (k_kms_raw < k_nyq * nknyq)
+            & (k_ikms_raw > kmin)
+            & (k_ikms_raw < k_cut)
         )[:, 0]
         mask_raw[mask] = True
 
         # np.ix_: exact for any mask, also a non-contiguous one
         block = np.ix_(mask, mask)
-        k_kms.append(np.array(k_kms_raw[mask]))
-        k_kms_min.append(np.array(k_kms_min_raw[mask]))
-        k_kms_max.append(np.array(k_kms_max_raw[mask]))
+        k_ikms.append(np.array(k_ikms_raw[mask]))
+        k_ikms_min.append(np.array(k_ikms_min_raw[mask]))
+        k_ikms_max.append(np.array(k_ikms_max_raw[mask]))
 
         # add emulator error
-        _pk = np.array(Pk_kms_raw[mask])
+        _pk = np.array(P1D_kms_raw[mask])
         _cov = np.array(cov_raw[block])
         _cov_stat = np.array(cov_stat_raw[block])
 
-        _pksmooth = np.array(Pksmooth_kms_raw[mask])
+        _pksmooth = np.array(P1Dsmooth_kms_raw[mask])
 
-        Pk_kms.append(_pk)
+        P1D_kms.append(_pk)
         cov.append(_cov)
         cov_stat.append(_cov_stat)
-        Pksmooth_kms.append(_pksmooth)
+        P1Dsmooth_kms.append(_pksmooth)
 
     full_zs = zs_raw[mask_raw]
-    full_Pk_kms = Pk_kms_raw[mask_raw]
+    full_P1D_kms = P1D_kms_raw[mask_raw]
     full_cov_kms = cov_raw[mask_raw, :][:, mask_raw]
     full_cov_stat_kms = cov_stat_raw[mask_raw, :][:, mask_raw]
 
     return (
         zs,
-        k_kms,
-        Pk_kms,
+        k_ikms,
+        P1D_kms,
         cov,
         full_zs,
-        full_Pk_kms,
+        full_P1D_kms,
         full_cov_kms,
         full_cov_stat_kms,
         blinding,
-        Pksmooth_kms,
+        P1Dsmooth_kms,
         cov_stat,
-        k_kms_min,
-        k_kms_max,
+        k_ikms_min,
+        k_ikms_max,
     )

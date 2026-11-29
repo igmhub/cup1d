@@ -51,7 +51,7 @@ from cup1d.models.contaminants.HCD.hcd_model_rogers_class import HCD_Model_Roger
 # Figure 6 of Rogers et al. (2018).
 
 # %%
-k_kms = np.logspace(-3, np.log10(0.04), 100)
+k_ikms = np.logspace(-3, np.log10(0.04), 100)
 population_labels = ["LLS", "sub-DLAs", "small DLAs", "large DLAs"]
 line_styles = ["-", ":", "-.", "--"]
 amplitudes = [0.1, 3e-2, 1e-2, 1e-2]
@@ -71,9 +71,9 @@ for index, (label, line_style, amplitude) in enumerate(
     coefficients[f"HCD_damp{index}"] = [0, np.log(amplitude)]
 
     hcd_model = HCD_Model_Rogers(coeffs=coefficients)
-    contamination = hcd_model.get_contamination(redshift, [k_kms])
+    contamination = hcd_model.get_contamination(redshift, [k_ikms])
     ax.plot(
-        k_kms,
+        k_ikms,
         contamination,
         label=rf"$f^\mathrm{{HCD}}_\mathrm{{{label}}}={amplitude:g}$",
         linestyle=line_style,

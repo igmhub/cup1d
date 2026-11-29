@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from cup1d.postprocessing.style import styled
+
 
 @dataclass
 class EmulatorPriorPlotter:
@@ -53,6 +55,7 @@ class EmulatorPriorPlotter:
             self.simulation_points[emulator] = self._simulation_points(emulator)
         return self.boundaries
 
+    @styled
     def plot_priors(self, ax=None, show_simulations=True):
         """Plot MPG and Nyx prior boundaries in star-parameter coordinates.
 

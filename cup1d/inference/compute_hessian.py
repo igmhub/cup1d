@@ -1,19 +1,22 @@
-r"""
-For convenience, we decided to use the inverse of the Hessian in order to get a first estimation of the error without doing the $\chi^2$ scan. We estimate it as follows.
+r"""Finite-difference Hessian of the negative log posterior.
 
-\begin{itemize}
-    \item I compute the the Hessian using finite differences. I am using the following expression for the diagonal elements
-    \begin{equation}
-        H[i, i] = [f(p + h) + f(p - h) - 2 * f(p)] / h^2
-    \end{equation}
-    and for the off-diagonal
-    \begin{equation}
-    H[i, j] = [f(p + h_x + h_y) + f(p - h_x - h_y) - f(p - h_x + h_y) - f(p + h_x - h_y)] / (4 * h^2)
-    \end{equation}
+Used by :meth:`cup1d.inference.fitter.Fitter.estimate_mle_errors` with
+``method="finite_difference"`` or ``"hybrid"`` (the default
+``"gauss_newton"`` uses :mod:`cup1d.inference.curvature`). The inverse of the
+Hessian gives a first error estimate without a :math:`\chi^2` scan:
 
-    \item I then take the inverse of the matrix.
+1. The Hessian is computed with central differences of step ``h``, on the
+   diagonal
 
-    \item The last step is that, since we are sampling $A_s$ and $n_s$ internally, I need to propagate errors into $\Delta^2_\star$ and $n_\star$.
+   .. math:: H_{ii} = [f(p + h_i) + f(p - h_i) - 2 f(p)] / h^2
+
+   and off the diagonal
+
+   .. math:: H_{ij} = [f(p + h_i + h_j) + f(p - h_i - h_j) - f(p - h_i + h_j) - f(p + h_i - h_j)] / (4 h^2)
+
+2. The matrix is inverted.
+3. Since ``As`` and ``ns`` are sampled, the errors are propagated to
+   :math:`\Delta^2_\star` and :math:`n_\star`.
 """
 
 

@@ -22,42 +22,59 @@
 # %load_ext autoreload
 # %autoreload 2
 
-import os
 import numpy as np
-import cup1d
+
 from cup1d.configuration.args import Args
 from cup1d.inference.analysis import Analysis
+from cup1d.postprocessing.io import save_figure_data
+from cup1d.postprocessing.literature import dr1_chain_directory
+from cup1d.postprocessing.posterior import PosteriorSamples
+from cup1d.postprocessing.posterior import contaminants
+from cup1d.postprocessing.posterior.stats import weighted_quantile
 
 # %%
-args = Args(pre_defined="CM2026", system="local")
-pip = Analysis(args, out_folder=None)
+args = Args.from_baseline()
+pip = Analysis(args, create_output=False)
+like = pip.fitter.like
+data = next(iter(like.data.values()))
 
 # %%
 # my local machine
-folder = "/home/jchaves/Proyectos/projects/lya/data/out_DESI_DR1/DESIY1_QMLE3/global_opt/CH24_mpgcen_gpr/chain_7/"
+folder = dr1_chain_directory()
 # nersc
 # folder = "/global/cfs/cdirs/desi/users/jjchaves/P1D_results/DESI_DR1/chain/"
 
-chain = np.load(folder + "chain.npy")
+draws = PosteriorSamples.from_cup1d_folder(folder, thin=2).subsample(5000, seed=0)
+
+
+def quantiles(components):
+    """16/50/84 per cent of every component, shape (3, nk)."""
+    return {label: np.array([weighted_quantile(v[:, j], [0.16, 0.5, 0.84]) for j in range(v.shape[1])]).T
+            for label, v in components.items()}
+
 
 # %%
-# Fig. 20a
-out_data = pip.fitter.like.plot_metal_cont_mult(chain=chain, save_directory=None, store_data=True)
+# Fig. 20a: multiplicative silicon terms at z = 3
+zstar = 3.0
+iz = np.argmin(np.abs(data.z - zstar))
+k_ikms = np.linspace(data.k_ikms[iz].min(), data.k_ikms[iz].max(), 500)
+metals = contaminants.metal_contamination(like.theory.model_cont, like.theory.model_igm,
+                                          draws.columns(), zstar, k_ikms)
+metals.pop("SiII-SiII (additive)", None)
+fig = contaminants.plot_contamination(metals, k_ikms, ylabel=r"$C_\mathrm{metal}$", stacked=True,
+                                      fontsize=20)
 
 # %%
-import cup1d, os
-
-path_out = os.path.join(os.path.dirname(cup1d.__path__[0]), "data", "zenodo")
-fname = os.path.join(path_out, "fig_20a.npy")
-np.save(fname, out_data)
+save_figure_data({"x": k_ikms, **quantiles(metals)}, "fig_20a.npy")
 
 # %%
-# Fig. 20b
-out_data = pip.fitter.like.plot_metal_cont_add(free_params=free_params, chain=chain, save_directory=None, store_data=True)
+# Fig. 20b: additive SiII-SiII term at several redshifts
+add = {}
+for z in (2.2, 2.8, 3.4, 4.0):
+    add[f"$z=${z}"] = contaminants.metal_contamination(
+        like.theory.model_cont, like.theory.model_igm, draws.columns(), z, k_ikms)["SiII-SiII (additive)"]
+fig = contaminants.plot_contamination(add, k_ikms, ylabel=r"$P_\mathrm{SiII-SiII}\,[\mathrm{km\,s^{-1}}]$",
+                                      reference=0, fontsize=20)
 
 # %%
-import cup1d, os
-
-path_out = os.path.join(os.path.dirname(cup1d.__path__[0]), "data", "zenodo")
-fname = os.path.join(path_out, "fig_20b.npy")
-np.save(fname, out_data)
+save_figure_data({"x": k_ikms, **quantiles(add)}, "fig_20b.npy")

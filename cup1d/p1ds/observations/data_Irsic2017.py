@@ -27,10 +27,10 @@ class P1D_Irsic2017(BaseDataP1D):
         # folder storing P1D measurement
         datadir = BaseDataP1D.BASEDIR + "/Irsic2017/"
 
-        z, k_kms, Pk_kms, cov_Pk_kms = read_from_file(datadir, add_syst, ignore_zcov)
+        z, k_ikms, P1D_kms, cov_P1D_kms = read_from_file(datadir, add_syst, ignore_zcov)
 
         super().__init__(
-            z, k_kms, Pk_kms, cov_Pk_kms, z_min=z_min, z_max=z_max,
+            z, k_ikms, P1D_kms, cov_P1D_kms, z_min=z_min, z_max=z_max,
             smooth_source=datadir + "/pk_xs_final.txt",
         )
 
@@ -68,11 +68,11 @@ def read_from_file(basedir, add_syst, ignore_zcov):
     # store unique values of redshift and wavenumber
     z = np.unique(inz)
     Nz = len(z)
-    k_kms = np.unique(ink)
-    Nk = len(k_kms)
+    k_ikms = np.unique(ink)
+    Nk = len(k_ikms)
 
     # store P1D, statistical error, noise power, metal power and systematic
-    Pk_kms = np.reshape(inPk, [Nz, Nk])
+    P1D_kms = np.reshape(inPk, [Nz, Nk])
     Pkstat = np.reshape(inPkstat, [Nz, Nk])
     Pksyst = np.reshape(inPksyst, [Nz, Nk])
 
@@ -83,12 +83,12 @@ def read_from_file(basedir, add_syst, ignore_zcov):
 
     # TBD Add full covariance
     # for now use diagonal covariance matrices
-    cov_Pk_kms = []
+    cov_P1D_kms = []
     for iz in range(Nz):
         # get covariance for z bin only
         zcov = cov_syst[iz * Nk : (iz + 1) * Nk, iz * Nk : (iz + 1) * Nk]
         if add_syst:
             zcov += np.diag(Pksyst[iz] ** 2)
-        cov_Pk_kms.append(zcov)
+        cov_P1D_kms.append(zcov)
 
-    return z, k_kms, Pk_kms, cov_Pk_kms
+    return z, k_ikms, P1D_kms, cov_P1D_kms

@@ -81,11 +81,11 @@ for metal_label in metals:
 # # dv3 = 10837.387518476446
 # dv1 = 3305.5345694089347 
 # dv2 = 4024.926138237914
-# plt.plot(k_kms, np.cos(dv1 * k_kms))
-# plt.plot(k_kms, np.cos(dv2 * k_kms))
-# # # plt.plot(k_kms, np.cos(dv3 * k_kms))
-# plt.plot(k_kms, np.cos(dv1 * k_kms) + np.cos(dv2 * k_kms))
-# # plt.plot(k_kms, np.cos(dv1 * k_kms) + np.cos(dv2 * k_kms) + np.cos(dv3 * k_kms))
+# plt.plot(k_ikms, np.cos(dv1 * k_ikms))
+# plt.plot(k_ikms, np.cos(dv2 * k_ikms))
+# # # plt.plot(k_ikms, np.cos(dv3 * k_ikms))
+# plt.plot(k_ikms, np.cos(dv1 * k_ikms) + np.cos(dv2 * k_ikms))
+# # plt.plot(k_ikms, np.cos(dv1 * k_ikms) + np.cos(dv2 * k_ikms) + np.cos(dv3 * k_ikms))
 
 # %% [markdown]
 # ### Fig. 5
@@ -94,7 +94,7 @@ for metal_label in metals:
 out_data = {}
 
 
-k_kms = np.linspace(1e-3, 0.04, 1000)
+k_ikms = np.linspace(1e-3, 0.04, 1000)
 labs = [r"Ly$\alpha$-SiIII", r"Ly$\alpha$-SiII", "SiIII-SiII", "SiII-SiII"]
 # ls = ["-", ":", "-.", "--"]
 vals = [0.11, 0.06, 0.03, 0.03]
@@ -171,10 +171,10 @@ for ii in range(len(ax)):
         }
         met_model = si_add.SiAdd(coeffs = coeffs)
 
-    cont = met_model.get_contamination(z=np.array([3]), k_kms=[k_kms], mF=mF, remove=remove[ii])
-    ax[ii].plot(k_kms, cont[0], label=labs[ii], ls="-", lw=1.5)
+    cont = met_model.get_contamination(z=np.array([3]), k_ikms=[k_ikms], mF=mF, remove=remove[ii])
+    ax[ii].plot(k_ikms, cont[0], label=labs[ii], ls="-", lw=1.5)
 
-    out_data["x"] = k_kms
+    out_data["x"] = k_ikms
     out_data["y"+str(ii)] = cont[0]
 
     ax[ii].tick_params(axis="both", which="major", labelsize=ftsize-2)

@@ -80,7 +80,7 @@ key = args.data_label[0]
 
 npoints = []
 for ii in range(len(analysis.data[key].z)):
-    npoints.append(len(analysis.data[key].k_kms[ii]))
+    npoints.append(len(analysis.data[key].k_ikms[ii]))
 npoints = np.array(npoints)
 npoints
 

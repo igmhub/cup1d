@@ -5,7 +5,7 @@ import numpy as np
 from matplotlib.ticker import MaxNLocator
 
 from cup1d.postprocessing.labels import IGM_LABELS, RESOLUTION_LABEL, Z_LABEL
-from cup1d.postprocessing.posterior.stats import weighted_quantile
+from cup1d.postprocessing.style import styled
 
 # IGM history family -> sub-model of cup1d's IGM class
 _IGM_MODELS = {"tau_eff": "F_model", "sigT_kms": "T_model", "gamma": "T_model", "kF_kms": "P_model"}
@@ -47,12 +47,12 @@ def igm_histories(igm, columns, z):
     return out
 
 
-def load_dr1_igm(M_of_z=None):
+def load_dr1_igm(dkms_diMpc=None):
     """Return the DESI DR1 P1D IGM posterior packaged with ForestFlow.
 
     Parameters
     ----------
-    M_of_z : callable, optional
+    dkms_diMpc : callable, optional
         ``H(z)/(1+z)`` in km/s/Mpc, used to convert the stored comoving
         ``sigT_Mpc`` and ``kF_Mpc`` to velocity units. Without it only the
         mean flux and gamma are returned.
@@ -61,14 +61,14 @@ def load_dr1_igm(M_of_z=None):
     -------
     dict
         ``z`` (shape ``(nz,)``) and samples of shape ``(1000, nz)`` of ``mF``,
-        ``gamma`` and, with ``M_of_z``, ``sigT_kms``, ``T0`` (10^4 K) and
+        ``gamma`` and, with ``dkms_diMpc``, ``sigT_kms``, ``T0`` (10^4 K) and
         ``kF_kms``.
 
     Notes
     -----
     These are the Chaves-Montero+26 (DESI DR1 P1D) samples behind ForestFlow's
     IGM priors (``forestflow.priors.get_IGM_priors``). The conversion uses the
-    supplied ``M_of_z`` (e.g. the fiducial cosmology of the analysis), not the
+    supplied ``dkms_diMpc`` (e.g. the fiducial cosmology of the analysis), not the
     cosmology of every DR1 sample, an approximation well below the errors.
     """
     from forestflow.priors import get_IGM_priors
@@ -76,8 +76,8 @@ def load_dr1_igm(M_of_z=None):
 
     _, raw = get_IGM_priors(3.0, return_all=True)
     out = {"z": np.asarray(raw["zs"], dtype=float), "mF": raw["mF"], "gamma": raw["gamma"]}
-    if M_of_z is not None:
-        M = np.array([M_of_z(z) for z in out["z"]])
+    if dkms_diMpc is not None:
+        M = np.array([dkms_diMpc(z) for z in out["z"]])
         out["sigT_kms"] = raw["sigT_Mpc"] * M[None, :]
         out["T0"] = thermal_broadening.T0_from_broadening_kms(out["sigT_kms"]) / 1e4
         out["kF_kms"] = raw["kF_Mpc"] / M[None, :]
@@ -270,6 +270,7 @@ def plot_igm_histories(histories, z, weights=None, best_fit=None, dr1=None,
     return fig
 
 
+@styled
 def plot_parameters_vs_z(samples, families, best_fit=None, fontsize=16, labels=None):
     """Plot the posterior of redshift-node coefficients against redshift.
 

@@ -52,7 +52,7 @@ save_figure_data({"x": np.asarray(znodes)[[int(n.rsplit("_", 1)[1]) for n in nam
 import os
 
 from cup1d.postprocessing.chains.products import write_chain_products
-from cup1d.postprocessing.literature import dr1_output_root
+from cup1d.postprocessing.literature import dr1_output_root, load_blinding_dr1
 
 base = str(dr1_output_root())
 
@@ -96,10 +96,15 @@ variations = {
     # "sim_sherwood": ["Val: sherwood simulation", "DESIY1_QMLE3/sim_sherwood/CH24_mpgcen_gpr/chain_1/"],
 }
 
-# contours and summaries of every variation (read by the variation tables and figures)
+# rewrite the contours and summaries of every variation (line_sigmas*.npy and
+# summary.npy in the chain folders, read by the variation tables and figures);
+# off by default: it overwrites the existing products
+regenerate = False
 for ii, var in enumerate(variations):
     folder = os.path.join(base, variations[var][1])
     if not os.path.isfile(os.path.join(folder, "chain.npy")):
         print("missing:", folder)
         continue
-    write_chain_products(folder)
+    if regenerate:
+        # unblinded contours, as the products of the paper
+        write_chain_products(folder, contour_offsets=load_blinding_dr1())

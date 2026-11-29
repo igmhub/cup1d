@@ -29,6 +29,38 @@ from cup1d.utils.various_dicts import (
 )
 
 
+# numerical settings of the inference algorithms used when the configuration
+# does not set them (YAML ``minimizer``, ``errors``, ``mcmc.init_scale``,
+# ``mcmc.init_rms``; Args resolves them from the CM2026 defaults)
+INFERENCE_DEFAULTS = {
+    "minimizer": {"neval": 1000, "chi2_tol": 0.1, "xatol": 1e-6, "max_restarts": None,
+                  "n_bisect": 20},
+    "errors": {"method": "gauss_newton", "step": 1e-4, "flat_prior_curvature": True},
+    "mcmc": {"init_scale": 0.1, "init_rms": 0.01},
+}
+
+
+def inference_setting(args, section, name):
+    """A numerical setting of the inference from the configuration.
+
+    Parameters
+    ----------
+    args : cup1d.configuration.args.Args or None
+        Resolved configuration.
+    section : {"minimizer", "errors", "mcmc"}
+        YAML section.
+    name : str
+        Key of the section.
+
+    Returns
+    -------
+    object
+        ``args.<section>[name]``, or :data:`INFERENCE_DEFAULTS` without it.
+    """
+    values = getattr(args, section, None) or {}
+    return values.get(name, INFERENCE_DEFAULTS[section][name])
+
+
 def default_n_threads(n_free=2):
     """Return the number of numerical threads that leaves cores free.
 
@@ -771,23 +803,26 @@ class Fitter(object):
 
     def estimate_mle_errors(
         self,
-        hessian_step=1.0e-4,
+        hessian_step=None,
         zmask=None,
-        method="gauss_newton",
-        flat_prior_curvature=True,
+        method=None,
+        flat_prior_curvature=None,
     ):
         """Estimate local MLE errors from the negative-log-posterior Hessian.
 
         Parameters
         ----------
-        hessian_step : float, default=1e-4
-            Finite-difference displacement used for curvature derivatives.
+        hessian_step : float, optional
+            Finite-difference displacement (unit cube) used for curvature
+            derivatives; default ``errors.step`` of the configuration (1e-4).
         zmask : array-like, optional
             Redshifts retained in likelihood and Gauss--Newton calculations.
-        method : {'finite_difference', 'gauss_newton', 'hybrid'}, default='gauss_newton'
-            Curvature estimator.  ``'hybrid'`` replaces cosmology rows of the
-            Gauss--Newton matrix with finite-difference rows.
-        flat_prior_curvature : bool, default=True
+        method : {'finite_difference', 'gauss_newton', 'hybrid'}, optional
+            Curvature estimator; default ``errors.method`` of the
+            configuration (``gauss_newton``).  ``'hybrid'`` replaces cosmology
+            rows of the Gauss--Newton matrix with finite-difference rows.
+        flat_prior_curvature : bool, optional
+            Default ``errors.flat_prior_curvature`` of the configuration (true).
             Add the flat priors as Gaussians of the same variance (width**2 /
             12, i.e. curvature 12 in unit-cube coordinates). A Gaussian
             approximation cannot truncate at prior edges; without this, data-
@@ -818,6 +853,13 @@ class Fitter(object):
         compressed-cosmology covariance as ``mle_*`` attributes.
         """
 
+        args = getattr(self.like, "args", None)
+        if hessian_step is None:
+            hessian_step = inference_setting(args, "errors", "step")
+        if method is None:
+            method = inference_setting(args, "errors", "method")
+        if flat_prior_curvature is None:
+            flat_prior_curvature = inference_setting(args, "errors", "flat_prior_curvature")
         if not hasattr(self, "mle_cube"):
             raise ValueError("run a minimizer or set an MLE before estimating errors")
         if hessian_step <= 0:
@@ -1343,6 +1385,61 @@ class Fitter(object):
 
         return ind_free, expand
 
+    def admissible_start(self, cube, zmask=None, n_bisect=None):
+        """Closest point to ``cube`` accepted by the star priors and the training hull.
+
+        Bisects along the segment from ``cube`` to the same point with the
+        IGM coordinates at the centre of their priors (then to the centre of
+        the whole cube if that is rejected too).
+
+        Parameters
+        ----------
+        cube : ndarray
+            Rejected unit-cube point.
+        zmask : float, optional
+            Diagnostic redshift (as :meth:`get_chi2`).
+        n_bisect : int, optional
+            Bisection steps (precision ``2**-n_bisect`` along the segment);
+            default ``minimizer.n_bisect`` of the configuration (20).
+
+        Returns
+        -------
+        ndarray
+            Accepted point, as close to ``cube`` as the bisection resolves.
+
+        Raises
+        ------
+        ValueError
+            If neither target point is accepted.
+        """
+        if n_bisect is None:
+            n_bisect = int(inference_setting(getattr(self.like, "args", None), "minimizer", "n_bisect"))
+        cube = np.asarray(cube, dtype=float)
+        igm_names = {name for model in self.like.theory.model_igm.models.values()
+                     for name in model.get_parameters()}
+        igm = np.array([name in igm_names for name in self.like.free_param_names])
+        target = cube.copy()
+        target[igm] = 0.5
+        for candidate in (target, np.full_like(cube, 0.5)):
+            if np.isfinite(self.get_chi2(candidate, zmask=zmask)):
+                break
+        else:
+            raise ValueError("no admissible starting point: the IGM prior centre and the "
+                             "cube centre are both rejected (star priors or training hull)")
+        low, high = 0.0, 1.0  # rejected at low, accepted at high
+        for _ in range(n_bisect):
+            middle = 0.5 * (low + high)
+            if np.isfinite(self.get_chi2(cube + middle * (candidate - cube), zmask=zmask)):
+                high = middle
+            else:
+                low = middle
+        start = cube + high * (candidate - cube)
+        self.print(
+            f"The starting point is rejected (star priors or training hull); starting at the "
+            f"closest accepted point, {high:.4f} of the way to the IGM prior centre"
+        )
+        return start
+
     @_limited_threads(default=1)
     def run_minimizer(
         self,
@@ -1352,11 +1449,11 @@ class Fitter(object):
         zmask=None,
         mask_pars=False,
         restart=False,
-        neval=1000,
-        chi2_tol=0.1,
+        neval=None,
+        chi2_tol=None,
         estimate_errors=False,
-        hessian_step=1.0e-4,
-        error_method="gauss_newton",
+        hessian_step=None,
+        error_method=None,
     ):
         """Minimize negative log posterior with bounded Nelder--Mead searches.
 
@@ -1377,17 +1474,22 @@ class Fitter(object):
             unit-cube values during minimization.
         restart : bool, default=False
             Reset stored-MLE comparison state before running.
-        neval : int, default=1000
-            Maximum function evaluations and iterations per SciPy search.
-        chi2_tol : float, default=0.1
+        neval : int, optional
+            Maximum function evaluations and iterations per SciPy search;
+            default ``minimizer.neval`` of the configuration (1000).
+        chi2_tol : float, optional
             Absolute objective tolerance used by Nelder--Mead and repeat
-            stopping logic.
+            stopping logic; default ``minimizer.chi2_tol`` (0.1). The other
+            settings, ``minimizer.xatol`` (1e-6) and
+            ``minimizer.max_restarts`` (null: no limit), come from the
+            configuration only.
         estimate_errors : bool, default=False
             Estimate local MLE errors after a fit.
-        hessian_step : float, default=1e-4
-            Displacement passed to MLE-error estimation.
-        error_method : str, default='gauss_newton'
-            Curvature estimator passed to :meth:`estimate_mle_errors`.
+        hessian_step : float, optional
+            Displacement passed to MLE-error estimation (``errors.step``).
+        error_method : str, optional
+            Curvature estimator passed to :meth:`estimate_mle_errors`
+            (``errors.method``).
 
         Notes
         -----
@@ -1434,6 +1536,14 @@ class Fitter(object):
                     fun = lambda x: log_func_minimize(x, ind_fix=ind_fix, pfix=pfix)
                     return fun
 
+        args = getattr(self.like, "args", None)
+        if neval is None:
+            neval = int(inference_setting(args, "minimizer", "neval"))
+        if chi2_tol is None:
+            chi2_tol = float(inference_setting(args, "minimizer", "chi2_tol"))
+        xatol = float(inference_setting(args, "minimizer", "xatol"))
+        max_restarts = inference_setting(args, "minimizer", "max_restarts")
+
         if isinstance(p0, Mapping):
             p0 = self.sampling_point_from_parameters(p0)
         _log_func_minimize = set_log_func_minimize(p0, zmask=zmask, mask_pars=mask_pars)
@@ -1461,7 +1571,7 @@ class Fitter(object):
                 bounds=((0.0, 1.0),) * len(ind_free),
                 options={
                     "fatol": chi2_tol,  # fatol and xatol are both evaluated
-                    "xatol": 1e-6,  # needed to reach the good convergence
+                    "xatol": xatol,  # needed to reach the good convergence
                     "maxiter": neval,
                     "maxfev": neval,
                 },
@@ -1502,6 +1612,11 @@ class Fitter(object):
             mle_cube = pnext0
 
         chi2_ini = self.get_chi2(mle_cube, zmask=zmask)
+        if not np.isfinite(chi2_ini):
+            # rejected start (star priors or training hull): the posterior is
+            # flat there and Nelder-Mead cannot move
+            mle_cube = self.admissible_start(mle_cube, zmask=zmask)
+            chi2_ini = self.get_chi2(mle_cube, zmask=zmask)
         self.print("Starting NM minimization, chi2=", chi2_ini)
         # repeated Nelder-Mead runs from the best point (shared with lya_interface)
         result = nelder_mead_restarts(
@@ -1509,6 +1624,8 @@ class Fitter(object):
             mle_cube[ind_free],
             neval=neval,
             chi2_tol=chi2_tol,
+            xatol=xatol,
+            max_restarts=max_restarts,
             log=self.print,
         )
         mle_cube = expand(result.x)
@@ -1621,16 +1738,18 @@ class Fitter(object):
         seed = int(self.rng.integers(0, np.iinfo(np.uint32).max))
         sampler.random_state = np.random.RandomState(seed).get_state()
 
-    def get_initial_walkers(self, pini=None, rms=0.01, scale=0.1):
+    def get_initial_walkers(self, pini=None, rms=None, scale=None):
         """Initial unit-cube positions of all emcee walkers.
 
         Parameters
         ----------
         pini : array-like, optional
             Unit-cube centre.  Defaults to 0.5 for every parameter.
-        rms : float, default=0.01
-            Width of the centred uniform ball used without a covariance.
-        scale : float, default=0.1
+        rms : float, optional
+            Width of the centred uniform ball used without a covariance;
+            default ``mcmc.init_rms`` of the configuration (0.01).
+        scale : float, optional
+            Default ``mcmc.init_scale`` of the configuration (0.1).
             Walkers are drawn from a Gaussian with ``scale**2`` times the
             Gauss--Newton covariance (``mle_covariance_cube``, which includes
             the flat priors, so no direction is wider than the cube), as the
@@ -1642,6 +1761,11 @@ class Fitter(object):
             Shape ``(nwalkers, ndim)``, reflected into the unit cube.
         """
 
+        args = getattr(self.like, "args", None)
+        if rms is None:
+            rms = float(inference_setting(args, "mcmc", "init_rms"))
+        if scale is None:
+            scale = float(inference_setting(args, "mcmc", "init_scale"))
         centre = np.full(self.ndim, 0.5) if pini is None else np.asarray(pini, dtype=float)
         covariance = getattr(self, "mle_covariance_cube", None)
         if covariance is not None and pini is not None:
@@ -1906,7 +2030,7 @@ class Fitter(object):
             path and loader (for information and to detect later changes).
         """
 
-        args = self.like.args
+        args = getattr(self.like, "args", None)
         config_path = getattr(args, "config_path", None)
         return {
             "config": args.to_config(),
@@ -1977,9 +2101,9 @@ class Fitter(object):
             ),
             "n_data": int(
                 sum(
-                    len(data.full_Pk_kms)
-                    if getattr(data, "full_Pk_kms", None) is not None
-                    else sum(len(pk) for pk in data.Pk_kms)
+                    len(data.full_P1D_kms)
+                    if getattr(data, "full_P1D_kms", None) is not None
+                    else sum(len(pk) for pk in data.P1D_kms)
                     for data in self.like.data.values()
                 )
             ),
@@ -2008,7 +2132,7 @@ class Fitter(object):
         if self.save_directory is None:
             raise ValueError("This fitter has no output directory")
         if not hasattr(self, "mle_cosmo_errors"):
-            self.estimate_mle_errors(method="gauss_newton")
+            self.estimate_mle_errors()
         out_file = Path(self.save_directory) / "minimizer_results.npy"
         payload = self._result_payload("minimizer")
         self.print(f"Saving data to {out_file}")

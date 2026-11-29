@@ -4,6 +4,7 @@ from getdist import plots
 from matplotlib.ticker import FormatStrFormatter, MaxNLocator
 
 from cup1d.likelihood.marginal import gaussian_chi2
+from cup1d.postprocessing.style import styled
 
 
 _PARAMETER_LABELS = {
@@ -19,6 +20,7 @@ _PARAMETER_LABELS = {
 }
 
 
+@styled
 def plot_importance_sampling(
     chains,
     desi_constraint,
@@ -107,9 +109,9 @@ def plot_importance_sampling(
                 r"CMB-SPA + DESI BAO" + "\n+ " + desi_label
             )
 
-    _print_chain_summaries(
+    summary = "\n".join(chain_summaries(
         plotted_chains, parameter_name, use_as_ns, additional_parameters
-    )
+    ))
 
     if parameter_name == "nrunrun":
         parameters = ["logA", "ns", "nrun", parameter_name] if use_as_ns else [
@@ -149,6 +151,8 @@ def plot_importance_sampling(
     if save_path is not None:
         plotter.fig.savefig(f"{save_path}.png", bbox_inches="tight")
         plotter.fig.savefig(f"{save_path}.pdf", bbox_inches="tight")
+    # constraints of every plotted chain (print(plotter.summary))
+    plotter.summary = summary
     return plotter
 
 
@@ -221,66 +225,51 @@ def _format_plot(
         _set_reference_lines_and_limits(plotter, parameter_name, use_as_ns)
 
 
-def _print_chain_summaries(
+def chain_summaries(
     chains, parameter_name, use_as_ns, additional_parameters
 ):
-    """Print selected one- or two-sigma summaries for plotted chains.
+    """One- or two-sigma summaries of the plotted chains, as text lines.
 
     Parameters
     ----------
     chains : sequence of getdist.MCSamples
         Original and/or importance-reweighted samples.
     parameter_name : str or None
-        Primary extension parameter whose summary is printed.
+        Primary extension parameter to summarize.
     use_as_ns : bool
-        Also print ``logA`` and ``ns`` constraints.
+        Also summarize ``logA`` and ``ns``.
     additional_parameters : sequence of str
         Additional extension parameters to summarize.
+
+    Returns
+    -------
+    list of str
     """
+    lines = []
     for index, samples in enumerate(chains):
-        print(f"Sample {index}")
+        lines.append(f"Sample {index}")
         if use_as_ns:
-            print("1 sigma logA", samples.getInlineLatex("logA", limit=1))
-            print("1 sigma ns", samples.getInlineLatex("ns", limit=1))
+            lines.append("1 sigma logA " + samples.getInlineLatex("logA", limit=1))
+            lines.append("1 sigma ns " + samples.getInlineLatex("ns", limit=1))
 
         if parameter_name is None:
             pass
         elif parameter_name == "mnu":
-            print(
-                "2 sigma mnu",
-                samples.getInlineLatex("mnu", limit=2),
-            )
+            lines.append("2 sigma mnu " + samples.getInlineLatex("mnu", limit=2))
         elif parameter_name == "nnu":
-            print(
-                "1 sigma nnu",
-                samples.getInlineLatex("nnu", limit=1, err_sig_figs=3),
-            )
+            lines.append("1 sigma nnu " + samples.getInlineLatex("nnu", limit=1, err_sig_figs=3))
         else:
-            print(
-                f"1 sigma {parameter_name}",
-                samples.getInlineLatex(parameter_name, limit=1),
-            )
+            lines.append(f"1 sigma {parameter_name} " + samples.getInlineLatex(parameter_name, limit=1))
             if parameter_name == "nrunrun":
-                print(
-                    "1 sigma nrun",
-                    samples.getInlineLatex("nrun", limit=1),
-                )
+                lines.append("1 sigma nrun " + samples.getInlineLatex("nrun", limit=1))
         for parameter in additional_parameters:
             if parameter == "mnu":
-                print(
-                    "2 sigma mnu",
-                    samples.getInlineLatex("mnu", limit=2),
-                )
+                lines.append("2 sigma mnu " + samples.getInlineLatex("mnu", limit=2))
             elif parameter == "nnu":
-                print(
-                    "1 sigma nnu",
-                    samples.getInlineLatex("nnu", limit=1, err_sig_figs=3),
-                )
+                lines.append("1 sigma nnu " + samples.getInlineLatex("nnu", limit=1, err_sig_figs=3))
             else:
-                print(
-                    f"1 sigma {parameter}",
-                    samples.getInlineLatex(parameter, limit=1),
-                )
+                lines.append(f"1 sigma {parameter} " + samples.getInlineLatex(parameter, limit=1))
+    return lines
 
 
 def _ensure_ranges_periodic(samples):

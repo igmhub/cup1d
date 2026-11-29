@@ -9,9 +9,11 @@ post-processing tools used for cosmological analyses of the one-dimensional
 Lyman-alpha forest power spectrum (P1D). It supports observational data,
 synthetic mocks, and forecasts through a common YAML-based interface.
 
-It uses the [LaCE emulator](https://github.com/igmhub/LaCE) and supports
-minimization and MCMC analyses of cosmological, IGM, contamination, and
-instrumental-systematic parameters.
+It uses the Gaussian-process P1D emulators of
+[LaCE](https://github.com/igmhub/LaCE) (`lace_mpg`) and
+[ForestFlow](https://github.com/igmhub/ForestFlow) (`forest_mpg_gp`) and
+supports minimization and MCMC analyses of cosmological, IGM, contamination,
+and instrumental-systematic parameters.
 
 If you would like to collaborate, please email Andreu Font-Ribera (afont@ifae.es) or Jonas Chaves-Montero (jchaves@ifae.es).
  
@@ -35,7 +37,8 @@ also includes a Read the Docs configuration for publishing the same site.
 ### Relationship between the three packages
 
 The supported installation order is LaCE, ForestFlow, then cup1d. Install LaCE
-for all cup1d analyses; install ForestFlow as well when using its P3D emulator.
+for all cup1d analyses; install ForestFlow as well when using its emulator
+(`forest_mpg_gp`, Arinyo P3D coefficients projected to P1D).
 The sibling projects are installed explicitly from their IGMHub repositories
 rather than declared under potentially ambiguous PyPI package names. The CI
 workflow uses this same installation policy.
@@ -110,7 +113,10 @@ also contains compact tutorials for forecasts, mocks, and the Cobaya
 likelihood interface.
 
 The [end-to-end workflow](https://igmhubcup1d.readthedocs.io/en/latest/workflow.html)
-documents the complete YAML-to-likelihood-to-inference-to-results path.
+documents the complete YAML-to-likelihood-to-inference-to-results path, and
+[how the likelihood is evaluated](https://igmhubcup1d.readthedocs.io/en/latest/likelihood_evaluation.html)
+(source: `docs/likelihood_evaluation.rst`) what one evaluation calls, with the
+YAML key behind every modelling choice.
 
 The remaining notebooks are organized by purpose:
 
@@ -124,8 +130,10 @@ The remaining notebooks are organized by purpose:
 - `notebooks/planck`: load Planck chains, perform importance sampling, and
   reproduce cosmological comparison figures.
 - `notebooks/figures_CM26`: reproduce CM2026 figures and tables.
-- `notebooks/wip` and `notebooks/old`: unfinished and preserved legacy work;
-  these are not part of the supported tutorial path.
+- `notebooks/validation`: mock fits with both emulators, convergence of the
+  numerical settings (`k_rebin_factor`, `n_k_emu`, `projection`, shared fine
+  grid), the ForestFlow linear-power cache, and Kaiser vs CM2026 silicon.
+- `notebooks/wip`: unfinished work, not part of the supported tutorial path.
 
 Notebook sources are paired with Jupyter files through Jupytext. After `make install`, install Jupytext once and generate or refresh every notebook:
 

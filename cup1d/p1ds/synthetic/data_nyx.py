@@ -37,8 +37,8 @@ class Nyx_P1D(BaseMockP1D):
             Initialized Cup1D theory for smoothing, coordinate conversion,
             contaminants, and stored truth metadata.
         testing_data : sequence of dict
-            Simulation records with ``z``, ``k_Mpc``, ``p1d_Mpc``, and
-            ``dkms_dMpc`` fields.
+            Simulation records with ``z``, ``k_iMpc``, ``P1D_Mpc``, and
+            ``dkms_diMpc`` fields.
         apply_smoothing : bool, default: True
             Apply the emulator's calibrated smoothing to the simulation P1D.
         input_sim : str, default: "nyx_central"
@@ -70,21 +70,21 @@ class Nyx_P1D(BaseMockP1D):
             self.testing_data = testing_data
 
         # store cosmology used in the simulation
-        dkms_dMpc = []
+        dkms_diMpc = []
         for ii in range(len(testing_data)):
-            dkms_dMpc.append(testing_data[ii]["dkms_dMpc"])
-        self.dkms_dMpc = np.array(dkms_dMpc)
+            dkms_diMpc.append(testing_data[ii]["dkms_diMpc"])
+        self.dkms_diMpc = np.array(dkms_diMpc)
 
         # setup P1D from mock with k values from data_cov_label
         # as well as covariance matrix
         (
             zs,
-            k_kms,
-            Pk_kms,
+            k_ikms,
+            P1D_kms,
             cov,
             cov_stat,
             full_zs,
-            full_Pk_kms,
+            full_P1D_kms,
             full_cov_kms,
             full_cov_stat_kms,
         ) = self._load_p1d(theory, p1d_fname=p1d_fname)
@@ -97,21 +97,21 @@ class Nyx_P1D(BaseMockP1D):
         # apply the observation model at the fiducial nuisance values, as the
         # theory does: (C_HCD C_mul IC P + C_add) C_res
         mF = theory.model_igm.models["F_model"].get_mean_flux(zs)
-        # one value per data redshift (fid_cosmo["M_of_zs"] also has z_star)
-        M_of_z = theory.fid_cosmo["cosmo"].get_dkms_dMpc(zs)
-        Pk_kms, _ = apply_observation_model(
-            theory.model_cont, theory.model_syst, zs, k_kms, Pk_kms, mF, M_of_z
+        # one value per data redshift (fid_cosmo["dkms_diMpc"] also has z_star)
+        dkms_diMpc = theory.fid_cosmo["cosmo"].get_dkms_dMpc(zs)
+        P1D_kms, _ = apply_observation_model(
+            theory.model_cont, theory.model_syst, zs, k_ikms, P1D_kms, mF, dkms_diMpc
         )
-        full_Pk_kms = np.concatenate(Pk_kms)
+        full_P1D_kms = np.concatenate(P1D_kms)
 
         # setup base class
         super().__init__(
             zs,
-            k_kms,
-            Pk_kms,
+            k_ikms,
+            P1D_kms,
             cov,
             full_zs=full_zs,
-            full_Pk_kms=full_Pk_kms,
+            full_P1D_kms=full_P1D_kms,
             full_cov_kms=full_cov_kms,
             full_cov_stat_kms=full_cov_stat_kms,
             cov_stat=cov_stat,
@@ -207,16 +207,16 @@ class Nyx_P1D(BaseMockP1D):
         z_sim = np.array([data["z"] for data in self.testing_data])
 
         # unit conversion, at zmin to get lowest possible k_min_kms
-        dkms_dMpc_zmin = self.dkms_dMpc[np.argmin(z_sim)]
+        dkms_diMpc_zmin = self.dkms_diMpc[np.argmin(z_sim)]
 
         # Get k_min for the sim data & cut k values below that
-        k_min_Mpc = self.testing_data[0]["k_Mpc"][0]
+        k_min_Mpc = self.testing_data[0]["k_iMpc"][0]
         if k_min_Mpc == 0:
-            k_min_Mpc = self.testing_data[0]["k_Mpc"][1]
-        k_min_kms = k_min_Mpc / dkms_dMpc_zmin
+            k_min_Mpc = self.testing_data[0]["k_iMpc"][1]
+        k_min_kms = k_min_Mpc / dkms_diMpc_zmin
 
-        k_kms = []
-        Pk_kms = []
+        k_ikms = []
+        P1D_kms = []
         cov = []
         cov_stat = []
         zs_native = []
@@ -228,62 +228,62 @@ class Nyx_P1D(BaseMockP1D):
             # print(z, data.z[iz_data])
 
             # interpolate native k to cov k
-            Ncull = np.sum(data.k_kms[iz_data] < k_min_kms)
-            _k_kms = data.k_kms[iz_data][Ncull:]
-            k_kms.append(_k_kms)
+            Ncull = np.sum(data.k_ikms[iz_data] < k_min_kms)
+            _k_ikms = data.k_ikms[iz_data][Ncull:]
+            k_ikms.append(_k_ikms)
 
             # convert Mpc to km/s
-            data_k_Mpc = np.array(_k_kms) * self.dkms_dMpc[iz]
+            data_k_iMpc = np.array(_k_ikms) * self.dkms_diMpc[iz]
 
             # find testing data for this redshift
-            sim_k_Mpc = self.testing_data[iz]["k_Mpc"].copy()
-            sim_p1d_Mpc = self.testing_data[iz]["p1d_Mpc"].copy()
+            sim_k_iMpc = self.testing_data[iz]["k_iMpc"].copy()
+            sim_P1D_Mpc = self.testing_data[iz]["P1D_Mpc"].copy()
 
             # mask k=0 if present
-            if sim_k_Mpc[0] == 0:
-                sim_k_Mpc = sim_k_Mpc[1:]
-                sim_p1d_Mpc = sim_p1d_Mpc[1:]
+            if sim_k_iMpc[0] == 0:
+                sim_k_iMpc = sim_k_iMpc[1:]
+                sim_P1D_Mpc = sim_P1D_Mpc[1:]
 
-            interp_sim_Mpc = interp1d(sim_k_Mpc, sim_p1d_Mpc, "cubic")
-            sim_p1d_kms = interp_sim_Mpc(data_k_Mpc) * self.dkms_dMpc[iz]
+            interp_sim_Mpc = interp1d(sim_k_iMpc, sim_P1D_Mpc, "cubic")
+            sim_P1D_kms = interp_sim_Mpc(data_k_iMpc) * self.dkms_diMpc[iz]
 
             # append redshift, p1d and covar
             zs_native.append(z)
             zs_cov.append(data.z[iz_data])
-            Pk_kms.append(sim_p1d_kms)
+            P1D_kms.append(sim_P1D_kms)
             # # Now get covariance from the nearest z bin in data
-            cov.append(data.cov_Pk_kms[iz_data][Ncull:, Ncull:])
-            cov_stat.append(data.covstat_Pk_kms[iz_data][Ncull:, Ncull:])
+            cov.append(data.cov_P1D_kms[iz_data][Ncull:, Ncull:])
+            cov_stat.append(data.cov_stat_P1D_kms[iz_data][Ncull:, Ncull:])
 
-        full_k_kms = np.concatenate(k_kms)
+        full_k_ikms = np.concatenate(k_ikms)
         full_zs_native = []
         full_zs_cov = []
-        for ii in range(len(k_kms)):
-            full_zs_native.append(np.ones(len(k_kms[ii])) * zs_native[ii])
-            full_zs_cov.append(np.ones(len(k_kms[ii])) * zs_cov[ii])
+        for ii in range(len(k_ikms)):
+            full_zs_native.append(np.ones(len(k_ikms[ii])) * zs_native[ii])
+            full_zs_cov.append(np.ones(len(k_ikms[ii])) * zs_cov[ii])
         full_zs_native = np.concatenate(full_zs_native)
         full_zs_cov = np.concatenate(full_zs_cov)
-        full_Pk_kms = np.concatenate(Pk_kms)
+        full_P1D_kms = np.concatenate(P1D_kms)
 
-        full_cov_kms = np.zeros((len(full_Pk_kms), len(full_Pk_kms)))
-        full_cov_stat_kms = np.zeros((len(full_Pk_kms), len(full_Pk_kms)))
-        for i0 in range(len(full_Pk_kms)):
+        full_cov_kms = np.zeros((len(full_P1D_kms), len(full_P1D_kms)))
+        full_cov_stat_kms = np.zeros((len(full_P1D_kms), len(full_P1D_kms)))
+        for i0 in range(len(full_P1D_kms)):
             ind0 = np.argwhere(full_zs_cov[i0] == data.full_zs)[:, 0]
-            j0 = ind0[np.argmin(abs(full_k_kms[i0] - data.full_k_kms[ind0]))]
-            for i1 in range(len(full_Pk_kms)):
+            j0 = ind0[np.argmin(abs(full_k_ikms[i0] - data.full_k_ikms[ind0]))]
+            for i1 in range(len(full_P1D_kms)):
                 ind1 = np.argwhere(full_zs_cov[i1] == data.full_zs)[:, 0]
-                j1 = ind1[np.argmin(abs(full_k_kms[i1] - data.full_k_kms[ind1]))]
-                full_cov_kms[i0, i1] = data.full_cov_Pk_kms[j0, j1]
-                full_cov_stat_kms[i0, i1] = data.full_cov_stat_Pk_kms[j0, j1]
+                j1 = ind1[np.argmin(abs(full_k_ikms[i1] - data.full_k_ikms[ind1]))]
+                full_cov_kms[i0, i1] = data.full_cov_P1D_kms[j0, j1]
+                full_cov_stat_kms[i0, i1] = data.full_cov_stat_P1D_kms[j0, j1]
 
         return (
             zs_native,
-            k_kms,
-            Pk_kms,
+            k_ikms,
+            P1D_kms,
             cov,
             cov_stat,
             full_zs_native,
-            full_Pk_kms,
+            full_P1D_kms,
             full_cov_kms,
             full_cov_stat_kms,
         )

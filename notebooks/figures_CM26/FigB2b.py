@@ -47,16 +47,16 @@ emulator = GPEmulator(emulator_label=emulator_label, archive=archive, train=trai
 # %%
 testing_data = archive.get_testing_data("nyx_0")
 
-_k_Mpc = testing_data[0]['k_Mpc']
-ind = (_k_Mpc < emulator.kmax_Mpc) & (_k_Mpc > 0)
-k_Mpc = _k_Mpc[ind]
-k_fit = k_Mpc/emulator.kmax_Mpc
+_k_iMpc = testing_data[0]['k_iMpc']
+ind = (_k_iMpc < emulator.kmax_Mpc) & (_k_iMpc > 0)
+k_iMpc = _k_iMpc[ind]
+k_fit = k_iMpc/emulator.kmax_Mpc
 
 zz = np.array(archive.list_sim_redshifts)
 nz = len(zz)
 nsim = len(archive.list_sim_cube)
-p1d_Mpc_emu = np.zeros((nsim, nz, k_Mpc.shape[0]))
-p1d_Mpc_sm = np.zeros((nsim, nz, k_Mpc.shape[0]))
+P1D_Mpc_emu = np.zeros((nsim, nz, k_iMpc.shape[0]))
+P1D_Mpc_sm = np.zeros((nsim, nz, k_iMpc.shape[0]))
 
 for jj, isim in enumerate(archive.list_sim_cube):
     if isim == "nyx_14":
@@ -83,16 +83,16 @@ for jj, isim in enumerate(archive.list_sim_cube):
         else:
             i2 = i2[0]
 
-        p1d_Mpc_emu[jj, i2] = emulator.emulate_p1d_Mpc(
+        P1D_Mpc_emu[jj, i2] = emulator.emulate_p1d_Mpc(
             testing_data[ii], 
-            k_Mpc
+            k_iMpc
         )
         norm = np.interp(
-            k_Mpc, emulator.input_norm["k_Mpc"], emulator.norm_imF(testing_data[ii]["mF"])
+            k_iMpc, emulator.input_norm["k_iMpc"], emulator.norm_imF(testing_data[ii]["mF"])
         )
-        yfit = np.log(testing_data[ii]["p1d_Mpc"][ind]/norm)
+        yfit = np.log(testing_data[ii]["P1D_Mpc"][ind]/norm)
         popt, _ = curve_fit(emulator.func_poly, k_fit, yfit)
-        p1d_Mpc_sm[jj, i2] = norm * np.exp(emulator.func_poly(k_fit, *popt))
+        P1D_Mpc_sm[jj, i2] = norm * np.exp(emulator.func_poly(k_fit, *popt))
 
 # %%
 store_data = {}
@@ -103,17 +103,17 @@ ftsize = 24
 
 # for per in [5, 16, 84, 95]:
 #     lab = str(per) + "th percentile"
-#     ax.plot(k_Mpc, np.percentile(p1d_Mpc_emu/p1d_Mpc_sm-1, per, axis=(0,1)), lw=2, label=lab)
+#     ax.plot(k_iMpc, np.percentile(P1D_Mpc_emu/P1D_Mpc_sm-1, per, axis=(0,1)), lw=2, label=lab)
 
 cols = ["C1", "C0", "C0", "C1"]
-rel_diff = (p1d_Mpc_emu/p1d_Mpc_sm-1).reshape(-1, p1d_Mpc_emu.shape[-1])
-_ = p1d_Mpc_emu.reshape(-1, p1d_Mpc_emu.shape[-1])[:,0] != 0
+rel_diff = (P1D_Mpc_emu/P1D_Mpc_sm-1).reshape(-1, P1D_Mpc_emu.shape[-1])
+_ = P1D_Mpc_emu.reshape(-1, P1D_Mpc_emu.shape[-1])[:,0] != 0
 percents = np.percentile(rel_diff[_, :], [5, 16, 84, 95], axis=0)
 
-ax.fill_between(k_Mpc, percents[0], percents[-1], label="5-95th percentiles", color=cols[0], alpha=0.4)
-ax.fill_between(k_Mpc, percents[1], percents[2], label="16-84th percentiles", color=cols[1], alpha=0.4)
+ax.fill_between(k_iMpc, percents[0], percents[-1], label="5-95th percentiles", color=cols[0], alpha=0.4)
+ax.fill_between(k_iMpc, percents[1], percents[2], label="16-84th percentiles", color=cols[1], alpha=0.4)
 
-store_data["x"] = k_Mpc
+store_data["x"] = k_iMpc
 store_data["y"] = percents
 
 ax.axhline(ls=":", color="k")

@@ -71,7 +71,7 @@ for label, wavelengths in transitions.items():
 # oscillatory feature easier to see.
 
 # %%
-k_kms = np.linspace(1e-3, 0.04, 1000)
+k_ikms = np.linspace(1e-3, 0.04, 1000)
 redshift = np.array([3.0])
 mean_flux = np.array([0.75])
 
@@ -138,9 +138,9 @@ components = [
 fig, axes = plt.subplots(2, 2, figsize=(10, 7), sharex=True)
 for ax, (label, model, remove, reference_level) in zip(axes.flat, components):
     contamination = model.get_contamination(
-        redshift, [k_kms], mF=mean_flux, remove=remove
+        redshift, [k_ikms], mF=mean_flux, remove=remove
     )[0]
-    ax.plot(k_kms, contamination, linewidth=1.5)
+    ax.plot(k_ikms, contamination, linewidth=1.5)
     ax.axhline(reference_level, color="k", linestyle=":")
     ax.set_title(label)
     ax.set_ylabel("metal contamination")

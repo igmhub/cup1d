@@ -1,11 +1,12 @@
 import numpy as np
 from cup1d.models.contaminants.base_contaminants import Contaminant
 from cup1d.utils.batch import as_redshift_rows, unbatch
+from cup1d.constants import pixel_velocity_width_kms
 
 
 def get_Rz_Naim(z):
     # 4.1 https://arxiv.org/abs/2306.06316
-    """Convert a fixed 0.8-Angstrom width into a velocity width.
+    """Convert the DESI pixel width (0.8 Angstrom) into a velocity width.
 
     Parameters
     ----------
@@ -15,27 +16,22 @@ def get_Rz_Naim(z):
     Returns
     -------
     float or numpy.ndarray
-        Width in km/s, equal to ``c*0.8/((1+z)*1215.67)``.
+        Width in km/s, ``c * 0.8 / ((1 + z) * 1215.67)``
+        (:func:`cup1d.constants.pixel_velocity_width_kms`).
     """
-    c_kms = 2.99792458e5
-    lya_AA = 1215.67  # angstroms
-    Delta_lambda_AA = 0.8  # angstroms
-    # kms2AA = lya_AA * (1 + z) / c_kms
-    # k_A = k_kms / kms2AA
-    Rz = c_kms * Delta_lambda_AA / (1 + z) / lya_AA
-    return Rz
+    return pixel_velocity_width_kms(z)
 
 
 RESOLUTION_FORMS = ("exponential", "linear")
 
 
-def resolution_correction(r_coeff, z, k_kms, form="exponential"):
+def resolution_correction(r_coeff, z, k_ikms, form="exponential"):
     """Multiplicative resolution correction ``exp(x)`` or ``1 + x``.
 
     ``x = 2 R_coeff R(z)^2 k^2`` with ``R`` from :func:`get_Rz_Naim`; both
-    forms agree to first order in ``x``. ``r_coeff`` and ``k_kms`` broadcast.
+    forms agree to first order in ``x``. ``r_coeff`` and ``k_ikms`` broadcast.
     """
-    x = 2 * np.asarray(r_coeff) * get_Rz_Naim(z) ** 2 * np.asarray(k_kms) ** 2
+    x = 2 * np.asarray(r_coeff) * get_Rz_Naim(z) ** 2 * np.asarray(k_ikms) ** 2
     return np.exp(x) if form == "exponential" else 1 + x
 
 
@@ -112,14 +108,14 @@ class Resolution(Contaminant):
             Gauss_priors=Gauss_priors,
         )
 
-    def get_contamination(self, z, k_kms, like_params=None):
+    def get_contamination(self, z, k_ikms, like_params=None):
         """Multiplicative spectrograph-resolution correction on velocity k grids.
 
         Parameters
         ----------
         z : array-like
             Redshifts.
-        k_kms : sequence of ndarray
+        k_ikms : sequence of ndarray
             Per-redshift wavenumbers in s/km.
         like_params : mapping, optional
             Scalar values (one point) or columns of shape ``(n_batch,)``.
@@ -130,10 +126,10 @@ class Resolution(Contaminant):
             One array per redshift: ``(n_k,)`` for one point,
             ``(n_batch, n_k)`` for a batch.
         """
-        z, k_kms = as_redshift_rows(z, k_kms)
+        z, k_ikms = as_redshift_rows(z, k_ikms)
         values, scalar = self.histories(z, like_params, null=None)
         output = [
-            resolution_correction(values["R_coeff"][:, iz, None], z[iz], k_kms[iz][None, :], self.form)
+            resolution_correction(values["R_coeff"][:, iz, None], z[iz], k_ikms[iz][None, :], self.form)
             for iz in range(len(z))
         ]
         return unbatch(output, scalar)

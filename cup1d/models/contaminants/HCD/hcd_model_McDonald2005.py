@@ -103,14 +103,14 @@ class HCD_Model_McDonald2005(object):
         ln_out = ln_poly(xz)
         return np.exp(ln_out)
 
-    def get_contamination(self, z, k_kms, like_params=None):
+    def get_contamination(self, z, k_ikms, like_params=None):
         """McDonald+05 HCD multiplicative correction on velocity k grids.
 
         Parameters
         ----------
         z : array-like
             Redshifts.
-        k_kms : sequence of ndarray
+        k_ikms : sequence of ndarray
             Per-redshift wavenumbers in s/km.
         like_params : mapping, optional
             Scalar values (one point) or columns of shape ``(n_batch,)``.
@@ -121,7 +121,7 @@ class HCD_Model_McDonald2005(object):
             One array per redshift: ``(n_k,)`` for one point,
             ``(n_batch, n_k)`` for a batch.
         """
-        z, k_kms = as_redshift_rows(z, k_kms)
+        z, k_ikms = as_redshift_rows(z, k_ikms)
         columns, n_batch, scalar = as_columns(like_params)
         coeff = np.broadcast_to(np.asarray(self.ln_A_damp_coeff, dtype=float),
                                 (n_batch, len(self.ln_A_damp_coeff))).copy()
@@ -136,7 +136,7 @@ class HCD_Model_McDonald2005(object):
         amplitude = np.where(coeff[:, -1, None] <= self.null_value, 0.0, np.exp(log_amplitude))
         # fitting function of Palanque-Delabrouille et al. (2015), which
         # describes Fig 2 of McDonald et al. (2005)
-        output = [1 + amplitude[:, iz, None] * (0.018 + 1 / (15000 * k_kms[iz][None, :] - 8.9))
+        output = [1 + amplitude[:, iz, None] * (0.018 + 1 / (15000 * k_ikms[iz][None, :] - 8.9))
                   for iz in range(len(z))]
         return unbatch(output, scalar)
 

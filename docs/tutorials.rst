@@ -39,9 +39,19 @@ Notebook organization
 ``notebooks/figures_CM26``
    Scripts and paired notebooks used to reproduce CM2026 figures and tables.
 
-``notebooks/wip`` and ``notebooks/old``
-   Work in progress and preserved legacy material. These are not supported as
-   introductory tutorials.
+``notebooks/validation``
+   Numerical and modelling validation: mock fits with ``lace_mpg``
+   (``validate_lace_mpg.py``) and ``forest_mpg_gp``
+   (``validate_forest_mpg.py``); convergence of ``k_rebin_factor``,
+   ``n_k_emu`` and the ``projection`` quadrature
+   (``convergence_rebin_quadrature.py``) and of the shared fine grid of two
+   data sets (``convergence_shared_grid.py``); accuracy of ForestFlow's
+   fiducial linear-power cache (``check_linP_cache.py``); and whether the
+   Kaiser silicon model reproduces the CM2026 one
+   (``kaiser_vs_cm2026_metals.py``, ``kaiser_vs_cm2026_metals_z22.py``).
+
+``notebooks/wip``
+   Work in progress, not supported as introductory tutorials.
 
 Notebook sources are maintained as Python files. To generate Jupyter notebooks
 after installing ``jupytext``:

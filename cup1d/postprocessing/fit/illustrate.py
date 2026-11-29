@@ -82,10 +82,10 @@ def residual_scenarios(like, point, z, scenarios=FIG7_SCENARIOS, key=None,
     iz = int(np.argmin(np.abs(np.asarray(data.z) - z)))
     if abs(data.z[iz] - z) > 1e-3:
         raise ValueError(f"no data at z={z} in {key}")
-    pk = np.asarray(data.Pk_kms[iz])
-    icov = np.asarray(like.icov_Pk_kms[key][iz])
-    out = {"z": float(data.z[iz]), "k": np.asarray(data.k_kms[iz]), "data": pk,
-           "error": np.sqrt(np.diag(like.cov_Pk_kms[key][iz])), "models": {}, "chi2": {}}
+    pk = np.asarray(data.P1D_kms[iz])
+    icov = np.asarray(like.icov_P1D_kms[key][iz])
+    out = {"z": float(data.z[iz]), "k": np.asarray(data.k_ikms[iz]), "data": pk,
+           "error": np.sqrt(np.diag(like.cov_P1D_kms[key][iz])), "models": {}, "chi2": {}}
     for name, (off, _, _) in scenarios.items():
         on = [term for term in terms if term not in off]
         values = point if "HCD" in on else _without_hcd(like, point)

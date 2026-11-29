@@ -90,10 +90,9 @@ def parameter_otypes(args, names):
 def _baseline_otypes():
     """Return the otypes of the CM2026 baseline defaults, by family."""
     from cup1d.configuration import make_cm2026_defaults
-    from cup1d.configuration.args import Args
 
     defaults = make_cm2026_defaults()
-    out = dict(Args._KAISER_OTYPES)
+    out = {}
     for section in _sections(defaults):
         for key, value in section.items():
             if key.endswith("_otype"):

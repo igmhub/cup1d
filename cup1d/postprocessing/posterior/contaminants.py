@@ -5,6 +5,7 @@ import numpy as np
 
 from cup1d.postprocessing.posterior.histories import igm_histories
 from cup1d.postprocessing.posterior.stats import weighted_quantile
+from cup1d.postprocessing.style import styled
 
 _PAIRS = ("SiIII_Lya", "SiIIa_Lya", "SiIIb_Lya", "SiIIc_Lya", "SiIII_SiIIa", "SiIII_SiIIb",
           "SiIII_SiIIc", "SiIIc_SiIIb", "SiIIc_SiIIa", "SiIIb_SiIIa")
@@ -22,7 +23,7 @@ HCD_COMPONENTS = {"LLS": "HCD_damp1", "sub-DLA": "HCD_damp2", "small DLA": "HCD_
 K_LABEL = r"$k_\parallel\,[\mathrm{s\,km^{-1}}]$"
 
 
-def metal_contamination(contaminants, igm, columns, z, k_kms):
+def metal_contamination(contaminants, igm, columns, z, k_ikms):
     """Evaluate the silicon contamination of many parameter points at one redshift.
 
     Parameters
@@ -36,7 +37,7 @@ def metal_contamination(contaminants, igm, columns, z, k_kms):
         Native coefficient name to an array of shape ``(n,)``.
     z : float
         Redshift.
-    k_kms : array_like
+    k_ikms : array_like
         Wavenumbers in s/km.
 
     Returns
@@ -56,7 +57,7 @@ def metal_contamination(contaminants, igm, columns, z, k_kms):
     if "Si_mult" not in models or not hasattr(models["Si_mult"], "get_contamination"):
         raise NotImplementedError(f"no columnar multiplicative silicon model in {sorted(models)}")
     z = np.array([float(z)])
-    k = [np.asarray(k_kms, dtype=float)]
+    k = [np.asarray(k_ikms, dtype=float)]
     mF = igm_histories(igm, columns, z)["mF"]
     out = {}
     for label, pairs in METAL_COMPONENTS.items():
@@ -68,7 +69,7 @@ def metal_contamination(contaminants, igm, columns, z, k_kms):
     return out
 
 
-def hcd_contamination(contaminants, columns, z, k_kms):
+def hcd_contamination(contaminants, columns, z, k_ikms):
     """Evaluate the HCD correction of many parameter points at one redshift.
 
     Parameters
@@ -79,7 +80,7 @@ def hcd_contamination(contaminants, columns, z, k_kms):
         Native coefficient name to an array of shape ``(n,)``.
     z : float
         Redshift.
-    k_kms : array_like
+    k_ikms : array_like
         Wavenumbers in s/km.
 
     Returns
@@ -94,7 +95,7 @@ def hcd_contamination(contaminants, columns, z, k_kms):
     if not hasattr(model, "get_contamination"):
         raise NotImplementedError(f"no columnar HCD model in {type(model).__name__}")
     z = np.array([float(z)])
-    k = [np.asarray(k_kms, dtype=float)]
+    k = [np.asarray(k_ikms, dtype=float)]
     n = len(next(iter(columns.values())))
     out = {}
     for label, family in HCD_COMPONENTS.items():
@@ -110,7 +111,8 @@ def hcd_contamination(contaminants, columns, z, k_kms):
     return out
 
 
-def plot_contamination(components, k_kms, weights=None, ylabel=None, stacked=False,
+@styled
+def plot_contamination(components, k_ikms, weights=None, ylabel=None, stacked=False,
                        reference=1.0, title=None, fontsize=16):
     """Plot the posterior median and 68 per cent band of contamination terms.
 
@@ -118,7 +120,7 @@ def plot_contamination(components, k_kms, weights=None, ylabel=None, stacked=Fal
     ----------
     components : mapping
         Label to samples of shape ``(n, nk)`` (e.g. :func:`metal_contamination`).
-    k_kms : array_like
+    k_ikms : array_like
         Wavenumbers in s/km.
     weights : array_like, shape (n,), optional
         Sample weights.
@@ -138,7 +140,7 @@ def plot_contamination(components, k_kms, weights=None, ylabel=None, stacked=Fal
     -------
     matplotlib.figure.Figure
     """
-    k = np.asarray(k_kms)
+    k = np.asarray(k_ikms)
     labels = list(components)
     if stacked:
         fig, axes = plt.subplots(len(labels), 1, figsize=(8, 1.9 * len(labels) + 1), sharex=True,

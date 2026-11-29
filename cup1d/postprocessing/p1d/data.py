@@ -11,9 +11,9 @@ from cup1d.postprocessing.style import styled
 @styled
 def plot_p1d_data(
     zs,
-    k_kms,
-    Pk_kms,
-    cov_Pk_kms,
+    k_ikms,
+    P1D_kms,
+    cov_P1D_kms,
     use_dimensionless=True,
     xlog=False,
     ylog=True,
@@ -28,10 +28,10 @@ def plot_p1d_data(
     ----------
     zs : array_like of float
         Redshifts associated with the P1D blocks.
-    k_kms, Pk_kms : sequence of ndarray
+    k_ikms, P1D_kms : sequence of ndarray
         Per-redshift wavenumber grids in ``s / km`` and P1D vectors in
         ``km / s``.
-    cov_Pk_kms : sequence of ndarray
+    cov_P1D_kms : sequence of ndarray
         Per-redshift covariance blocks with shape ``(nk, nk)`` in
         ``(km / s)**2``.
     use_dimensionless : bool, default: True
@@ -42,7 +42,7 @@ def plot_p1d_data(
         File root for PDF and PNG outputs.
     cov_ext : sequence of ndarray, optional
         Optional covariance blocks whose diagonal errors replace those from
-        ``cov_Pk_kms``.
+        ``cov_P1D_kms``.
     ftsize : float, default: 18
         Base font size.
     store_data : bool, default: False
@@ -62,23 +62,23 @@ def plot_p1d_data(
     N = len(zs)
     for ii in range(N):
         if cov_ext is None:
-            err_Pk_kms = np.sqrt(np.diagonal(cov_Pk_kms[ii]))
+            err_P1D_kms = np.sqrt(np.diagonal(cov_P1D_kms[ii]))
         else:
-            err_Pk_kms = np.sqrt(np.diagonal(cov_ext[ii]))
+            err_P1D_kms = np.sqrt(np.diagonal(cov_ext[ii]))
         if use_dimensionless:
-            fact = k_kms[ii] / np.pi
+            fact = k_ikms[ii] / np.pi
         else:
             fact = 1.0
 
         if store_data:
-            out_data["x" + str(ii)] = k_kms[ii]
-            out_data["y" + str(ii)] = fact * Pk_kms[ii]
-            out_data["err" + str(ii)] = fact * err_Pk_kms
+            out_data["x" + str(ii)] = k_ikms[ii]
+            out_data["y" + str(ii)] = fact * P1D_kms[ii]
+            out_data["err" + str(ii)] = fact * err_P1D_kms
 
         ax.errorbar(
-            k_kms[ii],
-            fact * Pk_kms[ii],
-            yerr=fact * err_Pk_kms,
+            k_ikms[ii],
+            fact * P1D_kms[ii],
+            yerr=fact * err_P1D_kms,
             label=r"$z = {}$".format(np.round(zs[ii], 3)),
             color=colormaps["tab20"].colors[ii],
         )

@@ -38,8 +38,8 @@ apply_house_style()
 # ### Fig. 6
 
 # %%
-k_kms = np.logspace(-3, np.log10(0.04), 100)
-labs = ["LLS", "subDLAs", "small\,DLAs", "large\,DLAs"]
+k_ikms = np.logspace(-3, np.log10(0.04), 100)
+labs = ["LLS", "subDLAs", r"small\,DLAs", r"large\,DLAs"]
 ls = ["-", ":", "-.", "--"]
 vals = [0.1, 3e-2, 1e-2, 1e-2]
 
@@ -62,10 +62,10 @@ for ii in range(4):
     coeffs["HCD_damp"+str(ii+1)] = [0, np.log(val)]
     
     hcd_model = hcd_model_rogers_class.HCD_Model_Rogers(coeffs = coeffs)
-    cont = hcd_model.get_contamination(z=np.array([3]), k_kms=[k_kms])[0]
-    ax.plot(k_kms, cont, label=r"$f^\mathrm{HCD}_\mathrm{"+labs[ii]+"}=$"+str(val), ls=ls[ii], lw=2)
+    cont = hcd_model.get_contamination(z=np.array([3]), k_ikms=[k_ikms])[0]
+    ax.plot(k_ikms, cont, label=r"$f^\mathrm{HCD}_\mathrm{"+labs[ii]+"}=$"+str(val), ls=ls[ii], lw=2)
 
-    out_data["x"] = k_kms
+    out_data["x"] = k_ikms
     out_data["y"+str(ii)] = cont
 
 ax.tick_params(axis="both", which="major", labelsize=ftsize)

@@ -11,6 +11,7 @@ measurement_error_components, plot_measurement_errors
 
 import numpy as np
 
+from cup1d.constants import DESI_PIXEL_WIDTH_A, LYA_WAVELENGTH_A, SPEED_OF_LIGHT_KMS
 from cup1d.postprocessing.labels import K_KMS_LABEL
 from cup1d.postprocessing.style import styled
 
@@ -42,15 +43,15 @@ def p1d_error_budget(like, key=None, use_pk_smooth=True):
     data = like.data[key]
     out = []
     for iz, z in enumerate(data.z):
-        stat = np.diag(data.covstat_Pk_kms[iz])
-        syst = np.diag(data.cov_Pk_kms[iz]) - stat
+        stat = np.diag(data.cov_stat_P1D_kms[iz])
+        syst = np.diag(data.cov_P1D_kms[iz]) - stat
         ind = np.argmin(np.abs(like.cov_factor["z"] - z))
         stat = stat * like.cov_factor["val_stat"][ind] ** 2
         syst = syst * like.cov_factor["val_syst"][ind] ** 2
-        emu = np.diag(like.cov_emu_Pk_kms[key][iz])
-        total = np.diag(like.cov_Pk_kms[key][iz])
-        pk = np.asarray(data.Pksmooth_kms[iz] if use_pk_smooth else data.Pk_kms[iz])
-        out.append({"z": float(z), "k": np.asarray(data.k_kms[iz]),
+        emu = np.diag(like.cov_emu_P1D_kms[key][iz])
+        total = np.diag(like.cov_P1D_kms[key][iz])
+        pk = np.asarray(data.P1Dsmooth_kms[iz] if use_pk_smooth else data.P1D_kms[iz])
+        out.append({"z": float(z), "k": np.asarray(data.k_ikms[iz]),
                     **{name: np.sqrt(var) / pk for name, var in
                        zip(ERROR_TERMS, (stat, syst, emu, total))}})
     return out
@@ -118,7 +119,7 @@ def plot_p1d_correlation(like, key=None, fontsize=12):
     Parameters
     ----------
     like : cup1d.likelihood.likelihood.Likelihood
-        Likelihood with ``full_cov_Pk_kms`` (per data set, or one matrix).
+        Likelihood with ``full_cov_P1D_kms`` (per data set, or one matrix).
     key : str, optional
         Data set (default: the first one).
     fontsize : float, default=12
@@ -132,7 +133,7 @@ def plot_p1d_correlation(like, key=None, fontsize=12):
 
     from cup1d.postprocessing.primitives import correlation_from_covariance, draw_correlation_matrix
 
-    covariance = like.full_cov_Pk_kms
+    covariance = like.full_cov_P1D_kms
     if isinstance(covariance, dict):
         covariance = covariance[next(iter(covariance)) if key is None else key]
     fig, ax = plt.subplots(figsize=(8, 7))
@@ -197,7 +198,7 @@ def measurement_error_components(p1d_fname, kmin=1e-3, nknyq=0.5):
         components = {label: np.asarray(syst[label]) for label in SYSTEMATICS[measurement]}
     bins = []
     for z in np.unique(zs):
-        k_nyq = np.pi / (2.99792458e5 * 0.8 / 1215.67 / (1 + z))
+        k_nyq = np.pi / (SPEED_OF_LIGHT_KMS * DESI_PIXEL_WIDTH_A / LYA_WAVELENGTH_A / (1 + z))
         ind = np.flatnonzero((zs == z) & (ks > kmin) & (ks < k_nyq * nknyq))
         errors = {"stat": stat[ind] / pk[ind]}
         errors.update({label: values[ind] / pk[ind] for label, values in components.items()})

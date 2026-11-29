@@ -64,12 +64,23 @@ if not results_path.is_file():
 # makes the point available to the regular fitting interface.
 
 # %%
-args = Args.from_yaml(config_path, verbose=False)
-analysis = Analysis(args)
+# the DR1 best fit has emulator inputs outside the training hull at some
+# redshifts: evaluate it there instead of rejecting it
+args = Args.from_yaml(config_path, verbose=False, hull_reject=False)
+analysis = Analysis(args, create_output=False)
+
+# the saved unit cube refers to the priors of the run (they changed since):
+# convert it with those priors, then to the unit cube of the current ones
+from cup1d.postprocessing.chains.products import load_parameter_bounds
 
 fit_results = np.load(results_path, allow_pickle=True).item()
-mle_cube = np.asarray(fit_results["fitter"]["mle_cube"])
-best_fit_parameters = analysis.fitter._point_from_cube(mle_cube)
+names, bounds = load_parameter_bounds(fit_directory)
+best_fit_parameters = {
+    name: bounds[name][0] + (bounds[name][1] - bounds[name][0]) * cube
+    for name, cube in zip(names, fit_results["fitter"]["mle_cube"])
+}
+mle_cube = np.array([analysis.fitter.value_in_cube(name, best_fit_parameters[name])
+                     for name in analysis.like.free_params])
 chi2 = analysis.like.get_chi2(best_fit_parameters)
 analysis.fitter.set_mle(mle_cube, chi2)
 

@@ -30,7 +30,10 @@ def set_theory(
     fid_or_true : {"fid", "true"}, default: "fid"
         Select fiducial or synthetic-truth model settings.
     zs : array_like, optional
-        Redshifts used for cosmology and fiducial IGM initialization.
+        Redshifts used for cosmology and fiducial IGM initialization (the
+        data redshifts). They must lie inside the redshift domain of the
+        emulator (:meth:`cup1d.emulator.factory.Emulator.check_redshifts`).
+        If omitted, a 2.0-4.5 grid is used and not checked.
 
     Returns
     -------
@@ -40,11 +43,15 @@ def set_theory(
     Raises
     ------
     ValueError
-        If ``fid_or_true`` is neither ``"fid"`` nor ``"true"``.
+        If ``fid_or_true`` is neither ``"fid"`` nor ``"true"``, or ``zs`` is
+        outside the redshift domain of the emulator.
     """
 
     if zs is None:
         zs = np.arange(2.0, 4.51, 0.1)
+    else:
+        # the same redshift coverage check as the Cobaya theory
+        as_emulator(emulator).check_redshifts(zs)
 
     if fid_or_true == "fid":
         pars_igm = args.fid_igm
@@ -83,14 +90,16 @@ def set_theory(
         model_syst=model_syst,
         use_hull=use_hull,
         hull_margin=getattr(args, "hull_margin", 0.05),
+        # reject points outside the training hull, or only count them
+        hull_reject=bool(getattr(args, "hull_reject", True)),
         use_star_priors=args.use_star_priors,
         z_star=args.z_star,
         kp_kms=args.kp_kms,
         cosmo_priors=args.cosmo_priors,
         cosmo_prior_nsigma=getattr(args, "cosmo_prior_nsigma", None),
+        cosmo_prior_expansion=args.cosmo_prior_expansion,
+        nrun_prior_half_width=args.nrun_prior_half_width,
     )
-    # with the hull built: reject points outside it, or only count them
-    theory.hull_reject = bool(getattr(args, "hull_reject", True))
     theory.set_fid_cosmo(np.unique(zs), cosmo_label=cosmo_label)
 
     theory.model_igm.set_fid_igm(np.unique(zs))

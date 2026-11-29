@@ -5,6 +5,8 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
+from cup1d.postprocessing.style import styled
+
 from cup1d.utils.various_dicts import get_blob_value
 
 
@@ -70,7 +72,7 @@ class PowerRatioPlotter:
         blinding_path,
         power_file_paths,
         planck_root_dir=None,
-        k_kms=None,
+        k_ikms=None,
     ):
         """Load all Figure-22 chains, DESI samples, and power-cache inputs.
 
@@ -86,7 +88,7 @@ class PowerRatioPlotter:
             calculated and saved.
         planck_root_dir : str or path-like, optional
             Parent directory containing Planck chain releases.
-        k_kms : array_like, optional
+        k_ikms : array_like, optional
             Velocity-space wavenumber grid in ``s / km``; defaults to the
             Figure-22 cache grid.
 
@@ -109,17 +111,17 @@ class PowerRatioPlotter:
         blinding = np.load(blinding_path, allow_pickle=True).item()
         desi_delta2_star = get_blob_value(blobs, "Delta2_star").reshape(-1) - blinding["Delta2_star"]
         desi_n_star = get_blob_value(blobs, "n_star").reshape(-1) - blinding["n_star"]
-        if k_kms is None:
-            k_kms = self.default_power_kms_grid()
+        if k_ikms is None:
+            k_ikms = self.default_power_kms_grid()
         return self.set_data(
             cmb_chains=cmb_chains,
             labels=labels,
             desi_delta2_star=desi_delta2_star,
             desi_n_star=desi_n_star,
             power_samples=self.load_or_create_power_samples(
-                cmb_chains, power_file_paths, k_kms
+                cmb_chains, power_file_paths, k_ikms
             ),
-            k_kms=k_kms,
+            k_ikms=k_ikms,
         )
 
     @staticmethod
@@ -137,7 +139,7 @@ class PowerRatioPlotter:
         log10_k_step = 0.0054826
         return 10 ** np.arange(log10_k_min, log10_k_max, log10_k_step)
 
-    def load_or_create_power_samples(self, cmb_chains, file_paths, k_kms):
+    def load_or_create_power_samples(self, cmb_chains, file_paths, k_ikms):
         """Load cached power samples or calculate missing arrays from CMB chains.
 
         Parameters
@@ -146,13 +148,13 @@ class PowerRatioPlotter:
             Chain dictionaries containing GetDist ``samples`` objects.
         file_paths : sequence of str or path-like
             Cache paths aligned with ``cmb_chains``.
-        k_kms : array_like
+        k_ikms : array_like
             Evaluation wavenumber grid in ``s / km``.
 
         Returns
         -------
         list of ndarray
-            One linear-power array with shape ``(n_samples, len(k_kms))`` per
+            One linear-power array with shape ``(n_samples, len(k_ikms))`` per
             CMB chain, in velocity-space power units ``(km / s)**3``.
 
         Raises
@@ -170,27 +172,26 @@ class PowerRatioPlotter:
                 power_samples.append(np.load(path))
                 continue
 
-            print(f"creating missing linear-power cache: {path}")
-            samples = self._compute_power_samples(chain["samples"], k_kms)
+            samples = self._compute_power_samples(chain["samples"], k_ikms)
             path.parent.mkdir(parents=True, exist_ok=True)
             np.save(path, samples)
             power_samples.append(samples)
         return power_samples
 
-    def _compute_power_samples(self, chain_samples, k_kms):
+    def _compute_power_samples(self, chain_samples, k_ikms):
         """Compute velocity-space linear power for a random CMB-chain subset.
 
         Parameters
         ----------
         chain_samples : getdist.MCSamples
             CMB posterior samples convertible to LaCE cosmology parameters.
-        k_kms : array_like
+        k_ikms : array_like
             Wavenumbers in ``s / km``.
 
         Returns
         -------
         ndarray
-            Linear power with shape ``(n_selected, len(k_kms))`` and units
+            Linear power with shape ``(n_selected, len(k_ikms))`` and units
             ``(km / s)**3`` at :attr:`redshift`.
         """
         from lace.cosmo.cosmology import Cosmology
@@ -200,14 +201,12 @@ class PowerRatioPlotter:
         indices = self.random_generator.choice(
             n_chain_samples, size=n_samples, replace=False
         )
-        power_samples = np.empty((n_samples, len(k_kms)))
+        power_samples = np.empty((n_samples, len(k_ikms)))
         for output_index, chain_index in enumerate(indices):
-            if output_index % 25 == 0:
-                print(f"computing linear power: {output_index + 1}/{n_samples}")
             parameters = chain_samples.getParamSampleDict(chain_index)
             cosmology = Cosmology(cosmo_params_dict=parameters)
             power_samples[output_index] = cosmology.get_linP_kms(
-                self.redshift, k_kms
+                self.redshift, k_ikms
             )
         return power_samples
 
@@ -218,7 +217,7 @@ class PowerRatioPlotter:
         desi_delta2_star,
         desi_n_star,
         power_samples,
-        k_kms,
+        k_ikms,
         delta2_parameter="linP_DL2_star",
         n_parameter="linP_n_star",
     ):
@@ -236,7 +235,7 @@ class PowerRatioPlotter:
         power_samples : sequence of ndarray
             Precomputed ``(n_samples, n_k)`` linear-power arrays, one per CMB
             chain and in the same order.
-        k_kms : array-like
+        k_ikms : array-like
             Wavenumber grid of the precomputed linear-power arrays, in s/km.
         delta2_parameter, n_parameter : str
             Names of the amplitude and slope columns in the CMB chains.
@@ -251,7 +250,7 @@ class PowerRatioPlotter:
         ValueError
             If aligned input sequences have inconsistent lengths, DESI sample
             arrays have different shapes, or a power array does not match
-            ``k_kms``.
+            ``k_ikms``.
         KeyError
             If the reference CMB chain lacks either requested compressed
             linear-power parameter.
@@ -266,15 +265,15 @@ class PowerRatioPlotter:
         self.desi_delta2_star = np.asarray(desi_delta2_star)
         self.desi_n_star = np.asarray(desi_n_star)
         self.power_samples = [np.asarray(samples) for samples in power_samples]
-        self.k_kms = np.asarray(k_kms)
+        self.k_ikms = np.asarray(k_ikms)
         self.delta2_parameter = delta2_parameter
         self.n_parameter = n_parameter
 
         if self.desi_delta2_star.shape != self.desi_n_star.shape:
             raise ValueError("DESI amplitude and slope samples must have the same shape")
         for samples in self.power_samples:
-            if samples.ndim != 2 or samples.shape[1] != self.k_kms.size:
-                raise ValueError("each power-sample array must have shape (n_samples, len(k_kms))")
+            if samples.ndim != 2 or samples.shape[1] != self.k_ikms.size:
+                raise ValueError("each power-sample array must have shape (n_samples, len(k_ikms))")
 
         reference_samples = self.cmb_chains[0]["samples"]
         try:
@@ -290,6 +289,7 @@ class PowerRatioPlotter:
         self._is_loaded = True
         return self
 
+    @styled
     def plot(self, panel_indices=None, figsize=(10, 12), fontsize=22, save_path=None):
         """Create the CMB power-ratio figure and return figure, axes, and data.
 
@@ -357,7 +357,7 @@ class PowerRatioPlotter:
                     hatch = hatches[(chain_index - 1) % len(hatches)]
                 key = f"cmb_{chain_index}"
                 axis.fill_between(
-                    self.k_kms,
+                    self.k_ikms,
                     low / reference_median,
                     high / reference_median,
                     color=color,
@@ -366,14 +366,14 @@ class PowerRatioPlotter:
                     label=self.labels[chain_index],
                 )
                 axis.plot(
-                    self.k_kms,
+                    self.k_ikms,
                     median / reference_median,
                     color=color,
                     linestyle=line_style,
                     linewidth=2,
                 )
                 figure_data[key] = {
-                    "k_kms": self.k_kms,
+                    "k_ikms": self.k_ikms,
                     "median": median / reference_median,
                     "lower": low / reference_median,
                     "upper": high / reference_median,
@@ -475,7 +475,7 @@ class PowerRatioPlotter:
             )
 
         figure_data["desi_p1d"] = {
-            "k_kms": k_band,
+            "k_ikms": k_band,
             "median": median,
             "lower": lower,
             "upper": upper,

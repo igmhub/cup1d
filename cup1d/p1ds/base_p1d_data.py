@@ -14,10 +14,10 @@ def _drop_zbins(
     z_min,
     z_max,
     full_zs=None,
-    full_Pk_kms=None,
+    full_P1D_kms=None,
     full_cov_kms=None,
     full_cov_stat_kms=None,
-    Pksmooth_kms=None,
+    P1Dsmooth_kms=None,
     cov_stat=None,
     kmin_in=None,
     kmax_in=None,
@@ -36,10 +36,10 @@ def _drop_zbins(
         ``(km / s)**2``.
     z_min, z_max : float
         Inclusive redshift limits.
-    full_zs, full_Pk_kms, full_cov_kms, full_cov_stat_kms : ndarray, optional
+    full_zs, full_P1D_kms, full_cov_kms, full_cov_stat_kms : ndarray, optional
         Optional concatenated representation, restricted consistently with
         the selected redshift range.
-    Pksmooth_kms : sequence of ndarray, optional
+    P1Dsmooth_kms : sequence of ndarray, optional
         Optional smooth P1D prediction associated with each measurement.
     cov_stat : sequence of ndarray, optional
         Optional statistical covariance blocks.
@@ -69,12 +69,12 @@ def _drop_zbins(
     cov_stat_out = []
     kmin_out = []
     kmax_out = []
-    if Pksmooth_kms is None:
-        Pksmooth_out = None
+    if P1Dsmooth_kms is None:
+        P1Dsmooth_out = None
     else:
-        Pksmooth_out = []
-    if Pksmooth_kms is None:
-        Pksmooth_out = None
+        P1Dsmooth_out = []
+    if P1Dsmooth_kms is None:
+        P1Dsmooth_out = None
     for jj in ind:
         # remove tailing zeros
         ind2 = np.argwhere(Pk_in[jj] != 0)[:, 0]
@@ -90,8 +90,8 @@ def _drop_zbins(
             kdiff = 0.5 * (k_in[jj][ind2][1] - k_in[jj][ind2][0])
             kmax_out.append(k_in[jj][ind2] + kdiff)
         Pk_out.append(Pk_in[jj][ind2])
-        if Pksmooth_kms is not None:
-            Pksmooth_out.append(Pksmooth_kms[jj][ind2])
+        if P1Dsmooth_kms is not None:
+            P1Dsmooth_out.append(P1Dsmooth_kms[jj][ind2])
         cov_out.append(cov_in[jj][ind2, :][:, ind2])
         if cov_stat is not None:
             cov_stat_out.append(cov_stat[jj][ind2, :][:, ind2])
@@ -99,7 +99,7 @@ def _drop_zbins(
     if full_zs is not None:
         ind = np.argwhere((full_zs >= z_min) & (full_zs <= z_max))[:, 0]
         full_zs = full_zs[ind]
-        full_Pk_kms = full_Pk_kms[ind]
+        full_P1D_kms = full_P1D_kms[ind]
         full_cov_kms = full_cov_kms[ind, :][:, ind]
         if full_cov_stat_kms is not None:
             full_cov_stat_kms = full_cov_stat_kms[ind, :][:, ind]
@@ -110,10 +110,10 @@ def _drop_zbins(
         Pk_out,
         cov_out,
         full_zs,
-        full_Pk_kms,
+        full_P1D_kms,
         full_cov_kms,
         full_cov_stat_kms,
-        Pksmooth_out,
+        P1Dsmooth_out,
         cov_stat_out,
         kmin_out,
         kmax_out,
@@ -126,7 +126,7 @@ class BaseDataP1D(object):
     Instances retain one wavenumber grid and covariance matrix for every
     redshift bin.  The canonical attributes use explicit units: ``k_ikms`` is
     in ``s / km``, ``P1D_kms`` in ``km / s``, and ``cov_P1D_kms`` in
-    ``(km / s)**2``.  Legacy ``Pk_kms`` and ``k_kms`` aliases remain available
+    ``(km / s)**2``.  Legacy ``P1D_kms`` and ``k_ikms`` aliases remain available
     for stored analyses.
     """
 
@@ -135,19 +135,19 @@ class BaseDataP1D(object):
     def __init__(
         self,
         z,
-        _k_kms,
-        Pk_kms,
-        cov_Pk_kms,
+        _k_ikms,
+        P1D_kms,
+        cov_P1D_kms,
         z_min=0,
         z_max=10,
         full_zs=None,
-        full_Pk_kms=None,
+        full_P1D_kms=None,
         full_cov_kms=None,
         full_cov_stat_kms=None,
-        Pksmooth_kms=None,
+        P1Dsmooth_kms=None,
         cov_stat=None,
-        k_kms_min=None,
-        k_kms_max=None,
+        k_ikms_min=None,
+        k_ikms_max=None,
         smooth_source=None,
     ):
         """Initialize a P1D data set and apply its redshift selection.
@@ -156,29 +156,29 @@ class BaseDataP1D(object):
         ----------
         z : array_like of float
             Redshift-bin centers.
-        _k_kms : array_like or sequence of ndarray
+        _k_ikms : array_like or sequence of ndarray
             Wavenumber grid(s) in ``s / km``.  A common grid is expanded to
             all redshift bins; otherwise one grid per redshift is required.
-        Pk_kms : sequence of ndarray
+        P1D_kms : sequence of ndarray
             Measured P1D values in ``km / s``.
-        cov_Pk_kms : sequence of ndarray
+        cov_P1D_kms : sequence of ndarray
             P1D covariance blocks in ``(km / s)**2``.
         z_min, z_max : float, default: 0, 10
             Inclusive redshift bounds retained in this instance.
-        full_zs, full_Pk_kms, full_cov_kms, full_cov_stat_kms : ndarray, optional
+        full_zs, full_P1D_kms, full_cov_kms, full_cov_stat_kms : ndarray, optional
             Optional concatenated data-vector representation and covariance.
-        Pksmooth_kms : sequence of ndarray, optional
+        P1Dsmooth_kms : sequence of ndarray, optional
             Smooth P1D prediction associated with the measurement.
         cov_stat : sequence of ndarray, optional
             Statistical-only covariance blocks.
-        k_kms_min, k_kms_max : sequence of ndarray, optional
+        k_ikms_min, k_ikms_max : sequence of ndarray, optional
             Lower and upper wavenumber-bin edges in ``s / km``.
         smooth_source : str or path-like, optional
             Measurement file, only for readers that pass the full measurement
             (no scale cuts). When given, ``P1Dsmooth_kms`` is computed by
             :mod:`cup1d.p1ds.smooth_p1d` and cached next to this file. Readers
             that cut scales compute it themselves before the cut and pass it
-            as ``Pksmooth_kms``.
+            as ``P1Dsmooth_kms``.
 
         Raises
         ------
@@ -187,37 +187,37 @@ class BaseDataP1D(object):
             or covariance shape and unit contract.
         """
 
-        ## if multiple z, ensure that k_kms for each redshift
-        # more than one z, and k_kms is different for each z
-        if (len(z) > 1) & (len(np.atleast_1d(_k_kms[0])) != 1):
-            k_kms = []
+        ## if multiple z, ensure that k_ikms for each redshift
+        # more than one z, and k_ikms is different for each z
+        if (len(z) > 1) & (len(np.atleast_1d(_k_ikms[0])) != 1):
+            k_ikms = []
             for iz in range(len(z)):
-                k_kms.append(_k_kms[iz])
+                k_ikms.append(_k_ikms[iz])
         # more than one z, and kms is the same for all z
-        elif (len(z) > 1) & (len(np.atleast_1d(_k_kms[0])) == 1):
-            k_kms = []
+        elif (len(z) > 1) & (len(np.atleast_1d(_k_ikms[0])) == 1):
+            k_ikms = []
             for iz in range(len(z)):
-                k_kms.append(_k_kms)
+                k_ikms.append(_k_ikms)
         # only one z
         else:
-            k_kms = _k_kms
+            k_ikms = _k_ikms
 
         # drop zbins below z_min and above z_max
         res = _drop_zbins(
             z,
-            k_kms,
-            Pk_kms,
-            cov_Pk_kms,
+            k_ikms,
+            P1D_kms,
+            cov_P1D_kms,
             z_min,
             z_max,
             full_zs=full_zs,
-            full_Pk_kms=full_Pk_kms,
+            full_P1D_kms=full_P1D_kms,
             full_cov_kms=full_cov_kms,
             full_cov_stat_kms=full_cov_stat_kms,
-            Pksmooth_kms=Pksmooth_kms,
+            P1Dsmooth_kms=P1Dsmooth_kms,
             cov_stat=cov_stat,
-            kmin_in=k_kms_min,
-            kmax_in=k_kms_max,
+            kmin_in=k_ikms_min,
+            kmax_in=k_ikms_max,
         )
 
         (
@@ -230,7 +230,7 @@ class BaseDataP1D(object):
             self.full_cov_P1D_kms,
             self.full_cov_stat_P1D_kms,
             self.P1Dsmooth_kms,
-            self.covstat_P1D_kms,
+            self.cov_stat_P1D_kms,
             self.k_ikms_min,
             self.k_ikms_max,
         ) = res
@@ -256,20 +256,6 @@ class BaseDataP1D(object):
         if hasattr(self, "blinding"):
             if self.blinding is not None:
                 self.apply_blinding = True
-
-    # Compatibility properties for releases and stored analysis code predating
-    # the explicit inverse-unit convention.
-    k_kms = property(lambda self: self.k_ikms, lambda self, value: setattr(self, "k_ikms", value))
-    Pk_kms = property(lambda self: self.P1D_kms, lambda self, value: setattr(self, "P1D_kms", value))
-    cov_Pk_kms = property(lambda self: self.cov_P1D_kms, lambda self, value: setattr(self, "cov_P1D_kms", value))
-    full_Pk_kms = property(lambda self: self.full_P1D_kms, lambda self, value: setattr(self, "full_P1D_kms", value))
-    full_cov_Pk_kms = property(lambda self: self.full_cov_P1D_kms, lambda self, value: setattr(self, "full_cov_P1D_kms", value))
-    full_cov_stat_Pk_kms = property(lambda self: self.full_cov_stat_P1D_kms, lambda self, value: setattr(self, "full_cov_stat_P1D_kms", value))
-    Pksmooth_kms = property(lambda self: self.P1Dsmooth_kms, lambda self, value: setattr(self, "P1Dsmooth_kms", value))
-    covstat_Pk_kms = property(lambda self: self.covstat_P1D_kms, lambda self, value: setattr(self, "covstat_P1D_kms", value))
-    k_kms_min = property(lambda self: self.k_ikms_min, lambda self, value: setattr(self, "k_ikms_min", value))
-    k_kms_max = property(lambda self: self.k_ikms_max, lambda self, value: setattr(self, "k_ikms_max", value))
-    full_k_kms = property(lambda self: self.full_k_ikms, lambda self, value: setattr(self, "full_k_ikms", value))
 
     def get_P1D_iz(self, iz):
         """Return the P1D vector at one redshift bin.
@@ -316,7 +302,7 @@ class BaseDataP1D(object):
             ``(km / s)**2``.
         """
 
-        return self.cov_Pk_kms[iz]
+        return self.cov_P1D_kms[iz]
 
     def plot_p1d(
         self,
@@ -355,9 +341,9 @@ class BaseDataP1D(object):
 
         return plot_p1d_data(
             self.z,
-            self.k_kms,
-            self.Pk_kms,
-            self.cov_Pk_kms,
+            self.k_ikms,
+            self.P1D_kms,
+            self.cov_P1D_kms,
             use_dimensionless=use_dimensionless,
             xlog=xlog,
             ylog=ylog,

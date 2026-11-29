@@ -107,9 +107,9 @@ def make_mock(point):
     model = analysis_cm.like.get_p1d_kms(point)[0]
     data = deepcopy(analysis_cm.data)
     for key, dataset in data.items():
-        dataset.Pk_kms = [np.asarray(row, dtype=float) for row in model[key]]
-        if dataset.full_Pk_kms is not None:
-            dataset.full_Pk_kms = np.concatenate(dataset.Pk_kms)
+        dataset.P1D_kms = [np.asarray(row, dtype=float) for row in model[key]]
+        if dataset.full_P1D_kms is not None:
+            dataset.full_P1D_kms = np.concatenate(dataset.P1D_kms)
     return model, data
 
 
@@ -304,7 +304,7 @@ def run_test(label, keep, species, optically_thin=True, beta_free=BETA_FREE, exc
     chi2 = analysis_k.like.get_chi2(best)
     coeff = kaiser_values(analysis_k.like.theory.model_cont.metal_models["Si_kaiser"], best)
     key = next(iter(data))
-    ndata = len(data[key].Pk_kms[0])
+    ndata = len(data[key].P1D_kms[0])
     RESULTS[label] = dict(chi2=chi2, ndata=ndata, kaiser=coeff,
                           cm2026={f: v for f, (_, v) in silicon_values(analysis_cm, point_cm, OLD_SILICON).items()},
                           analysis=analysis_k, best=best, point_cm=point_cm)  # for the SiII x SiII plot
@@ -315,8 +315,8 @@ def run_test(label, keep, species, optically_thin=True, beta_free=BETA_FREE, exc
     fit = analysis_k.like.get_p1d_kms(best)[0]
     no_si_k = analysis_k.like.get_p1d_kms(without_silicon(best))[0]
     no_si_cm = analysis_cm.like.get_p1d_kms(without_silicon(point_cm))[0]
-    k = data[key].k_kms[0]
-    sigma = np.sqrt(np.diag(data[key].cov_Pk_kms[0]))
+    k = data[key].k_ikms[0]
+    sigma = np.sqrt(np.diag(data[key].cov_P1D_kms[0]))
     plot_fit(f"z = {Z}, {label}: $\\chi^2$ = {chi2:.2f} / {ndata}", k, sigma,
              dict(label="mock", p1d=model_cm[key][0], no_si=no_si_cm[key][0]),
              [dict(label="Kaiser best fit", p1d=fit[key][0], no_si=no_si_k[key][0])])
@@ -342,7 +342,7 @@ def fit_data(label, args, exclude=(), z=Z):
     best = analysis.fitter.parameters_from_sampling_point(analysis.fitter.mle_cube)  # name -> value
     chi2 = analysis.like.get_chi2(best)
     key = next(iter(analysis.data))
-    ndata = len(analysis.data[key].Pk_kms[0])
+    ndata = len(analysis.data[key].P1D_kms[0])
     print(f"{label}: free {free}\n  chi2 = {chi2:.3f} / {ndata}")
     RESULTS[label] = dict(chi2=chi2, ndata=ndata, z=z, best=best)
     if kaiser:
@@ -358,8 +358,8 @@ def fit_data(label, args, exclude=(), z=Z):
     return dict(label=f"{label}: $\\chi^2$ = {chi2:.1f}", z=z,
                 p1d=analysis.like.get_p1d_kms(best)[0][key][0],
                 no_si=analysis.like.get_p1d_kms(without_silicon(best))[0][key][0],
-                k=dataset.k_kms[0], data=np.asarray(dataset.Pk_kms[0]),
-                sigma=np.sqrt(np.diag(dataset.cov_Pk_kms[0])))
+                k=dataset.k_ikms[0], data=np.asarray(dataset.P1D_kms[0]),
+                sigma=np.sqrt(np.diag(dataset.cov_P1D_kms[0])))
 
 
 def plot_data(fits, title):
@@ -603,8 +603,8 @@ def sii_term_kaiser(analysis, best):
 LABEL_5 = "5. amplitudes + dampings, optically thin"
 LABEL_5E = "5e. as 5, free SiIIxSiII amplitude + decorrelation"
 key = next(iter(analysis_cm.data))
-k = analysis_cm.data[key].k_kms[0]
-sigma = np.sqrt(np.diag(analysis_cm.data[key].cov_Pk_kms[0]))
+k = analysis_cm.data[key].k_ikms[0]
+sigma = np.sqrt(np.diag(analysis_cm.data[key].cov_P1D_kms[0]))
 term_cm = sii_term_cm2026(RESULTS[LABEL_5]["point_cm"])
 terms_k = {f"Kaiser {label.split('.')[0]}: " + ("free factor + decorrelation" if label == LABEL_5E else "set by the biases"):
            sii_term_kaiser(RESULTS[label]["analysis"], RESULTS[label]["best"]) for label in (LABEL_5, LABEL_5E)}

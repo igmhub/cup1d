@@ -2,9 +2,12 @@
 
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
 from getdist import plots
+
+from cup1d.postprocessing.labels import STAR_LABELS
+from cup1d.postprocessing.primitives import draw_contour_polygons
+from cup1d.postprocessing.style import apply_house_style
 
 
 class StarContourPlotter:
@@ -20,6 +23,7 @@ class StarContourPlotter:
         """
         self.fontsize = fontsize
         self._is_loaded = False
+        apply_house_style()
 
     def load_data(self, chain_specs, desi_contours_path, planck_root_dir=None):
         """Load Planck chains and the DESI ``line_sigmas.npy`` contour data.
@@ -102,8 +106,8 @@ class StarContourPlotter:
                 collection.set_linestyle(line_style)
             self._plot_desi_contours(axis)
             axis.set(xlim=xlim, ylim=ylim)
-            axis.set_xlabel(r"$\Delta^2_\star$", fontsize=self.fontsize)
-            axis.set_ylabel(r"$n_\star$", fontsize=self.fontsize)
+            axis.set_xlabel(STAR_LABELS["Delta2_star"], fontsize=self.fontsize)
+            axis.set_ylabel(STAR_LABELS["n_star"], fontsize=self.fontsize)
             axis.tick_params(axis="both", which="major", labelsize=self.fontsize)
             self._add_legend(axis, colors, line_styles, number_of_chains)
             if save_directory is not None:
@@ -188,15 +192,7 @@ class StarContourPlotter:
         axis : matplotlib.axes.Axes
             Axis receiving the contour outlines and shaded polygons.
         """
-        blues = plt.colormaps["Blues"]
-        for contour_index, probability in enumerate([0.68, 0.95]):
-            label = r"DESI $P_\mathrm{1D}$" if contour_index == 0 else None
-            color = blues([0.7, 0.3][contour_index])
-            linewidth = [3, 2][contour_index]
-            for polygon in self.desi_contours[probability]:
-                axis.plot(polygon[0], polygon[1], color=color, label=label, lw=linewidth, alpha=0.75)
-                axis.fill(polygon[0], polygon[1], color=color, alpha=0.5)
-                label = None
+        draw_contour_polygons(axis, self.desi_contours, label=r"DESI $P_\mathrm{1D}$")
 
     def _add_legend(self, axis, colors, line_styles, number_of_chains):
         """Add a compact legend matching the plotted contour styles.

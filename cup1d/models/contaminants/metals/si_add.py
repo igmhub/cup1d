@@ -1,7 +1,7 @@
 import numpy as np
 from cup1d.models.contaminants.base_contaminants import Contaminant
 from cup1d.utils.batch import as_redshift_rows, unbatch
-from cup1d.models.contaminants.metals._common import rstrength, vel_diff
+from cup1d.models.contaminants.metals._common import line_data, rstrength, vel_diff
 
 
 class SiAdd(Contaminant):
@@ -29,17 +29,8 @@ class SiAdd(Contaminant):
         damping histories are pivot polynomials by default.
         """
 
-        self.wav = {
-            # "SiIII": 1206.50,
-            "SiIIc": 1260.42,
-            "SiIIb": 1193.28,
-            "SiIIa": 1190.42,
-        }
-        self.osc_strength = {
-            "SiIIc": 1.22,
-            "SiIIb": 0.575,
-            "SiIIa": 0.277,
-        }
+        # rest wavelengths and oscillator strengths (cup1d.constants)
+        self.wav, self.osc_strength = line_data(("SiIIc", "SiIIb", "SiIIa"))
 
         self.dv = {
             # "SiIII_SiIIc": vel_diff(self.wav["SiIII"], self.wav["SiIIc"]),
@@ -146,14 +137,14 @@ class SiAdd(Contaminant):
             off.update({key: value for key, value in remove.items() if key in off})
         return off
 
-    def get_contamination(self, z, k_kms, mF=None, like_params=None, remove=None):
+    def get_contamination(self, z, k_ikms, mF=None, like_params=None, remove=None):
         """Additive Si II x Si II P1D on velocity k grids.
 
         Parameters
         ----------
         z : array-like
             Redshifts.
-        k_kms : sequence of ndarray
+        k_ikms : sequence of ndarray
             Per-redshift wavenumbers in s/km.
         mF : array-like, optional
             Unused (interface of the metal models).
@@ -168,7 +159,7 @@ class SiAdd(Contaminant):
             One array per redshift: ``(n_k,)`` for one point,
             ``(n_batch, n_k)`` for a batch.
         """
-        z, k_kms = as_redshift_rows(z, k_kms)
+        z, k_ikms = as_redshift_rows(z, k_ikms)
         values, scalar = self.histories(z, like_params)
         off = self.switches(remove)
         rac, rbc, rab = self.rat["SiIIa_SiIIc"], self.rat["SiIIb_SiIIc"], self.rat["SiIIa_SiIIb"]
@@ -182,7 +173,7 @@ class SiAdd(Contaminant):
         )
         output = []
         for iz in range(len(z)):
-            k = k_kms[iz][None, :]
+            k = k_ikms[iz][None, :]
             amp = values["f_SiIIa_SiIIb"][:, iz, None]
             damping = np.exp(-values["s_SiIIa_SiIIb"][:, iz, None] ** 2 * k**2)
             total = (

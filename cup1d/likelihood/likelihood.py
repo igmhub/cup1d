@@ -3,10 +3,12 @@ import os
 import math
 import copy
 from mpi4py import MPI
+from lace.conventions import canonicalize_unit_keys
 from scipy.linalg import block_diag, cho_factor, cho_solve
 
-from lace.cosmo.thermal_broadening import thermal_broadening_kms
 from cup1d.utils import rebinning
+from cup1d.emulator.factory import check_emulator_k_range
+from cup1d.theory.emulator_inputs import admissible_inputs
 
 from cup1d.utils.utils import split_string
 from cup1d.utils.utils import get_path_repo
@@ -38,20 +40,23 @@ def emulator_covariance_path(emulator):
 
         root = os.path.join(os.path.dirname(forestflow.__path__[0]), "data", "covariance")
     else:
-        root = os.path.join(get_path_repo("lace"), "data", "covariance")
+        from lace.configuration import get_data_path
+
+        # LaCE's (configurable) data folder
+        root = os.path.join(str(get_data_path()), "covariance")
     return os.path.join(root, f"l1O_cov_{label}.npy")
 
 
-def emulator_interpolation_weights(z, k_Mpc, emu_z, emu_k_Mpc):
+def emulator_interpolation_weights(z, k_iMpc, emu_z, emu_k_iMpc):
     """Weights mapping data points onto the emulator-covariance grid.
 
     Parameters
     ----------
-    z, k_Mpc : array_like
+    z, k_iMpc : array_like
         Redshift and wavenumber (1/Mpc) of each data point.
-    emu_z, emu_k_Mpc : array_like
+    emu_z, emu_k_iMpc : array_like
         Redshift and wavenumber of each entry of the emulator covariance
-        (``zz_zk`` and ``k_Mpc_zk``).
+        (``zz_zk`` and ``k_iMpc_zk``).
 
     Returns
     -------
@@ -70,14 +75,14 @@ def emulator_interpolation_weights(z, k_Mpc, emu_z, emu_k_Mpc):
     """
 
     z = np.atleast_1d(np.asarray(z, dtype=float))
-    k_Mpc = np.atleast_1d(np.asarray(k_Mpc, dtype=float))
+    k_iMpc = np.atleast_1d(np.asarray(k_iMpc, dtype=float))
     emu_z = np.asarray(emu_z, dtype=float)
-    emu_k_Mpc = np.asarray(emu_k_Mpc, dtype=float)
+    emu_k_iMpc = np.asarray(emu_k_iMpc, dtype=float)
     grid_z = np.unique(emu_z)
     members = {zz: np.flatnonzero(emu_z == zz) for zz in grid_z}
 
     weights = np.zeros((z.size, emu_z.size))
-    for index, (z_point, k_point) in enumerate(zip(z, k_Mpc)):
+    for index, (z_point, k_point) in enumerate(zip(z, k_iMpc)):
         upper = np.searchsorted(grid_z, z_point)
         if upper == 0:
             nodes = [(grid_z[0], 1.0)]
@@ -91,7 +96,7 @@ def emulator_interpolation_weights(z, k_Mpc, emu_z, emu_k_Mpc):
             if weight == 0:
                 continue
             candidates = members[z_node]
-            nearest = candidates[np.argmin(np.abs(emu_k_Mpc[candidates] - k_point))]
+            nearest = candidates[np.argmin(np.abs(emu_k_iMpc[candidates] - k_point))]
             weights[index, nearest] += weight
     return weights
 
@@ -99,42 +104,30 @@ def emulator_interpolation_weights(z, k_Mpc, emu_z, emu_k_Mpc):
 
 
 
-def emulator_kmax_iMpc(emulator):
-    """Largest parallel wavenumber (1/Mpc) the P1D emulator was trained on."""
-    for name in ("kmax_1d_iMpc", "kmax_Mpc"):  # ForestFlow, LaCE
-        value = getattr(emulator, name, None)
-        if value is not None:
-            return float(value)
-    return np.inf
+# default posterior floor of rejected points (YAML ``min_log_like``)
+MIN_LOG_LIKE = -1e100
 
 
-def check_emulator_k_range(data, theory):
-    """Raise if any data set reaches beyond the emulator's small-scale limit.
+def evaluation_grids(rebinning):
+    """Grids on which the theory is evaluated, per data set and redshift.
 
-    The largest data wavenumber of every redshift, converted with the
-    fiducial ``M(z)``, must not exceed :func:`emulator_kmax_iMpc` (the rule of
-    the Cobaya route, ``cup1d.likelihood.external``).
+    Parameters
+    ----------
+    rebinning : cup1d.utils.rebinning.Rebinning
+        Rebinning of the likelihood.
 
-    Raises
-    ------
-    ValueError
-        Listing the offending data sets and redshifts.
+    Returns
+    -------
+    list of (str, float, ndarray)
+        ``(data set, redshift, k_ikms)``: the emulator grid (``n_k_emu``) if
+        any, else the fine grid (both span the same range).
     """
-    kmax = emulator_kmax_iMpc(theory.emulator)
-    if not np.isfinite(kmax):
-        return
-    cosmo = theory.fid_cosmo["cosmo"]
-    beyond = []
-    for key, dataset in data.items():
-        for z, k_kms in zip(dataset.z, dataset.k_kms):
-            k_iMpc = float(np.max(k_kms)) * float(cosmo.get_dkms_dMpc(z))
-            if k_iMpc > kmax:
-                beyond.append(f"{key} z={z:.2f}: k = {k_iMpc:.2f}/Mpc")
-    if beyond:
-        raise ValueError(
-            f"data beyond the emulator's range (kmax = {kmax}/Mpc): " + "; ".join(beyond)
-            + ". Cut the data at smaller k (e.g. kmax_ikms) or use another emulator."
-        )
+    rows = []
+    for key, zs in rebinning.zs.items():
+        grids = rebinning.k_ikms_emu[key] or rebinning.k_ikms[key]
+        rows.extend((key, float(z), np.asarray(k)) for z, k in zip(zs, grids))
+    return rows
+
 
 def _log_det_cov(icov, chol, method):
     """``log det C`` from the Cholesky factor or from ``C^-1`` (no underflow)."""
@@ -183,7 +176,7 @@ class Likelihood(object):
         prior_Gauss_rms=None,
         emu_cov_type="block",
         covariance_method="inverse",
-        min_log_like=-1e100,
+        min_log_like=None,
         args=None,
         start_from_min=True,
     ):
@@ -216,8 +209,9 @@ class Likelihood(object):
             Correlation structure retained from emulator covariance.
         covariance_method : {"inverse", "cholesky"}, default="inverse"
             Numerical representation used for Gaussian contractions.
-        min_log_like : float, default=-1e100
-            Finite floor returned for rejected likelihood evaluations.
+        min_log_like : float, optional
+            Finite floor returned for rejected likelihood evaluations; default:
+            ``min_log_like`` of the configuration (-1e100).
         args : cup1d.configuration.args.Args
             Configuration providing rebinning, initial-condition, and related
             native analysis settings.
@@ -252,7 +246,13 @@ class Likelihood(object):
         if covariance_method not in {"inverse", "cholesky"}:
             raise ValueError("covariance_method must be 'inverse' or 'cholesky'")
         self.covariance_method = covariance_method
-        self.min_log_like = min_log_like
+        # explicit argument, else the configuration
+        if min_log_like is None:
+            min_log_like = getattr(args, "min_log_like", MIN_LOG_LIKE) if args is not None else MIN_LOG_LIKE
+        self.min_log_like = float(min_log_like)
+        # covariance normalization ln det C in the log likelihood (constant
+        # for a fixed covariance; YAML include_logdet)
+        self.include_logdet = bool(getattr(args, "include_logdet", False)) if args is not None else False
         self.data = data
         # we only do this for latter save all relevant after fitting the model
         self.args = args
@@ -263,12 +263,17 @@ class Likelihood(object):
             k_rebin_factor=args.k_rebin_factor,
             n_k_emu=getattr(args, "n_k_emu", None),
             shared_k_grid=getattr(args, "shared_k_grid", True),
+            k_rebin_margin=getattr(args, "k_rebin_margin", rebinning.K_REBIN_MARGIN),
         )
 
         self.theory = theory
-        # stop if the data reach smaller scales than the emulator was trained
-        # on (larger scales are fine); the same rule as the Cobaya route
-        check_emulator_k_range(self.data, self.theory)
+        # stop if the emulator would be evaluated above its training k range
+        # (warn once below it: extrapolation to large scales is assumed
+        # valid); the same check as the Cobaya route
+        check_emulator_k_range(
+            self.theory.emulator, evaluation_grids(self.Rebin_data),
+            self.theory.fid_cosmo["cosmo"].get_dkms_dMpc,
+        )
         # Set inverse covariance. We do it here so we can account for emulator error
         self.set_icov()
 
@@ -403,58 +408,59 @@ class Likelihood(object):
             )
         if emulator_covariance is None:
             full_path = emulator_covariance_path(self.theory.emulator)
-            emu_cov = np.load(full_path, allow_pickle=True).item()
+            # covariance files written before the k_iMpc convention store k_Mpc_zk
+            emu_cov = canonicalize_unit_keys(np.load(full_path, allow_pickle=True).item())
             fiducial_conversion = self.theory.fid_cosmo["cosmo"].get_dkms_dMpc
         else:
             emu_cov = emulator_covariance
         # contains:
         # dict_save["zz"] = zz
-        # dict_save["k_Mpc"] = k_Mpc
+        # dict_save["k_iMpc"] = k_iMpc
         # cross-k
-        # dict_save["k_Mpc_k"] = k_Mpc_k
+        # dict_save["k_iMpc_k"] = k_iMpc_k
         # dict_save["cov_k"] = cov
         # cross-zk
         # dict_save["zz_zk"] = zz_zk
-        # dict_save["k_Mpc_zk"] = k_Mpc_k
+        # dict_save["k_iMpc_zk"] = k_iMpc_k
         # dict_save["cov_zk"] = cov
 
         # split in redshifts
-        self.icov_Pk_kms = {}
-        self.chol_Pk_kms = {}
-        self.cov_Pk_kms = {}
-        self.cov_emu_Pk_kms = {}
+        self.icov_P1D_kms = {}
+        self.chol_P1D_kms = {}
+        self.cov_P1D_kms = {}
+        self.cov_emu_P1D_kms = {}
         # all redshifts together, for full Pk
-        self.full_icov_Pk_kms = {}
-        self.full_chol_Pk_kms = {}
-        self.full_cov_Pk_kms = {}
-        self.emu_full_cov_Pk_kms = {}
+        self.full_icov_P1D_kms = {}
+        self.full_chol_P1D_kms = {}
+        self.full_cov_P1D_kms = {}
+        self.emu_full_cov_P1D_kms = {}
 
         # Iterate over both datasets: main dataset (idata = 0) and additional dataset (idata = 1)
         for key in self.data:
             data = self.data[key]
             # initialize, to store the results for different redshifts
-            icov_Pk_kms = []
-            chol_Pk_kms = []
-            cov_Pk_kms = []
-            cov_emu_Pk_kms = []
+            icov_P1D_kms = []
+            chol_P1D_kms = []
+            cov_P1D_kms = []
+            cov_emu_P1D_kms = []
 
-            # TBD need to ensure that we have a Pksmooth_kms for the emulator covariance
-            if data.Pksmooth_kms is not None:
-                pksmooth = data.Pksmooth_kms
+            # TBD need to ensure that we have a P1Dsmooth_kms for the emulator covariance
+            if data.P1Dsmooth_kms is not None:
+                pksmooth = data.P1Dsmooth_kms
             else:
-                pksmooth = data.Pk_kms
+                pksmooth = data.P1D_kms
 
             # Total number of k values across all redshifts
             nks = 0
             for ii in range(len(data.z)):
-                nks += len(data.Pk_kms[ii])
+                nks += len(data.P1D_kms[ii])
 
             # Process each redshift bin
             emu_cov_blocks = []
             for ii in range(len(data.z)):
                 # Copy the covariance matrix for the current redshift bin
-                cov_stat = data.covstat_Pk_kms[ii].copy()
-                cov_syst = data.cov_Pk_kms[ii] - cov_stat
+                cov_stat = data.cov_stat_P1D_kms[ii].copy()
+                cov_syst = data.cov_P1D_kms[ii] - cov_stat
 
                 # inflate errors
                 ind = np.argmin(np.abs(self.cov_factor["z"] - data.z[ii]))
@@ -469,18 +475,18 @@ class Likelihood(object):
                 # Set emulator covariance, we stored relative difference
                 # also add emulator covariance to stat + syst covariance
 
-                # data k_kms to Mpc
-                dkms_dMpc = fiducial_conversion(data.z[ii])
-                k_Mpc = data.k_kms[ii] * dkms_dMpc
+                # data k_ikms to Mpc
+                dkms_diMpc = fiducial_conversion(data.z[ii])
+                k_iMpc = data.k_ikms[ii] * dkms_diMpc
 
                 # relative emulator covariance interpolated in z to this
                 # redshift, rescaled by the smooth P1D since it stores the
                 # relative error
                 weights = emulator_interpolation_weights(
-                    np.full(k_Mpc.shape[0], data.z[ii]),
-                    k_Mpc,
+                    np.full(k_iMpc.shape[0], data.z[ii]),
+                    k_iMpc,
                     emu_cov["zz_zk"],
-                    emu_cov["k_Mpc_zk"],
+                    emu_cov["k_iMpc_zk"],
                 )
                 rel_emu_cov = weights @ emu_cov["cov_zk"] @ weights.T
                 add_emu_cov_kms = (
@@ -501,25 +507,25 @@ class Likelihood(object):
                 # Factor once. Cholesky is used directly by the likelihood when
                 # requested; keep the inverse for established diagnostic APIs.
                 try:
-                    chol_Pk_kms.append(cho_factor(cov, lower=True, check_finite=False))
+                    chol_P1D_kms.append(cho_factor(cov, lower=True, check_finite=False))
                 except np.linalg.LinAlgError as error:
                     raise np.linalg.LinAlgError(
                         f"Covariance for data set {key!r}, z={data.z[ii]:.3f} is not positive definite"
                     ) from error
-                icov_Pk_kms.append(np.linalg.inv(cov))
-                cov_Pk_kms.append(cov)
-                cov_emu_Pk_kms.append(add_emu_cov_kms)
+                icov_P1D_kms.append(np.linalg.inv(cov))
+                cov_P1D_kms.append(cov)
+                cov_emu_P1D_kms.append(add_emu_cov_kms)
 
-            self.icov_Pk_kms[key] = icov_Pk_kms
-            self.chol_Pk_kms[key] = chol_Pk_kms
-            self.cov_Pk_kms[key] = cov_Pk_kms
-            self.cov_emu_Pk_kms[key] = cov_emu_Pk_kms
+            self.icov_P1D_kms[key] = icov_P1D_kms
+            self.chol_P1D_kms[key] = chol_P1D_kms
+            self.cov_P1D_kms[key] = cov_P1D_kms
+            self.cov_emu_P1D_kms[key] = cov_emu_P1D_kms
 
             # Process the full power spectrum data if available
-            if data.full_Pk_kms is not None:
+            if data.full_P1D_kms is not None:
                 # inflate errors
-                cov_stat = data.full_cov_stat_Pk_kms.copy()
-                cov_syst = data.full_cov_Pk_kms - cov_stat
+                cov_stat = data.full_cov_stat_P1D_kms.copy()
+                cov_syst = data.full_cov_P1D_kms - cov_stat
                 for i0 in range(cov_stat.shape[0]):
                     ind0 = np.argmin(np.abs(self.cov_factor["z"] - data.full_zs[i0]))
                     for i1 in range(cov_stat.shape[0]):
@@ -555,33 +561,33 @@ class Likelihood(object):
                     # smooth P1D, so rescale by the smooth data P1D (as in the
                     # per-redshift blocks), not by the noisy measurement.
                     full_pksmooth = np.concatenate(pksmooth)
-                    full_k_check = np.concatenate(data.k_kms)
+                    full_k_check = np.concatenate(data.k_ikms)
                     full_z_check = np.concatenate(
-                        [np.full(len(k), z) for k, z in zip(data.k_kms, data.z)]
+                        [np.full(len(k), z) for k, z in zip(data.k_ikms, data.z)]
                     )
                     if (
-                        full_pksmooth.shape != data.full_Pk_kms.shape
-                        or not np.allclose(full_k_check, data.full_k_kms)
+                        full_pksmooth.shape != data.full_P1D_kms.shape
+                        or not np.allclose(full_k_check, data.full_k_ikms)
                         or not np.allclose(full_z_check, data.full_zs)
                     ):
                         raise ValueError(
                             "Per-redshift smooth P1D does not align with the full "
                             "data vector; cannot build the full emulator covariance"
                         )
-                    dkms_dMpc = {
+                    dkms_diMpc = {
                         z: fiducial_conversion(z) for z in np.unique(data.full_zs)
                     }
-                    full_k_Mpc = np.asarray(
+                    full_k_iMpc = np.asarray(
                         [
-                            k_kms * dkms_dMpc[z]
-                            for k_kms, z in zip(data.full_k_kms, data.full_zs)
+                            k_ikms * dkms_diMpc[z]
+                            for k_ikms, z in zip(data.full_k_ikms, data.full_zs)
                         ]
                     )
                     weights = emulator_interpolation_weights(
                         data.full_zs,
-                        full_k_Mpc,
+                        full_k_iMpc,
                         emu_cov["zz_zk"],
-                        emu_cov["k_Mpc_zk"],
+                        emu_cov["k_iMpc_zk"],
                     )
                     infl_index = np.argmin(
                         np.abs(
@@ -613,14 +619,14 @@ class Likelihood(object):
                         cov[i0, i1] = cov[i0, i1] * fact0 * fact1
 
                 try:
-                    self.full_chol_Pk_kms[key] = cho_factor(cov, lower=True, check_finite=False)
+                    self.full_chol_P1D_kms[key] = cho_factor(cov, lower=True, check_finite=False)
                 except np.linalg.LinAlgError as error:
                     raise np.linalg.LinAlgError(
                         f"Full covariance for data set {key!r} is not positive definite"
                     ) from error
-                self.full_icov_Pk_kms[key] = np.linalg.inv(cov)
-                self.full_cov_Pk_kms[key] = cov
-                self.emu_full_cov_Pk_kms[key] = full_emu_cov
+                self.full_icov_P1D_kms[key] = np.linalg.inv(cov)
+                self.full_cov_P1D_kms[key] = cov
+                self.emu_full_cov_P1D_kms[key] = full_emu_cov
 
     def set_free_parameters(self, free_param_names, free_param_limits):
         """Select and optionally limit theory parameters for likelihood fitting.
@@ -900,7 +906,7 @@ class Likelihood(object):
             return p1ds
         return apply_resolution(
             self.theory.model_syst, np.atleast_1d(self.Rebin_data.zs[key]),
-            self.Rebin_data.k_kms[key], p1ds, self._dataset_params(key, like_params))
+            self.Rebin_data.k_ikms[key], p1ds, self._dataset_params(key, like_params))
 
     def _emulator_inputs_per_dataset(self, like_params):
         """Evaluate emulator inputs once and slice them for every data set.
@@ -914,11 +920,11 @@ class Likelihood(object):
         Returns
         -------
         dict
-            ``{key: (emu_call, M_of_z, blob)}`` for each data set (blobs are
+            ``{key: (emu_call, dkms_diMpc, blob)}`` for each data set (blobs are
             ``(n_batch, n_blob)`` for columnar input), as
             :meth:`Theory.get_emulator_calls` would return for that data
             set's redshifts. The union inputs are kept in
-            ``self._union_emulator_call`` and ``self._union_M_of_z`` for
+            ``self._union_emulator_call`` and ``self._union_dkms_diMpc`` for
             :meth:`_emulator_p1d_per_dataset`.
 
         Notes
@@ -929,12 +935,12 @@ class Likelihood(object):
         z_union = np.unique(np.concatenate(
             [np.atleast_1d(zs) for zs in self.Rebin_data.zs.values()]
         ))
-        emu_call, M_of_z, blob = self.theory.get_emulator_calls(
-            z_union, like_params=like_params, return_M_of_z=True, return_blob=True
+        emu_call, dkms_diMpc, blob = self.theory.get_emulator_calls(
+            z_union, like_params=like_params, return_dkms_diMpc=True, return_blob=True
         )
         self._union_emulator_call = emu_call
-        M_of_z = np.asarray(M_of_z)
-        self._union_M_of_z = M_of_z
+        dkms_diMpc = np.asarray(dkms_diMpc)
+        self._union_dkms_diMpc = dkms_diMpc
         out = {}
         for key, zs in self.Rebin_data.zs.items():
             zs = np.atleast_1d(zs)
@@ -943,7 +949,7 @@ class Likelihood(object):
             # (n_batch, n_z) inputs alike
             out[key] = (
                 {name: np.asarray(values)[..., index] for name, values in emu_call.items()},
-                M_of_z[..., index],
+                dkms_diMpc[..., index],
                 blob,
             )
         return out
@@ -957,7 +963,7 @@ class Likelihood(object):
             Sorted unique redshifts of all data sets.
         k_union : list of ndarray
             Per union redshift, the concatenation of every data set's emulator
-            grid in ``s / km`` (``k_kms_emu`` when set, else ``k_kms``).
+            grid in ``s / km`` (``k_ikms_emu`` when set, else ``k_ikms``).
         slices : dict
             ``{key: [(iu, start, stop), ...]}``, one entry per data-set
             redshift, locating its grid inside ``k_union[iu]``.
@@ -977,8 +983,8 @@ class Likelihood(object):
         # an identical row (shared fine grid) is evaluated once
         seen = [{} for _ in z_union]
         for key, zs in self.Rebin_data.zs.items():
-            k_emu = self.Rebin_data.k_kms_emu[key]
-            k_list = self.Rebin_data.k_kms[key] if k_emu is None else k_emu
+            k_emu = self.Rebin_data.k_ikms_emu[key]
+            k_list = self.Rebin_data.k_ikms[key] if k_emu is None else k_emu
             slices[key] = []
             for iz, z in enumerate(np.atleast_1d(zs)):
                 iu = int(np.searchsorted(z_union, z))
@@ -1010,18 +1016,18 @@ class Likelihood(object):
         dict
             ``{key: (p1d, moments)}``: the emulator P1D (``Mpc``) as an
             ``(n_batch, n_z, n_k)`` array (zero padded) and the Kaiser metal
-            moments in the same layout or ``None``; the ``emulator_p1d_Mpc``
+            moments in the same layout or ``None``; the ``emulator_P1D_Mpc``
             argument of :meth:`Theory.get_p1d_kms`.
         """
         z_union, k_union, slices = self._union_emulator_grid()
-        M_of_z = np.atleast_2d(self._union_M_of_z)
-        n_batch = M_of_z.shape[0]
-        emu_call = {name: np.broadcast_to(values, M_of_z.shape)
+        dkms_diMpc = np.atleast_2d(self._union_dkms_diMpc)
+        n_batch = dkms_diMpc.shape[0]
+        emu_call = {name: np.broadcast_to(values, dkms_diMpc.shape)
                     for name, values in self._union_emulator_call.items()}
         n_k = max(len(k_row) for k_row in k_union)
         kin = np.zeros((n_batch, len(z_union), n_k))
         for iu, k_row in enumerate(k_union):
-            kin[:, iu, :len(k_row)] = k_row[None, :] * M_of_z[:, iu, None]
+            kin[:, iu, :len(k_row)] = k_row[None, :] * dkms_diMpc[:, iu, None]
         p1d, moments = self.theory.emulate_p1d_Mpc_rows(z_union, kin, emu_call, like_params)
 
         def split(values, items):
@@ -1087,12 +1093,12 @@ class Likelihood(object):
             lead = keys[0]
             fine = self.theory.get_p1d_kms(
                 self.Rebin_data.zs[lead],
-                self.Rebin_data.k_kms[lead],
+                self.Rebin_data.k_ikms[lead],
                 self._group_params(keys, columns),
-                k_kms_emu=self.Rebin_data.k_kms_emu[lead],
+                k_ikms_emu=self.Rebin_data.k_ikms_emu[lead],
                 remove=remove,
                 emulator_inputs=emulator_inputs[lead],
-                emulator_p1d_Mpc=emulator_p1d[lead],
+                emulator_P1D_Mpc=emulator_p1d[lead],
             )
             for key in keys:
                 own = self._dataset_fine_p1d(keys, key, fine, columns)
@@ -1203,7 +1209,7 @@ class Likelihood(object):
         else:
             return chi2_total
 
-    def log_like_rows(self, predictions, zmask=None, ignore_log_det_cov=True, per_redshift=False):
+    def log_like_rows(self, predictions, zmask=None, ignore_log_det_cov=None, per_redshift=False):
         """Gaussian log likelihood of a batch of predictions.
 
         Parameters
@@ -1212,8 +1218,9 @@ class Likelihood(object):
             ``{key: [ndarray (n, n_k_data) per redshift]}`` (:meth:`predict_batch`).
         zmask : float, optional
             One diagnostic redshift (its covariance block only).
-        ignore_log_det_cov : bool, default=True
-            Omit the covariance normalization.
+        ignore_log_det_cov : bool, optional
+            Omit the covariance normalization; default: not
+            ``include_logdet`` of the configuration (omitted).
         per_redshift : bool, default=False
             Also return the per-redshift contributions (from the redshift
             blocks of the covariance, also when the full covariance is used
@@ -1225,30 +1232,32 @@ class Likelihood(object):
         per_z : dict
             ``{key: ndarray (n, n_z)}`` with ``per_redshift`` (else empty).
         """
+        if ignore_log_det_cov is None:
+            ignore_log_det_cov = not self.include_logdet
         n = len(next(iter(predictions.values()))[0])
         log_like = np.zeros(n)
         per_z = {}
         for key in self.Rebin_data.zs:
             data = self.data[key]
-            full_icov = self.full_icov_Pk_kms[key]
+            full_icov = self.full_icov_P1D_kms.get(key)
             use_full = full_icov is not None and zmask is None
             if per_redshift or not use_full:
                 blocks = np.zeros((n, len(data.z)))
                 for iz, redshift in enumerate(data.z):
                     if zmask is not None and not np.any(np.abs(zmask - redshift) < 1.0e-3):
                         continue
-                    residual = np.asarray(data.Pk_kms[iz])[None, :] - predictions[key][iz]
+                    residual = np.asarray(data.P1D_kms[iz])[None, :] - predictions[key][iz]
                     blocks[:, iz] = -0.5 * self._chi2_rows(
-                        residual, self.icov_Pk_kms[key][iz], self.chol_Pk_kms[key][iz],
+                        residual, self.icov_P1D_kms[key][iz], self.chol_P1D_kms[key][iz],
                         ignore_log_det_cov)
                 if per_redshift:
                     per_z[key] = blocks
                 if not use_full:
                     log_like += blocks.sum(axis=1)
             if use_full:
-                residual = data.full_Pk_kms[None, :] - np.concatenate(predictions[key], axis=1)
+                residual = data.full_P1D_kms[None, :] - np.concatenate(predictions[key], axis=1)
                 log_like -= 0.5 * self._chi2_rows(
-                    residual, full_icov, self.full_chol_Pk_kms.get(key), ignore_log_det_cov)
+                    residual, full_icov, self.full_chol_P1D_kms.get(key), ignore_log_det_cov)
         return log_like, per_z
 
     def _chi2_rows(self, residual, icov, chol, ignore_log_det_cov=True):
@@ -1267,7 +1276,7 @@ class Likelihood(object):
     def get_log_like(
         self,
         parameters=None,
-        ignore_log_det_cov=True,
+        ignore_log_det_cov=None,
         return_blob=False,
         zmask=None,
     ):
@@ -1277,8 +1286,9 @@ class Likelihood(object):
         ----------
         parameters : mapping, optional
             Physical free-parameter values.
-        ignore_log_det_cov : bool, default=True
-            Omit covariance normalization determinants.
+        ignore_log_det_cov : bool, optional
+            Omit covariance normalization determinants; default: not
+            ``include_logdet`` of the configuration (omitted).
         return_blob : bool, default=False
             Include the blob of the point.
         zmask : float or array-like, optional
@@ -1423,7 +1433,7 @@ class Likelihood(object):
         )
 
     def compute_log_prob(
-        self, parameters, return_blob=False, ignore_log_det_cov=True, zmask=None
+        self, parameters, return_blob=False, ignore_log_det_cov=None, zmask=None
     ):
         """Compute posterior from physical values, likelihood, and priors.
 
@@ -1433,8 +1443,9 @@ class Likelihood(object):
             Full or partial named physical parameter values.
         return_blob : bool, default=False
             Return the theory blob with the posterior.
-        ignore_log_det_cov : bool, default=True
-            Forward covariance-normalization choice to likelihood evaluation.
+        ignore_log_det_cov : bool, optional
+            Forward covariance-normalization choice to likelihood evaluation
+            (default: not ``include_logdet``).
         zmask : float or array-like, optional
             One diagnostic redshift or ``None``.
 
@@ -1470,15 +1481,16 @@ class Likelihood(object):
             return log_like + log_prior, blob
         return log_like + log_prior
 
-    def log_prob(self, parameters, ignore_log_det_cov=True, zmask=None):
+    def log_prob(self, parameters, ignore_log_det_cov=None, zmask=None):
         """Return posterior log probability for physical parameter values.
 
         Parameters
         ----------
         parameters : mapping
             Full or partial named physical parameter values.
-        ignore_log_det_cov : bool, default=True
-            Omit covariance normalization determinants.
+        ignore_log_det_cov : bool, optional
+            Omit covariance normalization determinants; default: not
+            ``include_logdet`` of the configuration (omitted).
         zmask : float or array-like, optional
             One diagnostic redshift or ``None``.
 
@@ -1496,7 +1508,7 @@ class Likelihood(object):
         )
 
     def log_prob_and_blobs(
-        self, parameters, ignore_log_det_cov=True, zmask=None
+        self, parameters, ignore_log_det_cov=None, zmask=None
     ):
         """Return posterior log probability and flattened theory blobs.
 
@@ -1504,8 +1516,9 @@ class Likelihood(object):
         ----------
         parameters : mapping
             Full or partial named physical parameter values.
-        ignore_log_det_cov : bool, default=True
-            Omit covariance normalization determinants.
+        ignore_log_det_cov : bool, optional
+            Omit covariance normalization determinants; default: not
+            ``include_logdet`` of the configuration (omitted).
         zmask : float or array-like, optional
             One diagnostic redshift or ``None``.
 
@@ -1555,7 +1568,7 @@ class Likelihood(object):
         } | {name: values for name, values in columns.items() if name not in self.free_params}
 
     def _admissible_rows(self, columns, emulator_inputs, apply_hull=True):
-        """Star-prior and training-hull check of every row of a batch.
+        """Input, star-prior and training-hull check of every row of a batch.
 
         Parameters
         ----------
@@ -1572,11 +1585,14 @@ class Likelihood(object):
             ``True`` for rows that :meth:`Theory.is_admissible` accepts.
         """
         n_batch = len(next(iter(columns.values()))) if columns else 1
+        union_call = self._union_emulator_call
         if self.theory.star_priors is None and not (self.theory.use_hull and apply_hull):
-            return np.ones(n_batch, dtype=bool)
+            # physical inputs only (Theory.is_admissible), for all rows at once
+            ok = admissible_inputs({name: np.atleast_2d(values) for name, values in union_call.items()},
+                                   self.theory.emulator.emu_params)
+            return np.broadcast_to(ok, (n_batch,)).copy()
         z_union = self._union_emulator_grid()[0]
         blobs = next(iter(emulator_inputs.values()))[2]
-        union_call = self._union_emulator_call
         return np.asarray([
             self.theory.is_admissible(
                 z_union,
@@ -1589,7 +1605,7 @@ class Likelihood(object):
         ])
 
     def log_prob_and_blobs_batch(
-        self, parameters_batch, ignore_log_det_cov=True, zmask=None
+        self, parameters_batch, ignore_log_det_cov=None, zmask=None
     ):
         """Posterior and blobs of a batch of physical parameter points.
 
@@ -1597,8 +1613,9 @@ class Likelihood(object):
         ----------
         parameters_batch : mapping or iterable of mapping
             Columns of shape ``(n_batch,)``, or one mapping per point.
-        ignore_log_det_cov : bool, default=True
-            Omit covariance normalization determinants.
+        ignore_log_det_cov : bool, optional
+            Omit covariance normalization determinants; default: not
+            ``include_logdet`` of the configuration (omitted).
         zmask : float or array-like, optional
             One diagnostic redshift or ``None`` for joint fitting.
 
@@ -1637,180 +1654,24 @@ class Likelihood(object):
                 log_post[index[valid]] = np.fmax(log_like, self.min_log_like) + log_prior
         return [(log_post[i], *blobs[i]) for i in range(n_points)]
 
-    def old_plot_p1d(
-        self,
-        values=None,
-        plot_every_iz=1,
-        residuals=False,
-        plot_fname=None,
-        rand_posterior=None,
-        show=True,
-        return_covar=False,
-        print_ratio=False,
-        print_chi2=True,
-        return_all=False,
-        collapse=False,
-        plot_realizations=True,
-        zmask=None,
-        n_perturb=0,
-        plot_panels=False,
-        z_at_time=False,
-        fontsize=20,
-        glob_full=False,
-        fix_cosmo=False,
-        n_param_glob_full=16,
-        chi2_nozcov=False,
-        ylims=None,
-        store_data=False,
-    ):
-        """Delegate to :func:`cup1d.postprocessing.likelihood.old_plot_p1d`."""
-        from cup1d.postprocessing.likelihood import old_plot_p1d as _plot
-
-        return _plot(
-            self,
-            values,
-            plot_every_iz,
-            residuals,
-            plot_fname,
-            rand_posterior,
-            show,
-            return_covar,
-            print_ratio,
-            print_chi2,
-            return_all,
-            collapse,
-            plot_realizations,
-            zmask,
-            n_perturb,
-            plot_panels,
-            z_at_time,
-            fontsize,
-            glob_full,
-            fix_cosmo,
-            n_param_glob_full,
-            chi2_nozcov,
-            ylims,
-            store_data,
-        )
-
-    def plot_p1d(
-        self,
-        values=None,
-        plot_every_iz=1,
-        residuals=False,
-        plot_fname=None,
-        rand_posterior=None,
-        show=True,
-        return_covar=False,
-        print_ratio=False,
-        print_chi2=True,
-        return_all=False,
-        collapse=False,
-        plot_realizations=True,
-        zmask=None,
-        n_perturb=0,
-        plot_panels=False,
-        z_at_time=False,
-        fontsize=20,
-        glob_full=False,
-        fix_cosmo=False,
-        n_param_glob_full=16,
-        chi2_nozcov=False,
-        ylims=None,
-        store_data=False,
-    ):
-        """Render model/data P1D diagnostics through the maintained plotter.
+    def plot_p1d(self, values=None, **kwargs):
+        """Model and data P1D (convenience for :func:`cup1d.postprocessing.p1d.plot_p1d`).
 
         Parameters
         ----------
         values : array-like or mapping, optional
-            Sampling coordinates or physical parameter values to plot.
-        plot_every_iz : int, default=1
-            Redshift-bin stride.
-        residuals, print_ratio, print_chi2, return_all, collapse, plot_panels
-            Diagnostic-layout and reporting switches forwarded unchanged.
-        plot_fname : path-like, optional
-            Optional figure destination.
-        rand_posterior : ndarray, optional
-            Posterior samples used for uncertainty realizations.
-        show, return_covar, plot_realizations, z_at_time, glob_full, fix_cosmo,
-        chi2_nozcov, store_data : bool
-            Rendering and diagnostic options owned by the postprocessing API.
-        zmask : float or array-like, optional
-            One-redshift diagnostic selection.
-        n_perturb, fontsize, n_param_glob_full : int
-            Plotting/perturbation controls.
-        ylims : tuple, optional
-            Vertical limits.
+            Sampling coordinates or physical parameter values.
+        **kwargs
+            Options of :func:`cup1d.postprocessing.p1d.plot_p1d`.
 
         Returns
         -------
         object
-            Exact product returned by the maintained postprocessing renderer.
+            What :func:`cup1d.postprocessing.p1d.plot_p1d` returns.
         """
-        from cup1d.postprocessing.likelihood import plot_p1d as _plot
+        from cup1d.postprocessing.p1d import plot_p1d
 
-        return _plot(
-            self,
-            values,
-            plot_every_iz,
-            residuals,
-            plot_fname,
-            rand_posterior,
-            show,
-            return_covar,
-            print_ratio,
-            print_chi2,
-            return_all,
-            collapse,
-            plot_realizations,
-            zmask,
-            n_perturb,
-            plot_panels,
-            z_at_time,
-            fontsize,
-            glob_full,
-            fix_cosmo,
-            n_param_glob_full,
-            chi2_nozcov,
-            ylims,
-            store_data,
-        )
-
-    def plot_p1d_errors(
-        self,
-        values=None,
-        plot_fname=None,
-        show=True,
-        zmask=None,
-        z_at_time=False,
-        fontsize=16,
-    ):
-        """Render P1D covariance/error diagnostics through the plotter.
-
-        Parameters
-        ----------
-        values : array-like or mapping, optional
-            Point whose model/error state is shown.
-        plot_fname : path-like, optional
-            Optional figure destination.
-        show : bool, default=True
-            Display the figure interactively.
-        zmask : float or array-like, optional
-            One-redshift diagnostic selection.
-        z_at_time : bool, default=False
-            Use at-a-time redshift organization.
-        fontsize : int, default=16
-            Base text size.
-
-        Returns
-        -------
-        object
-            Exact product returned by the postprocessing renderer.
-        """
-        from cup1d.postprocessing.likelihood import plot_p1d_errors as _plot
-
-        return _plot(self, values, plot_fname, show, zmask, z_at_time, fontsize)
+        return plot_p1d(self, values, **kwargs)
 
     # def overplot_emulator_calls(
     #     self,
@@ -1884,146 +1745,6 @@ class Likelihood(object):
     #     plt.show()
 
     #     return
-
-    def plot_hcd_cont(
-        self,
-        zstar=3,
-        p0=None,
-        chain=None,
-        save_directory=None,
-        ftsize=24,
-        nelem=5000,
-        store_data=False,
-    ):
-        """Render HCD-contaminant posterior diagnostics.
-
-        Parameters are forwarded to
-        :func:`cup1d.postprocessing.contaminants.plot_hcd_cont`; ``zstar`` is
-        the velocity-pivot redshift and ``chain`` provides posterior samples.
-        """
-        from cup1d.postprocessing.contaminants import plot_hcd_cont as _plot
-
-        return _plot(self, zstar, p0, chain, save_directory, ftsize, nelem, store_data)
-
-    def plot_metal_cont_add(
-        self,
-        free_params=None,
-        chain=None,
-        save_directory=None,
-        ftsize=24,
-        nelem=5000,
-        store_data=False,
-    ):
-        """Render additive-metal contamination diagnostics from a fit chain."""
-        from cup1d.postprocessing.contaminants import plot_metal_cont_add as _plot
-
-        return _plot(
-            self,
-            free_params,
-            chain,
-            save_directory,
-            ftsize,
-            nelem,
-            store_data,
-        )
-
-    def plot_metal_cont_mult(
-        self,
-        free_params=None,
-        chain=None,
-        zstar=3,
-        save_directory=None,
-        ftsize=24,
-        nelem=5000,
-        store_data=False,
-    ):
-        """Render multiplicative-metal contamination diagnostics from a fit chain."""
-        from cup1d.postprocessing.contaminants import plot_metal_cont_mult as _plot
-
-        return _plot(
-            self,
-            free_params,
-            chain,
-            zstar,
-            save_directory,
-            ftsize,
-            nelem,
-            store_data,
-        )
-
-    def plot_igm(
-        self,
-        cloud=False,
-        chain_uformat=None,
-        free_params=None,
-        save_directory=None,
-        zmask=None,
-        plot_type="all",
-        plot_fid=True,
-        lab_fid="mpg-central",
-        ftsize=18,
-        nelem=20000,
-        title="",
-        pre_xylims=True,
-        plot_more_igm=False,
-        variation_label="baseline",
-        store_data=False,
-        plot_external_data=True,
-        plot_truth=False,
-    ):
-        """Render IGM-history diagnostics through the maintained plotter.
-
-        The options select posterior source, redshift masking, fiducial/truth
-        overlays, external data, layout, and optional data persistence.
-        """
-        from cup1d.postprocessing.igm import plot_likelihood_igm as _plot
-
-        return _plot(
-            self,
-            cloud,
-            chain_uformat,
-            free_params,
-            save_directory,
-            zmask,
-            plot_type,
-            plot_fid,
-            lab_fid,
-            ftsize,
-            nelem,
-            title,
-            pre_xylims,
-            plot_more_igm,
-            variation_label,
-            store_data,
-            plot_external_data,
-            plot_truth,
-        )
-
-    def plot_cov_terms(self, save_directory=None):
-        """Render data, systematic, and emulator covariance contributions."""
-        from cup1d.postprocessing.likelihood import plot_cov_terms as _plot
-
-        return _plot(self, save_directory)
-
-    def plot_cov_to_pk(
-        self, use_pk_smooth=True, fname=None, ftsize=18, store_data=False
-    ):
-        """Render covariance relative to P1D, optionally using smooth P1D."""
-        from cup1d.postprocessing.likelihood import plot_cov_to_pk as _plot
-
-        return _plot(self, use_pk_smooth, fname, ftsize, store_data)
-
-    def plot_correlation_matrix(self, save_directory=None):
-        """Render the fitted data-vector correlation matrix."""
-        from cup1d.postprocessing.likelihood import plot_correlation_matrix as _plot
-
-        return _plot(self, save_directory)
-
-    def plot_hull_fid(self, like_params=None):
-        """Render the fiducial point against the emulator admission hull."""
-        from cup1d.postprocessing.likelihood import plot_hull_fid as _plot
-
-        return _plot(self, like_params)
 
     def set_ic_from_z_at_time(self, fname, verbose=True):
         """Initialize free coefficients from independent redshift-bin fits.
@@ -2227,171 +1948,3 @@ class Likelihood(object):
             self.theory.model_cont.metal_models[model].reset_coeffs(
                 parameter_values, rank=self.rank
             )
-
-
-def others_igm():
-    # Galdwick 2021
-    """Return external IGM measurements in cup1d model conventions.
-
-    Returns
-    -------
-    dict
-        Literature measurements keyed by source, with redshift, mean flux,
-        temperature, thermal-width, slope, and propagated one-sigma errors.
-        Temperatures are converted to the IGM-model convention where needed.
-    """
-    z = np.array([2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.4, 3.6, 3.8])
-
-    # mean transmitted flux
-    Fmean = np.array(
-        [
-            0.8690,
-            0.8261,
-            0.7919,
-            0.7665,
-            0.7398,
-            0.7105,
-            0.6731,
-            0.5927,
-            0.5320,
-            0.4695,
-        ]
-    )
-
-    # uncertainty on mean transmitted flux
-    dFmean = np.array(
-        [
-            0.0214,
-            0.0206,
-            0.0210,
-            0.0216,
-            0.0212,
-            0.0213,
-            0.0223,
-            0.0247,
-            0.0280,
-            0.0278,
-        ]
-    )
-
-    T0 = (
-        np.array([9500, 11000, 12750, 13500, 14750, 14750, 12750, 11250, 10250, 9250])
-        / 1e4
-    )
-    dT0 = np.array([1393, 1028, 1132, 1390, 1341, 1322, 1493, 1125, 1070, 876]) / 1e4
-
-    # gamma and its uncertainty
-    gamma = np.array(
-        [1.500, 1.425, 1.325, 1.275, 1.250, 1.225, 1.275, 1.350, 1.400, 1.525]
-    )
-    dgamma = np.array(
-        [0.096, 0.133, 0.122, 0.122, 0.109, 0.120, 0.129, 0.108, 0.101, 0.140]
-    )
-
-    gal21 = {
-        "z": z,
-        "mF": Fmean,
-        "mF_err": dFmean,
-        "T0": T0,
-        "T0_err": dT0,
-        "gamma": gamma,
-        "gamma_err": dgamma,
-    }
-    # Derived quantities use the same conventions as the IGM model. Error
-    # propagation is first order: tau_eff = -ln(mean flux), and thermal
-    # broadening is proportional to sqrt(T0).
-    gal21["tau_eff"] = -np.log(gal21["mF"])
-    gal21["tau_eff_err"] = gal21["mF_err"] / gal21["mF"]
-    gal21["sigT_kms"] = thermal_broadening_kms(gal21["T0"] * 1e4)
-    gal21["sigT_kms_err"] = (
-        gal21["sigT_kms"] * gal21["T0_err"] / (2 * gal21["T0"])
-    )
-
-    # Turner 2024
-    z_tu24 = np.array(
-        [
-            2.05,
-            2.15,
-            2.25,
-            2.35,
-            2.45,
-            2.55,
-            2.65,
-            2.75,
-            2.85,
-            2.95,
-            3.05,
-            3.15,
-            3.25,
-            3.35,
-            3.45,
-            3.55,
-            3.65,
-            3.75,
-            3.85,
-            3.95,
-            4.05,
-            4.15,
-        ]
-    )
-
-    mF_tu24 = np.exp(
-        -np.array(
-            [
-                0.147,
-                0.158,
-                0.179,
-                0.200,
-                0.226,
-                0.235,
-                0.268,
-                0.292,
-                0.316,
-                0.342,
-                0.373,
-                0.410,
-                0.455,
-                0.498,
-                0.527,
-                0.579,
-                0.638,
-                0.694,
-                0.770,
-                0.830,
-                0.854,
-                0.928,
-            ]
-        )
-    )
-    emF_tu24 = np.array(
-        [
-            0.012,
-            0.012,
-            0.015,
-            0.016,
-            0.016,
-            0.018,
-            0.019,
-            0.020,
-            0.021,
-            0.022,
-            0.023,
-            0.023,
-            0.022,
-            0.025,
-            0.030,
-            0.032,
-            0.031,
-            0.032,
-            0.033,
-            0.034,
-            0.036,
-            0.039,
-        ]
-    )
-
-    tu24 = {"z": z_tu24, "mF": mF_tu24, "mF_err": emF_tu24}
-    tu24["tau_eff"] = -np.log(tu24["mF"])
-    tu24["tau_eff_err"] = tu24["mF_err"] / tu24["mF"]
-
-    return gal21, tu24

@@ -36,7 +36,7 @@ class PosteriorPlotter:
         Redshift range of the IGM histories.
     k_range : tuple of float, default=(1e-3, 0.04)
         Wavenumber range (s/km) of the contamination figures.
-    M_of_z : callable, optional
+    dkms_diMpc : callable, optional
         ``H(z)/(1+z)`` in km/s/Mpc, to show the DESI DR1 temperature and
         pressure scale (whose samples are stored in Mpc units).
     best_fit : mapping, optional
@@ -54,7 +54,7 @@ class PosteriorPlotter:
     """
 
     def __init__(self, samples, out_folder, igm=None, contaminants=None, syst_znodes=None,
-                 z_range=(2.2, 4.2), k_range=(1e-3, 0.04), M_of_z=None, best_fit=None,
+                 z_range=(2.2, 4.2), k_range=(1e-3, 0.04), dkms_diMpc=None, best_fit=None,
                  n_model_samples=4000, seed=0, fontsize=16, formats=("png", "pdf"), log=print):
         self.samples = samples
         self.out = Path(out_folder)
@@ -64,7 +64,7 @@ class PosteriorPlotter:
         self.syst_znodes = syst_znodes or {}
         self.z_range = z_range
         self.k_range = k_range
-        self.M_of_z = M_of_z
+        self.dkms_diMpc = dkms_diMpc
         self.best_fit = best_fit
         self.n_model_samples = n_model_samples
         self.seed = seed
@@ -179,7 +179,7 @@ class PosteriorPlotter:
         dr1 = None
         if include_dr1:
             try:
-                dr1 = histories.load_dr1_igm(self.M_of_z)
+                dr1 = histories.load_dr1_igm(self.dkms_diMpc)
             except ImportError as error:
                 self.log(f"igm_histories: DESI DR1 IGM not shown ({error})")
         fig = histories.plot_igm_histories(bands, z, best_fit=best, dr1=dr1,

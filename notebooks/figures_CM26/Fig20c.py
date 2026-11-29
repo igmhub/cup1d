@@ -22,34 +22,55 @@
 # %load_ext autoreload
 # %autoreload 2
 
-import os
 import numpy as np
-import cup1d
+
 from cup1d.configuration.args import Args
 from cup1d.inference.analysis import Analysis
+from cup1d.postprocessing.chains.products import load_parameter_bounds
+from cup1d.postprocessing.fit.igm import point_columns
+from cup1d.postprocessing.io import save_figure_data
+from cup1d.postprocessing.literature import dr1_chain_directory
+from cup1d.postprocessing.posterior import PosteriorSamples
+from cup1d.postprocessing.posterior import contaminants
+from cup1d.postprocessing.posterior.stats import weighted_quantile
 
 # %%
-args = Args(pre_defined="CM2026", system="local")
-pip = Analysis(args, out_folder=None)
+args = Args.from_baseline()
+pip = Analysis(args, create_output=False)
+like = pip.fitter.like
+data = next(iter(like.data.values()))
 
 # %%
 # my local machine
-folder = "/home/jchaves/Proyectos/projects/lya/data/out_DESI_DR1/DESIY1_QMLE3/global_opt/CH24_mpgcen_gpr/chain_7/"
+folder = dr1_chain_directory()
 # nersc
 # folder = "/global/cfs/cdirs/desi/users/jjchaves/P1D_results/DESI_DR1/chain/"
 
-data = np.load(folder + "fitter_results.npy", allow_pickle=True).item()
-p0 = data["fitter"]["mle_cube"]
+draws = PosteriorSamples.from_cup1d_folder(folder, thin=2).subsample(5000, seed=0)
 
-chain = np.load(folder + "chain.npy")
+
+def quantiles(components):
+    """16/50/84 per cent of every component, shape (3, nk)."""
+    return {label: np.array([weighted_quantile(v[:, j], [0.16, 0.5, 0.84]) for j in range(v.shape[1])]).T
+            for label, v in components.items()}
+
 
 # %%
-# Fig. 20c
-out_data = pip.fitter.like.plot_hcd_cont(p0=p0, chain=chain, save_directory=None, store_data=True)
+# Fig. 20c: HCD correction by column-density class at z = 3
+zstar = 3.0
+iz = np.argmin(np.abs(data.z - zstar))
+k_ikms = np.linspace(data.k_ikms[iz].min(), data.k_ikms[iz].max(), 500)
+hcd = contaminants.hcd_contamination(like.theory.model_cont, draws.columns(), zstar, k_ikms)
+fig = contaminants.plot_contamination(hcd, k_ikms, ylabel=r"$C_\mathrm{HCD}$", fontsize=20)
 
 # %%
-import cup1d, os
+# the best fit of the chain alone (a chain of length one)
+fit = np.load(folder / "fitter_results.npy", allow_pickle=True).item()
+names, bounds = load_parameter_bounds(folder)
+best = {name: bounds[name][0] + (bounds[name][1] - bounds[name][0]) * cube
+        for name, cube in zip(names, fit["fitter"]["mle_cube"])}
+hcd_best = contaminants.hcd_contamination(like.theory.model_cont, point_columns(best), zstar, k_ikms)
 
-path_out = os.path.join(os.path.dirname(cup1d.__path__[0]), "data", "zenodo")
-fname = os.path.join(path_out, "fig_20c.npy")
-np.save(fname, out_data)
+# %%
+save_figure_data({"x": k_ikms, **quantiles(hcd), "best_fit": {k: v[0] for k, v in hcd_best.items()}},
+                 "fig_20c.npy")

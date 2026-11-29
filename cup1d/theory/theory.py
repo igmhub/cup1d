@@ -3,26 +3,29 @@ from collections.abc import Mapping
 import numpy as np
 from lace.cosmo import base_cosmology
 from lace.cosmo.parameters import COSMOLOGY_PARAMETERS, THETA_PARAMETERS
-from cup1d.utils.warn_once import warn_once
 from lace.cosmo import cosmology
 from lace.cosmo import rescale_cosmology
 
 from cup1d.likelihood.parameter import make_parameter
-from cup1d.emulator.hull import Hull
+from cup1d.emulator.hull import TrainingDomain
 from cup1d.utils.utils import is_number_string
 from cup1d.emulator.utils_sims import get_training_hc
 from cup1d.utils.batch import as_columns, as_redshift_rows, row
 from cup1d.emulator.factory import as_emulator
-from cup1d.theory.emulator_inputs import emulator_inputs
+from cup1d.theory.emulator_inputs import admissible_inputs, emulator_inputs
 from cup1d.models.observation import apply_observation_model
-from cup1d.theory.projection import interpolate_p1d, interpolate_signed
+from cup1d.theory.projection import admissible_p1d, interpolate_p1d, interpolate_signed
 
 
 
 
 
-# half width of the nrun prior around the fiducial (not set by the training set)
+# default half width of the nrun prior around the fiducial (not set by the
+# training set); configurable as ``nrun_prior_half_width``
 NRUN_PRIOR_HALF_WIDTH = 0.05
+# default expansion of the training As/ns ranges about their centres;
+# configurable as ``cosmo_prior_expansion``
+COSMO_PRIOR_EXPANSION = 1.25
 
 class Theory:
     r"""Translate likelihood parameters into emulator P1D predictions.
@@ -40,12 +43,15 @@ class Theory:
         model_syst=None,
         use_hull=True,
         hull_margin=0.05,
+        hull_reject=True,
         verbose=False,
         z_star=3.0,
         kp_kms=0.009,
         use_star_priors=None,
         cosmo_priors=None,
         cosmo_prior_nsigma=None,
+        cosmo_prior_expansion=COSMO_PRIOR_EXPANSION,
+        nrun_prior_half_width=NRUN_PRIOR_HALF_WIDTH,
     ):
         """Initialize theory components and emulator training metadata.
 
@@ -61,6 +67,9 @@ class Theory:
         hull_margin : float, default: 0.05
             Fractional expansion of the training hull about the mean of the
             training points (0 is the strict hull), in every 2D projection.
+        hull_reject : bool, default: True
+            Reject points outside the training hull; ``False`` keeps them and
+            only counts them (:class:`cup1d.emulator.hull.TrainingDomain`).
         verbose : bool, default: False
             Retained compatibility verbosity flag.
         z_star : float, default: 3.0
@@ -74,7 +83,14 @@ class Theory:
         cosmo_prior_nsigma : float, optional
             If given, the training-derived ``As`` and ``ns`` bounds are the
             mean +- this many standard deviations of the training
-            simulations, instead of their range expanded by 25%.
+            simulations, instead of their range expanded by
+            ``cosmo_prior_expansion``.
+        cosmo_prior_expansion : float, default: 1.25
+            Factor widening the training-derived ``As`` and ``ns`` ranges
+            about their centres (YAML ``cosmo_prior_expansion``).
+        nrun_prior_half_width : float, default: 0.05
+            Half width of the ``nrun`` flat prior about its fiducial value
+            (YAML ``nrun_prior_half_width``).
 
         Raises
         ------
@@ -88,9 +104,13 @@ class Theory:
         self.kp_kms = kp_kms
         self.use_hull = use_hull
         self.hull_margin = float(hull_margin)
+        self.training_domain = None
+        self._hull_reject = bool(hull_reject)
         self.use_star_priors = use_star_priors
         self.input_cosmo_priors = cosmo_priors
         self.cosmo_prior_nsigma = cosmo_prior_nsigma
+        self.cosmo_prior_expansion = float(cosmo_prior_expansion)
+        self.nrun_prior_half_width = float(nrun_prior_half_width)
 
         if emulator is None:
             raise ValueError("Emulator not specified")
@@ -142,18 +162,39 @@ class Theory:
             "linP_Mpc_params": [
                 cosmo.get_linP_Mpc_params(z, self.emu_kp_Mpc) for z in zs
             ],
-            "M_of_zs": cosmo.get_dkms_dMpc(zs),
+            "dkms_diMpc": cosmo.get_dkms_dMpc(zs),
             "linP_params": cosmo.get_linP_kms_params(self.z_star, self.kp_kms),
         }
         if self.use_hull:
-            self.hull = Hull(
-                zs=zs,
-                data_hull=self.hc_points,
-                suite=self.emulator.suite,
-                extra_factor=1.0 + self.hull_margin,
+            # the training domain shared with the Cobaya theory of lya_interface
+            self.training_domain = TrainingDomain(
+                self.emulator.suite, zs, margin=self.hull_margin,
+                reject=self._hull_reject, points=self.hc_points,
             )
+            self.hull = self.training_domain.hull
             self.hull_hires = self.hull
         self.set_cosmo_priors()
+
+    @property
+    def hull_reject(self):
+        """Reject points outside the training hull (else keep and count them)."""
+        return self._hull_reject
+
+    @hull_reject.setter
+    def hull_reject(self, value):
+        self._hull_reject = bool(value)
+        if self.training_domain is not None:
+            self.training_domain.reject = self._hull_reject
+
+    @property
+    def hull_checks(self):
+        """Points checked against the training hull."""
+        return 0 if self.training_domain is None else self.training_domain.checks
+
+    @property
+    def hull_rejections(self):
+        """Checked points outside the training hull (rejected, or kept with ``hull_reject: false``)."""
+        return 0 if self.training_domain is None else self.training_domain.outside
 
     @staticmethod
     def _parameter_values(like_params):
@@ -195,14 +236,15 @@ class Theory:
             for name, value in like_params.items()
         }
 
-    def set_cosmo_priors(self, extra_factor=1.25):
+    def set_cosmo_priors(self, extra_factor=None):
         """Resolve cosmological prior limits for the fiducial cosmology.
 
         Parameters
         ----------
-        extra_factor : float, default: 1.25
+        extra_factor : float, optional
             Factor widening the training-derived ``As`` and ``ns`` ranges
-            about their centres, before explicit configuration overrides.
+            about their centres, before explicit configuration overrides;
+            by default ``cosmo_prior_expansion``.
 
         Notes
         -----
@@ -211,15 +253,17 @@ class Theory:
         always come from that Args mapping. With ``cosmo_prior_nsigma`` set,
         the ``As`` and ``ns`` limits are the training mean +- that many
         standard deviations. ``nrun`` (not varied in the training suites)
-        gets ``fiducial +- NRUN_PRIOR_HALF_WIDTH``.
+        gets ``fiducial +- nrun_prior_half_width``.
         """
+        if extra_factor is None:
+            extra_factor = self.cosmo_prior_expansion
 
         # pivot scale of primordial power
         ks_Mpc = self.fid_cosmo["cosmo"].ks_Mpc
 
         # likelihood pivot point, in velocity units
-        dkms_dMpc = self.fid_cosmo["cosmo"].get_dkms_dMpc(self.z_star)
-        kp_Mpc = self.kp_kms * dkms_dMpc
+        dkms_diMpc = self.fid_cosmo["cosmo"].get_dkms_dMpc(self.z_star)
+        kp_Mpc = self.kp_kms * dkms_diMpc
 
         # logarithm of ratio of pivot points
         ln_kp_ks = np.log(kp_Mpc / ks_Mpc)
@@ -289,7 +333,7 @@ class Theory:
         # and excludes nrun = 0. A broad range around the fiducial instead
         # (it only matters when nrun is free).
         self.cosmo_priors["nrun"] = np.array(
-            [fid_nrun - NRUN_PRIOR_HALF_WIDTH, fid_nrun + NRUN_PRIOR_HALF_WIDTH]
+            [fid_nrun - self.nrun_prior_half_width, fid_nrun + self.nrun_prior_half_width]
         )
 
         if self.cosmo_prior_nsigma is not None:
@@ -376,7 +420,7 @@ class Theory:
         ]
 
     def get_emulator_calls(
-        self, zs, like_params=None, return_M_of_z=True, return_blob=False
+        self, zs, like_params=None, return_dkms_diMpc=True, return_blob=False
     ):
         """Emulator inputs for one parameter point or a batch.
 
@@ -386,7 +430,7 @@ class Theory:
             Evaluation redshifts.
         like_params : mapping, optional
             Scalar values (one point) or columns of shape ``(n_batch,)``.
-        return_M_of_z : bool, default: True
+        return_dkms_diMpc : bool, default: True
             Include the ``dkms/dMpc`` conversions.
         return_blob : bool, default: False
             Include the compressed cosmology values (:attr:`blob_names`).
@@ -394,7 +438,7 @@ class Theory:
         Returns
         -------
         dict or tuple
-            ``emu_call`` (optionally with ``M_of_z`` and the blob): arrays of
+            ``emu_call`` (optionally with ``dkms_diMpc`` and the blob): arrays of
             shape ``(n_z,)`` and a blob tuple for one point;
             ``(n_batch, n_z)`` arrays and an ``(n_batch, n_blob)`` blob array
             for a batch.
@@ -412,17 +456,17 @@ class Theory:
         linear = base_cosmology.BaseCosmology.get_linP_Mpc_params_for_cosmologies(
             cosmologies, zs, self.emu_kp_Mpc
         )
-        M_of_z = base_cosmology.BaseCosmology.get_dkms_dMpc_for_cosmologies(cosmologies, zs)
+        dkms_diMpc = base_cosmology.BaseCosmology.get_dkms_dMpc_for_cosmologies(cosmologies, zs)
         if scalar:
             linear = {name: value[0] for name, value in linear.items()}
-            M_of_z = M_of_z[0]
+            dkms_diMpc = dkms_diMpc[0]
         emu_call = emulator_inputs(
-            self.emulator.emu_params, zs, linear, M_of_z, self.model_igm,
+            self.emulator.emu_params, zs, linear, dkms_diMpc, self.model_igm,
             like_params=values if scalar else columns,
         )
         out = [emu_call]
-        if return_M_of_z:
-            out.append(M_of_z)
+        if return_dkms_diMpc:
+            out.append(dkms_diMpc)
         if return_blob:
             blobs = np.asarray([self.get_blob(cosmo) for cosmo in cosmologies])
             out.append(tuple(blobs[0]) if scalar else blobs)
@@ -528,7 +572,7 @@ class Theory:
         return_contaminants=False,
         k_ikms_emu=None,
         emulator_inputs=None,
-        emulator_p1d_Mpc=None,
+        emulator_P1D_Mpc=None,
     ):
         """Evaluate the P1D with an explicitly named velocity-k argument.
 
@@ -545,11 +589,11 @@ class Theory:
             Passed unchanged to :meth:`get_p1d_kms`.
         k_ikms_emu : sequence of array_like, optional
             Per-redshift emulator grids in ``s / km``; passed to
-            :meth:`get_p1d_kms` as ``k_kms_emu``.
+            :meth:`get_p1d_kms` as ``k_ikms_emu``.
         emulator_inputs : tuple, optional
-            Precomputed ``(emu_call, M_of_z, blob)`` for ``zs`` and
+            Precomputed ``(emu_call, dkms_diMpc, blob)`` for ``zs`` and
             ``like_params``; see :meth:`get_emulator_calls`.
-        emulator_p1d_Mpc : tuple, optional
+        emulator_P1D_Mpc : tuple, optional
             Precomputed emulator output; see :meth:`get_p1d_kms`.
 
         Returns
@@ -569,15 +613,15 @@ class Theory:
             hires=hires,
             remove=remove,
             return_contaminants=return_contaminants,
-            k_kms_emu=k_ikms_emu,
+            k_ikms_emu=k_ikms_emu,
             emulator_inputs=emulator_inputs,
-            emulator_p1d_Mpc=emulator_p1d_Mpc,
+            emulator_P1D_Mpc=emulator_P1D_Mpc,
         )
 
     def get_p1d_kms(
         self,
         zs,
-        k_kms,
+        k_ikms,
         like_params=None,
         return_covar=False,
         return_blob=None,
@@ -586,9 +630,9 @@ class Theory:
         hires=False,
         remove=None,
         return_contaminants=False,
-        k_kms_emu=None,
+        k_ikms_emu=None,
         emulator_inputs=None,
-        emulator_p1d_Mpc=None,
+        emulator_P1D_Mpc=None,
     ):
         """Observed-model P1D in velocity units, for one point or a batch.
 
@@ -596,7 +640,7 @@ class Theory:
         ----------
         zs : array_like
             Redshifts.
-        k_kms : sequence of array_like
+        k_ikms : sequence of array_like
             Per-redshift wavenumbers in ``s / km``.
         like_params : mapping, optional
             Scalar values (one point) or columns of shape ``(n_batch,)``.
@@ -615,15 +659,15 @@ class Theory:
             Contaminant switches (figures).
         return_contaminants : bool, default: False
             Append the term-by-term contamination, one dict per redshift.
-        k_kms_emu : sequence of array_like, optional
+        k_ikms_emu : sequence of array_like, optional
             Per-redshift grids (``s / km``) on which the emulator is
-            evaluated; its P1D is then interpolated to ``k_kms``
-            (:func:`interpolate_p1d`). Contaminants always use ``k_kms``.
+            evaluated; its P1D is then interpolated to ``k_ikms``
+            (:func:`interpolate_p1d`). Contaminants always use ``k_ikms``.
         emulator_inputs : tuple, optional
-            Precomputed ``(emu_call, M_of_z, blob)`` for exactly ``zs`` and
+            Precomputed ``(emu_call, dkms_diMpc, blob)`` for exactly ``zs`` and
             ``like_params`` (:meth:`get_emulator_calls`).
-        emulator_p1d_Mpc : tuple, optional
-            Precomputed ``(p1d_Mpc, moments_Mpc)`` on the emulator grid
+        emulator_P1D_Mpc : tuple, optional
+            Precomputed ``(P1D_Mpc, moments_Mpc)`` on the emulator grid
             (:meth:`emulate_p1d_Mpc_rows`); skips the emulator call.
 
         Returns
@@ -637,14 +681,14 @@ class Theory:
         columns, n_batch, scalar = as_columns(values)
         if return_blob is None:
             return_blob = scalar
-        zs, k_kms = as_redshift_rows(zs, k_kms)
+        zs, k_ikms = as_redshift_rows(zs, k_ikms)
         n_z = len(zs)
 
         if emulator_inputs is None:
             emulator_inputs = self.get_emulator_calls(
-                zs, like_params=values, return_M_of_z=True, return_blob=True
+                zs, like_params=values, return_dkms_diMpc=True, return_blob=True
             )
-        emu_call, M_of_z, blob = emulator_inputs
+        emu_call, dkms_diMpc, blob = emulator_inputs
         if scalar and not self.is_admissible(
             zs, emu_call, blob, values, apply_hull=apply_hull, hires=hires
         ):
@@ -652,36 +696,39 @@ class Theory:
 
         # one implementation: a single point is a batch of one
         batch_call = {name: np.broadcast_to(value, (n_batch, n_z)) for name, value in emu_call.items()}
-        M_batch = np.broadcast_to(np.asarray(M_of_z, dtype=float), (n_batch, n_z))
-        k_eval = k_kms if k_kms_emu is None else as_redshift_rows(zs, k_kms_emu)[1]
-        if emulator_p1d_Mpc is None:
+        M_batch = np.broadcast_to(np.asarray(dkms_diMpc, dtype=float), (n_batch, n_z))
+        k_eval = k_ikms if k_ikms_emu is None else as_redshift_rows(zs, k_ikms_emu)[1]
+        if emulator_P1D_Mpc is None:
             n_k = max(len(values_k) for values_k in k_eval)
             kin = np.zeros((n_batch, n_z, n_k))
             for iz, values_k in enumerate(k_eval):
                 kin[:, iz, : len(values_k)] = values_k[None, :] * M_batch[:, iz, None]
-            p1d_Mpc, moments_Mpc = self.emulate_p1d_Mpc_rows(zs, kin, batch_call, columns)
+            P1D_Mpc, moments_Mpc = self.emulate_p1d_Mpc_rows(zs, kin, batch_call, columns)
         else:
-            p1d_Mpc, moments_Mpc = emulator_p1d_Mpc
+            P1D_Mpc, moments_Mpc = emulator_P1D_Mpc
 
-        p1d_kms = []
+        P1D_kms = []
         metal_moments = None if moments_Mpc is None else []
         for iz in range(n_z):
             n_k = len(k_eval[iz])
-            power = p1d_Mpc[:, iz, :n_k] * M_batch[:, iz, None]
-            if k_kms_emu is not None:
-                power = interpolate_p1d(k_eval[iz], power, k_kms[iz])
-            p1d_kms.append(power)
+            power = P1D_Mpc[:, iz, :n_k] * M_batch[:, iz, None]
+            # a non-finite or non-positive emulator P1D rejects the point (NaN
+            # -> posterior floor), as in the Cobaya route
+            power = np.where(admissible_p1d(power)[:, None], power, np.nan)
+            if k_ikms_emu is not None:
+                power = interpolate_p1d(k_eval[iz], power, k_ikms[iz])
+            P1D_kms.append(power)
             if moments_Mpc is not None:
                 moment_row = {}
                 for name, moment in moments_Mpc.items():
                     moment = moment[:, iz, :n_k] * M_batch[:, iz, None]
-                    if k_kms_emu is not None:
-                        moment = interpolate_signed(k_eval[iz], moment, k_kms[iz])
+                    if k_ikms_emu is not None:
+                        moment = interpolate_signed(k_eval[iz], moment, k_ikms[iz])
                     moment_row[name] = moment
                 metal_moments.append(moment_row)
 
         powers, terms = apply_observation_model(
-            self.model_cont, self.model_syst, zs, k_kms, p1d_kms, batch_call["mF"],
+            self.model_cont, self.model_syst, zs, k_ikms, P1D_kms, batch_call["mF"],
             M_batch, like_params=columns, remove=remove, metal_moments=metal_moments,
         )
         if scalar:
@@ -704,7 +751,19 @@ class Theory:
         return out[0] if len(out) == 1 else out
 
     def is_admissible(self, zs, emu_call, blob, like_params, apply_hull=True, hires=False):
-        """Return whether a point passes the star priors and the emulator hull.
+        """Return whether a point passes the input, star-prior and hull checks.
+
+        The checks made before any emulator evaluation, in this order (the
+        same as the Cobaya theory of lya_interface):
+
+        1. physical emulator inputs
+           (:func:`cup1d.theory.emulator_inputs.admissible_inputs`: finite,
+           ``0 < mF < 1``, positive ``Delta2_p``, ``gamma``, ``sigT_Mpc``,
+           ``kF_Mpc``);
+        2. ``use_star_priors`` bounds;
+        3. the training hull (:class:`cup1d.emulator.hull.TrainingDomain`:
+           checked and counted; outside points are rejected with
+           ``hull_reject: true`` and kept otherwise).
 
         Parameters
         ----------
@@ -722,11 +781,10 @@ class Theory:
         Returns
         -------
         bool
-            ``False`` if a star prior or the hull rejects the point; checked
-            before any emulator evaluation.
+            ``False`` if the point is rejected.
         """
-        if not hasattr(self, "hull_checks"):
-            self.hull_checks = self.hull_rejections = 0
+        if not admissible_inputs(emu_call, self.emulator.emu_params):
+            return False
         if self.star_priors is not None:
             star = None
             for key in self.star_priors:
@@ -743,22 +801,8 @@ class Theory:
                     return False
 
         if self.use_hull and apply_hull:
-            hull = self.hull_hires if hires else self.hull
-
-            p0 = np.zeros((len(zs), len(hull.params)))
-            for jj, key in enumerate(hull.params):
-                p0[:, jj] = emu_call[key]
-            self.hull_checks += 1
-            if not hull.in_hulls(p0):
-                self.hull_rejections += 1
-                if getattr(self, "hull_reject", True):
-                    return False
-                warn_once(
-                    "a point has emulator inputs outside the training hull: kept "
-                    "(hull_reject: false), the emulator extrapolates there; the "
-                    "fraction is reported with the fit",
-                    key="outside_training_hull",
-                )
+            # hires: the same domain (one hull for all data sets)
+            return self.training_domain.admit(emu_call)
         return True
 
     def hull_violations(self, zs, emu_call):
@@ -770,29 +814,18 @@ class Theory:
             ``(input_1, input_2, redshifts)`` for every violated projection;
             empty when inside (or without a hull).
         """
-        from cup1d.emulator.hull import in_hull
-
-        hull = getattr(self, "hull", None) if self.use_hull else None
-        if hull is None:
+        if not self.use_hull or self.training_domain is None:
             return []
-        zs = np.atleast_1d(zs)
-        points = np.stack([np.asarray(emu_call[key], dtype=float) for key in hull.params], axis=1)
-        out = []
-        for projection in hull.hulls:
-            inside = in_hull(projection, points[:, [projection.dim0, projection.dim1]])
-            if not inside.all():
-                out.append((hull.params[projection.dim0], hull.params[projection.dim1],
-                            [round(float(z), 2) for z in zs[~inside]]))
-        return out
+        return self.training_domain.violations(emu_call, zs)
 
-    def emulate_p1d_Mpc_rows(self, zs, kin_Mpc, emu_call, like_params):
+    def emulate_p1d_Mpc_rows(self, zs, k_iMpc, emu_call, like_params):
         """Emulator P1D (and Kaiser metal moments) in Mpc units for a batch.
 
         Parameters
         ----------
         zs : array_like
             Redshifts.
-        kin_Mpc : ndarray, shape (n_batch, n_z, n_k)
+        k_iMpc : ndarray, shape (n_batch, n_z, n_k)
             Parallel wavenumbers in ``1 / Mpc``; shorter rows are zero padded.
         emu_call : mapping
             Emulator inputs of shape ``(n_batch, n_z)``.
@@ -802,22 +835,22 @@ class Theory:
 
         Returns
         -------
-        p1d_Mpc : ndarray, shape (n_batch, n_z, n_k)
+        P1D_Mpc : ndarray, shape (n_batch, n_z, n_k)
             Emulated P1D in ``Mpc``.
         moments_Mpc : dict or None
             Kaiser metal moments, each ``(n_batch, n_z, n_k)``, when that
             metal model is active; otherwise ``None``.
         """
         zs = np.atleast_1d(np.asarray(zs, dtype=float))
-        n_batch = np.asarray(kin_Mpc).shape[0]
+        n_batch = np.asarray(k_iMpc).shape[0]
         cosmologies = None
         if self.emulator.forestflow:
             # the same LaCE cosmology as the emulator inputs and M(z), so any
             # change of the background reaches the linear power too
             cosmologies = [self.get_cosmology(row(like_params, index)) for index in range(n_batch)]
         if "Si_kaiser" in getattr(self.model_cont, "metal_models", {}):
-            return self.emulator.p1d_and_metal_moments_Mpc(zs, kin_Mpc, emu_call, cosmologies)
-        return self.emulator.p1d_Mpc(zs, kin_Mpc, emu_call, cosmologies=cosmologies), None
+            return self.emulator.p1d_and_metal_moments_Mpc(zs, k_iMpc, emu_call, cosmologies)
+        return self.emulator.p1d_Mpc(zs, k_iMpc, emu_call, cosmologies=cosmologies), None
 
     def get_parameters(self):
         """Return all theory, IGM, contamination, and systematic parameters.

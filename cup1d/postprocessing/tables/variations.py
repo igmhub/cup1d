@@ -305,9 +305,6 @@ def table_variations(base):
             fid_vals["n_star"] = n_star
             fid_vals["nstar_2dcen"] = data["nstar_2dcen"] + blinding["n_star"]
             fid_vals["n_star_err"] = data["n_star_err"]
-            print(fid_vals["delta2_star"], fid_vals["n_star"])
-            print(fid_vals["delta2_star_2dcen"], fid_vals["nstar_2dcen"])
-            print(blinding)
 
         row = []
         row.append(variations[var][0])

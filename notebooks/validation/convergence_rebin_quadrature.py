@@ -17,7 +17,7 @@
 # # Convergence of the P1D theory settings with ForestFlow emulators
 #
 # Three numerical settings control both the accuracy and the cost of a
-# likelihood call with `forest_mpg_cinn` / `forest_mpg_gp`:
+# likelihood call with `forest_mpg_gp`:
 #
 # 1. `k_rebin_factor`: the theory is evaluated on a fine k grid with this many
 #    points per data bin and averaged over the bin edges
@@ -60,9 +60,8 @@ from cup1d.utils.utils import get_path_repo
 # ## Settings
 
 # %%
-EMULATOR_LABEL = "forest_mpg_gp"  # or "forest_mpg_cinn"
+EMULATOR_LABEL = "forest_mpg_gp"
 config_names = {
-    "forest_mpg_cinn": "desi_dr1_tests/cm2026_base_forestmpgcinn.yaml",
     "forest_mpg_gp": "cm2026/cm2026_base_forestmpggp.yaml",
 }
 config_file = os.path.join(
@@ -226,7 +225,7 @@ plt.tight_layout()
 analysis = build_analysis(n_k_emu=None)
 points = test_points(analysis)
 ref_emu = evaluate(analysis, points)
-n_fine = len(analysis.like.Rebin_data.k_kms[next(iter(analysis.like.Rebin_data.k_kms))][0])
+n_fine = len(analysis.like.Rebin_data.k_ikms[next(iter(analysis.like.Rebin_data.k_ikms))][0])
 print(f"fine grid: {n_fine} k per redshift; n_k_emu=None: {ref_emu[2]:.3f} s/call")
 interp = {n: evaluate(build_analysis(n_k_emu=n), points) for n in n_k_emu_values}
 
@@ -252,12 +251,12 @@ plt.tight_layout()
 #
 # Baseline: the YAML settings (`k_rebin_factor=16`, `n_k_emu=64`) with the
 # default quadrature. Converged: `k_rebin_factor=128`, `n_k_emu=128` and the
-# reference quadrature, for both emulators.
+# reference quadrature.
 
 # %%
 converged = {"k_rebin_factor": 128, "n_k_emu": 128}
 combined = {}
-for label in ("forest_mpg_gp", "forest_mpg_cinn"):
+for label in ("forest_mpg_gp",):
     config_file = os.path.join(
         get_path_repo("cup1d"), "configs", config_names[label]
     )

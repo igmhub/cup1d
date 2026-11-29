@@ -100,7 +100,7 @@ class Contaminant(CoefficientHistories):
     # def plot_contamination(
     #     self,
     #     z,
-    #     k_kms,
+    #     k_ikms,
     #     mF=1,
     #     coeffs=None,
     #     plot_every_iz=1,
@@ -128,7 +128,7 @@ class Contaminant(CoefficientHistories):
     #     # new to be updated!!!!
     #     hcd_model = HCD_Model_new2(coeffs=coeffs)
 
-    #     cont = hcd_model.get_contamination(z, k_kms)
+    #     cont = hcd_model.get_contamination(z, k_ikms)
 
     #     # cont = metal_model.get_contamination(
     #     #         np.array([z[ii]]), [k_use], mF[ii]
@@ -162,10 +162,10 @@ class Contaminant(CoefficientHistories):
     #             continue
 
     #         ax1.plot(
-    #             k_kms[ii], cont[ii], color=cmap(ii), label="z=" + str(z[ii])
+    #             k_ikms[ii], cont[ii], color=cmap(ii), label="z=" + str(z[ii])
     #         )
     #         ax2[ii].plot(
-    #             k_kms[ii], cont[ii], color=cmap(ii), label="z=" + str(z[ii])
+    #             k_ikms[ii], cont[ii], color=cmap(ii), label="z=" + str(z[ii])
     #         )
 
     #         yrange[0] = min(yrange[0], np.min(cont))
@@ -184,7 +184,7 @@ class Contaminant(CoefficientHistories):
     #             )
 
     #             ax1.errorbar(
-    #                 dict_data["k_kms"][indz],
+    #                 dict_data["k_ikms"][indz],
     #                 yy,
     #                 err_yy,
     #                 marker="o",
@@ -193,7 +193,7 @@ class Contaminant(CoefficientHistories):
     #                 alpha=0.5,
     #             )
     #             ax2[ii].errorbar(
-    #                 dict_data["k_kms"][indz],
+    #                 dict_data["k_ikms"][indz],
     #                 yy,
     #                 err_yy,
     #                 marker="o",

@@ -33,18 +33,24 @@ def _same_redshifts(dict_data):
     return all(len(z) == len(zs[0]) and np.allclose(z, zs[0], rtol=0, atol=1e-6) for z in zs)
 
 
-def _separate_step(data, iz, k_rebin_factor):
+# default fractional margin of the fine grid beyond the first and last data
+# bin edges (YAML ``k_rebin_margin``)
+K_REBIN_MARGIN = 0.05
+
+
+def _separate_step(data, iz, k_rebin_factor, margin=K_REBIN_MARGIN):
     """Fine spacing of the separate scheme for one data set and redshift."""
-    n = len(data.k_kms_min[iz]) * k_rebin_factor
-    return (data.k_kms_max[iz][-1] * 1.05 - data.k_kms_min[iz][0] * 0.95) / (n - 1)
+    n = len(data.k_ikms_min[iz]) * k_rebin_factor
+    return (data.k_ikms_max[iz][-1] * (1 + margin) - data.k_ikms_min[iz][0] * (1 - margin)) / (n - 1)
 
 
-def shared_fine_grid(datasets, iz, k_rebin_factor):
+def shared_fine_grid(datasets, iz, k_rebin_factor, margin=K_REBIN_MARGIN):
     """Fine k grid shared by several data sets at one redshift.
 
     The data set with the narrowest bins (the primary) sets the grid as in
-    the separate scheme: ``k_rebin_factor`` points per bin, uniform from 0.95
-    of its first lower edge to 1.05 of its last upper edge. It is extended
+    the separate scheme: ``k_rebin_factor`` points per bin, uniform from
+    ``1 - margin`` times its first lower edge to ``1 + margin`` times its last
+    upper edge. It is extended
     with the same spacing below, to the lowest bin edge of the other data
     sets, and above, up to the lower edge of the first bin of another data
     set that starts beyond it: every bin that overlaps the primary range is
@@ -55,11 +61,14 @@ def shared_fine_grid(datasets, iz, k_rebin_factor):
     Parameters
     ----------
     datasets : sequence
-        Data objects with ``k_kms_min`` and ``k_kms_max`` per redshift.
+        Data objects with ``k_ikms_min`` and ``k_ikms_max`` per redshift.
     iz : int
         Redshift index, common to all data sets.
     k_rebin_factor : int
         Fine points per data bin.
+    margin : float, default: 0.05
+        Fractional extension beyond the first and last bin edges (YAML
+        ``k_rebin_margin``).
 
     Returns
     -------
@@ -68,15 +77,15 @@ def shared_fine_grid(datasets, iz, k_rebin_factor):
     lower, upper : ndarray
         Fine-cell edges; contiguous, possibly non-uniform across segments.
     """
-    widths = [np.median(np.asarray(d.k_kms_max[iz]) - np.asarray(d.k_kms_min[iz])) for d in datasets]
+    widths = [np.median(np.asarray(d.k_ikms_max[iz]) - np.asarray(d.k_ikms_min[iz])) for d in datasets]
     primary = datasets[int(np.argmin(widths))]
     others = [d for d in datasets if d is not primary]
-    k = np.linspace(primary.k_kms_min[iz][0] * 0.95, primary.k_kms_max[iz][-1] * 1.05,
-                    len(primary.k_kms_min[iz]) * k_rebin_factor)
+    k = np.linspace(primary.k_ikms_min[iz][0] * (1 - margin), primary.k_ikms_max[iz][-1] * (1 + margin),
+                    len(primary.k_ikms_min[iz]) * k_rebin_factor)
     step = k[1] - k[0]
     lower, upper = k - 0.5 * step, k + 0.5 * step
-    other_lower = np.concatenate([np.asarray(d.k_kms_min[iz], dtype=float) for d in others])
-    other_upper = np.concatenate([np.asarray(d.k_kms_max[iz], dtype=float) for d in others])
+    other_lower = np.concatenate([np.asarray(d.k_ikms_min[iz], dtype=float) for d in others])
+    other_upper = np.concatenate([np.asarray(d.k_ikms_max[iz], dtype=float) for d in others])
 
     # below: same spacing down to the lowest edge of the other data sets
     n_below = int(np.ceil((lower[0] - other_lower.min()) / step)) if other_lower.min() < lower[0] else 0
@@ -104,12 +113,12 @@ def shared_fine_grid(datasets, iz, k_rebin_factor):
         upper = np.concatenate([upper, new_upper])
 
     # beyond: the spacing of the separate scheme of those data sets
-    # (k_rebin_factor points per bin over their whole range), up to 1.05 of
-    # their last upper edge
-    beyond = [d for d in others if d.k_kms_max[iz][-1] > boundary]
+    # (k_rebin_factor points per bin over their whole range), up to 1 + margin
+    # times their last upper edge
+    beyond = [d for d in others if d.k_ikms_max[iz][-1] > boundary]
     if beyond:
-        end = max(d.k_kms_max[iz][-1] for d in beyond) * 1.05
-        tail_step = min(_separate_step(d, iz, k_rebin_factor) for d in beyond)
+        end = max(d.k_ikms_max[iz][-1] for d in beyond) * (1 + margin)
+        tail_step = min(_separate_step(d, iz, k_rebin_factor, margin) for d in beyond)
         edges = np.linspace(boundary, end, int(np.ceil((end - boundary) / tail_step)) + 1)
         lower = np.concatenate([lower, edges[:-1]])
         upper = np.concatenate([upper, edges[1:]])
@@ -122,19 +131,20 @@ def shared_fine_grid(datasets, iz, k_rebin_factor):
 class Rebinning(object):
     """Precompute overlap weights for rebinning P1D k grids."""
 
-    def __init__(self, dict_data, k_rebin_factor=1, n_k_emu=None, shared_k_grid=True):
+    def __init__(self, dict_data, k_rebin_factor=1, n_k_emu=None, shared_k_grid=True,
+                 k_rebin_margin=K_REBIN_MARGIN):
         """Build rebinning grids and overlap matrices for each data set.
 
         Parameters
         ----------
         dict_data : mapping
-            Data objects with ``z``, ``k_kms``, ``k_kms_min``, and
-            ``k_kms_max`` attributes.
+            Data objects with ``z``, ``k_ikms``, ``k_ikms_min``, and
+            ``k_ikms_max`` attributes.
         k_rebin_factor : int, default: 1
             Number of fine-grid points per original data-grid point. One
             preserves the original grids and identity overlap matrices.
         n_k_emu : int, optional
-            When rebinning, also store in ``k_kms_emu`` a grid per redshift of
+            When rebinning, also store in ``k_ikms_emu`` a grid per redshift of
             ``n_k_emu`` log-spaced points spanning the fine grid. Theory then
             evaluates the emulator on this grid and interpolates its P1D to
             the fine grid, instead of evaluating the emulator at every fine
@@ -146,6 +156,11 @@ class Rebinning(object):
             them (:func:`shared_fine_grid`), so the model is evaluated once
             and averaged into every data set's bins. Data sets with different
             redshifts, or ``False``, use one grid per data set.
+        k_rebin_margin : float, default: 0.05
+            The fine grid of a data set spans ``1 - k_rebin_margin`` times its
+            first lower bin edge to ``1 + k_rebin_margin`` times its last
+            upper edge, so that every bin is fully covered (YAML
+            ``k_rebin_margin``).
 
         Notes
         -----
@@ -155,9 +170,9 @@ class Rebinning(object):
         since the cells are not all equally wide.
         """
 
-        self.k_kms = {}
-        # None when the emulator is evaluated directly on ``k_kms``
-        self.k_kms_emu = {}
+        self.k_ikms = {}
+        # None when the emulator is evaluated directly on ``k_ikms``
+        self.k_ikms_emu = {}
         self.zs = {}
         self.cover = {}
         self.sum_cover = {}
@@ -166,20 +181,21 @@ class Rebinning(object):
         self.groups = [keys] if self.shared else [[key] for key in keys]
 
         for key in dict_data:
-            self.k_kms[key] = []  # new k_kms
+            self.k_ikms[key] = []  # new k_ikms
             self.cover[key] = []  # to accelerate rebinning
             self.sum_cover[key] = []  # to accelerate rebinning
             self.zs[key] = dict_data[key].z
-            self.k_kms_emu[key] = None
+            self.k_ikms_emu[key] = None
 
         if self.shared:
             for iz in range(len(self.zs[keys[0]])):
-                fine, lower, upper = shared_fine_grid(list(dict_data.values()), iz, k_rebin_factor)
+                fine, lower, upper = shared_fine_grid(list(dict_data.values()), iz, k_rebin_factor,
+                                                      margin=k_rebin_margin)
                 for key in keys:
                     data = dict_data[key]
                     # overlap lengths: the shared cells are not all equally wide
-                    _cover = get_bin_coverage(lower, upper, data.k_kms_min[iz], data.k_kms_max[iz]) * (upper - lower)
-                    self.k_kms[key].append(fine)
+                    _cover = get_bin_coverage(lower, upper, data.k_ikms_min[iz], data.k_ikms_max[iz]) * (upper - lower)
+                    self.k_ikms[key].append(fine)
                     self.cover[key].append(_cover)
                     self.sum_cover[key].append(np.sum(_cover, axis=1))
         else:
@@ -188,28 +204,28 @@ class Rebinning(object):
                 if k_rebin_factor == 1:
                     # Do nothing for a factor of one; retain the original k grid.
                     for iz in range(len(self.zs[key])):
-                        self.k_kms[key].append(data.k_kms[iz])
+                        self.k_ikms[key].append(data.k_ikms[iz])
                         self.cover[key].append(
-                            np.eye(len(data.k_kms[iz]))
+                            np.eye(len(data.k_ikms[iz]))
                         )
                         self.sum_cover[key].append(np.sum(self.cover[key][iz], axis=1))
                     continue
                 for iz in range(len(self.zs[key])):
-                    nelem = len(data.k_kms[iz]) * k_rebin_factor
+                    nelem = len(data.k_ikms[iz]) * k_rebin_factor
                     _kms_reb = np.linspace(
-                        data.k_kms_min[iz][0] * 0.95,
-                        data.k_kms_max[iz][-1] * 1.05,
+                        data.k_ikms_min[iz][0] * (1 - k_rebin_margin),
+                        data.k_ikms_max[iz][-1] * (1 + k_rebin_margin),
                         nelem,
                     )
-                    self.k_kms[key].append(_kms_reb)
+                    self.k_ikms[key].append(_kms_reb)
                     xmin_o = _kms_reb - 0.5 * (_kms_reb[1] - _kms_reb[0])
                     xmax_o = _kms_reb + 0.5 * (_kms_reb[1] - _kms_reb[0])
 
                     _cover = get_bin_coverage(
                         xmin_o,
                         xmax_o,
-                        data.k_kms_min[iz],
-                        data.k_kms_max[iz],
+                        data.k_ikms_min[iz],
+                        data.k_ikms_max[iz],
                     )
                     self.cover[key].append(_cover)
                     self.sum_cover[key].append(np.sum(_cover, axis=1))
@@ -217,19 +233,19 @@ class Rebinning(object):
         if k_rebin_factor != 1 and n_k_emu is not None:
             for key in keys:
                 # identical fine grids give identical (shared) emulator grids
-                self.k_kms_emu[key] = [
+                self.k_ikms_emu[key] = [
                     np.geomspace(fine[0], fine[-1], n_k_emu)
-                    for fine in self.k_kms[key]
+                    for fine in self.k_ikms[key]
                 ]
 
-    def rebinning(self, key, Pk_kms_newk):
+    def rebinning(self, key, P1D_kms_newk):
         """Average fine-grid P1D predictions onto the data k bins.
 
         Parameters
         ----------
         key : hashable
             Data-set key supplied to the constructor.
-        Pk_kms_newk : sequence of array_like
+        P1D_kms_newk : sequence of array_like
             One prediction per redshift bin on the fine grid: ``(n_k_fine,)``
             for one point or ``(n_batch, n_k_fine)`` for a batch.
 
@@ -244,14 +260,14 @@ class Rebinning(object):
         ValueError
             If the redshift count or a fine-grid width does not match.
         """
-        if len(Pk_kms_newk) != len(self.zs[key]):
+        if len(P1D_kms_newk) != len(self.zs[key]):
             raise ValueError(
                 f"expected {len(self.zs[key])} redshift predictions for {key}; "
-                f"got {len(Pk_kms_newk)}"
+                f"got {len(P1D_kms_newk)}"
             )
         weights = self._weights(key)
         rebinned = []
-        for iz, prediction in enumerate(Pk_kms_newk):
+        for iz, prediction in enumerate(P1D_kms_newk):
             prediction = np.asarray(prediction, dtype=float)
             if prediction.ndim not in (1, 2) or prediction.shape[-1] != weights[iz].shape[1]:
                 raise ValueError(

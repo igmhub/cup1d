@@ -2,13 +2,14 @@
 import pandas
 import numpy as np
 
+from cup1d.constants import DESI_PIXEL_WIDTH_A, LYA_WAVELENGTH_A, SPEED_OF_LIGHT_KMS
 from cup1d.p1ds.base_p1d_data import BaseDataP1D
 from cup1d.p1ds.smooth_p1d import smooth_measurement
 
 
 class P1D_Karacayli2024(BaseDataP1D):
     """Represent the Karacayli2024 P1D data product."""
-    def __init__(self, diag_cov=False, kmax_nyq=0.5, z_min=2.19, z_max=10):
+    def __init__(self, diag_cov=False, kmax_nyq=0.5, z_min=2.19, z_max=10, kmax_kms=None):
         """Load the Karacayli et al. (2024) DESI early-data P1D measurement.
 
         Parameters
@@ -21,19 +22,22 @@ class P1D_Karacayli2024(BaseDataP1D):
         z_min, z_max : float, default: 2.19, 10
             Inclusive redshift selection.  The default excludes the
             unrecommended lowest-redshift bin.
+        kmax_kms : float, optional
+            Strict upper wavenumber cut in s/km applied together with the
+            Nyquist rule (the stricter one wins).
         """
 
         # read redshifts, wavenumbers, power spectra and covariance matrices
-        z, k, Pk, cov, Pksmooth = read_from_file(diag_cov, kmax_nyq)
+        z, k, Pk, cov, P1Dsmooth = read_from_file(diag_cov, kmax_nyq, kmax_kms=kmax_kms)
 
         super().__init__(
-            z, k, Pk, cov, z_min=z_min, z_max=z_max, Pksmooth_kms=Pksmooth
+            z, k, Pk, cov, z_min=z_min, z_max=z_max, P1Dsmooth_kms=P1Dsmooth
         )
 
         return
 
 
-def read_from_file(diag_cov, kmax_nyq):
+def read_from_file(diag_cov, kmax_nyq, kmax_kms=None):
     """Read the Karacayli et al. (2024) P1D and apply a Nyquist-scale cut.
 
     Parameters
@@ -43,6 +47,8 @@ def read_from_file(diag_cov, kmax_nyq):
         read the published total off-diagonal covariance.
     kmax_nyq : float
         Fraction of each redshift bin's Nyquist frequency to retain.
+    kmax_kms : float, optional
+        Strict upper wavenumber cut in s/km, in addition to the Nyquist rule.
 
     Returns
     -------
@@ -88,14 +94,16 @@ def read_from_file(diag_cov, kmax_nyq):
 
     print("Nz = {} , Nk = {}".format(Nz, Nk))
     Pk = []
-    Pksmooth = []
+    P1Dsmooth = []
     cov = []
     for iz in range(Nz):
         z = zbins[iz]
         # moving Nyquist frequency of the DESI wavelength
         # grid. dlambda = 0.8 A
-        dv = 2.99792458e5 * 0.8 / 1215.67 / (1 + z)
+        dv = SPEED_OF_LIGHT_KMS * DESI_PIXEL_WIDTH_A / LYA_WAVELENGTH_A / (1 + z)
         kmax = kmax_nyq * np.pi / dv
+        if kmax_kms is not None:
+            kmax = min(kmax, kmax_kms)
 
         w = np.isclose(data["z"], z) & (data["kc"] < kmax)
         tmp_d = np.zeros(Nk)
@@ -104,7 +112,7 @@ def read_from_file(diag_cov, kmax_nyq):
         Pk.append(tmp_d)
         tmp_s = np.zeros(Nk)
         tmp_s[:_nk] = smooth_full[w]
-        Pksmooth.append(tmp_s)
+        P1Dsmooth.append(tmp_s)
 
         tmp_cov = np.zeros((Nk, Nk))
         # Fill non-existing k bins with inf
@@ -113,4 +121,4 @@ def read_from_file(diag_cov, kmax_nyq):
         tmp_cov[:_nk, :_nk] = cov_full[w, :][:, w]
         cov.append(tmp_cov)
 
-    return zbins, kbins, Pk, cov, Pksmooth
+    return zbins, kbins, Pk, cov, P1Dsmooth

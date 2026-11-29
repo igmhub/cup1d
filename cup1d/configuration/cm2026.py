@@ -27,7 +27,9 @@ _CONFIG_GROUPS = (
             "k_rebin_factor",
             "n_k_emu",
             "shared_k_grid",
+            "kmin_ikms",
             "kmax_ikms",
+            "kmax_nyquist_fraction",
             "p1d_fname",
             "p1d_cov_fname",
             "path_data",
@@ -46,16 +48,16 @@ _CONFIG_GROUPS = (
             "seed_noise",
         ),
     ),
-    ("Emulator", ("emulator_label",)),
+    ("Emulator", ("emulator_label", "projection")),
     (
         "Cosmology",
-        ("fid_cosmo_label", "z_star", "kp_kms", "fix_cosmo", "vary_alphas"),
+        ("fid_cosmo_label", "z_star", "kp_kms", "fix_cosmo", "vary_alphas", "cobaya_H0_domain"),
     ),
     ("IGM model", ("igm_params", "fid_igm")),
     ("Contamination model", ("fid_cont",)),
     ("Instrumental systematics", ("fid_syst", "syst_data_labels", "ic_correction")),
     ("Covariance", ("cov_syst_type", "emu_cov_type", "covariance_method", "cov_factor")),
-    ("Priors", ("use_star_priors", "prior_Gauss_rms", "cont_log_amp_min", "Gauss_priors", "cosmo_prior_nsigma", "use_hull", "hull_margin", "hull_reject")),
+    ("Priors", ("use_star_priors", "prior_Gauss_rms", "cont_log_amp_min", "Gauss_priors", "cosmo_prior_nsigma", "cosmo_prior_expansion", "nrun_prior_half_width", "cosmo_priors", "use_hull", "hull_margin", "hull_reject")),
     (
         "Inference",
         (
@@ -71,7 +73,6 @@ _CONFIG_GROUPS = (
         (
             "out_folder",
             "path_out",
-            "system",
             "verbose",
             "name_variation",
         ),

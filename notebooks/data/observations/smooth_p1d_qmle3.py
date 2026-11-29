@@ -32,7 +32,7 @@
 #    measurement in the file, before any scale cut** (no border effects at the
 #    cuts). **Baseline**: computed by `cup1d.p1ds.smooth_p1d` every time a
 #    measurement is read and cached next to the measurement file
-#    (`<file>.smooth_p1d.npz`, with its inputs); `data.Pksmooth_kms` is this
+#    (`<file>.smooth_p1d.npz`, with its inputs); `data.P1Dsmooth_kms` is this
 #    curve. Other smoothing factors (`variants`, 1 = plain GCV) are computed
 #    here on the same full measurement.
 # 2. **B-spline, generalized least squares**: cubic B-spline in $\ln k$ fitted to
@@ -73,15 +73,15 @@ rcParams["font.family"] = "STIXGeneral"
 # smooth curve rather than penalized).
 
 # %%
-args = Args(pre_defined="CM2026", system="local")
+args = Args.from_baseline()
 data = set_p1d(args, "DESIY1_QMLE3")
 cov_kind = "total"  # or "stat" (the cup1d baseline always uses the total)
 
 zs = np.asarray(data.z)
-ks = [np.asarray(k) for k in data.k_kms]
-pks = [np.asarray(p) for p in data.Pk_kms]
-covs = [np.asarray(c) for c in (data.cov_Pk_kms if cov_kind == "total" else data.covstat_Pk_kms)]
-psmooth_cup1d = [np.asarray(p) for p in data.Pksmooth_kms]  # baseline, from the cache
+ks = [np.asarray(k) for k in data.k_ikms]
+pks = [np.asarray(p) for p in data.P1D_kms]
+covs = [np.asarray(c) for c in (data.cov_P1D_kms if cov_kind == "total" else data.cov_stat_P1D_kms)]
+psmooth_cup1d = [np.asarray(p) for p in data.P1Dsmooth_kms]  # baseline, from the cache
 print("redshifts:", zs)
 print("points per redshift:", [len(k) for k in ks])
 

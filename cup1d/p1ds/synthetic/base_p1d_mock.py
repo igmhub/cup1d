@@ -11,11 +11,11 @@ class BaseMockP1D(BaseDataP1D):
     def __init__(
         self,
         zs,
-        k_kms,
-        Pk_kms,
-        cov_Pk_kms,
+        k_ikms,
+        P1D_kms,
+        cov_P1D_kms,
         full_zs=None,
-        full_Pk_kms=None,
+        full_P1D_kms=None,
         full_cov_kms=None,
         full_cov_stat_kms=None,
         cov_stat=None,
@@ -31,13 +31,13 @@ class BaseMockP1D(BaseDataP1D):
         ----------
         zs : array_like of float
             Redshift-bin centers.
-        k_kms : sequence of ndarray
+        k_ikms : sequence of ndarray
             Per-redshift wavenumber grids in ``s / km``.
-        Pk_kms : sequence of ndarray
+        P1D_kms : sequence of ndarray
             Noise-free P1D measurements in ``km / s``.
-        cov_Pk_kms : sequence of ndarray
+        cov_P1D_kms : sequence of ndarray
             Per-redshift covariance blocks in ``(km / s)**2``.
-        full_zs, full_Pk_kms, full_cov_kms, full_cov_stat_kms, cov_stat
+        full_zs, full_P1D_kms, full_cov_kms, full_cov_stat_kms, cov_stat
             Optional concatenated and statistical-only data products forwarded
             to :class:`BaseDataP1D`.
         add_noise : bool, default: False
@@ -52,35 +52,35 @@ class BaseMockP1D(BaseDataP1D):
 
         if add_noise:
             warn("Perturbing data by adding Gaussian noise")
-            Pk_perturb_kms = self.get_Pk_iz_perturbed(Pk_kms, cov_Pk_kms, seed=seed)
+            Pk_perturb_kms = self.get_Pk_iz_perturbed(P1D_kms, cov_P1D_kms, seed=seed)
         else:
-            Pk_perturb_kms = Pk_kms
+            Pk_perturb_kms = P1D_kms
 
         if theory is not None:
             self.set_truth(theory, zs)
 
         super().__init__(
             zs,
-            k_kms,
+            k_ikms,
             Pk_perturb_kms,
-            cov_Pk_kms,
+            cov_P1D_kms,
             z_min=z_min,
             z_max=z_max,
             full_zs=full_zs,
-            full_Pk_kms=full_Pk_kms,
+            full_P1D_kms=full_P1D_kms,
             full_cov_kms=full_cov_kms,
             full_cov_stat_kms=full_cov_stat_kms,
             cov_stat=cov_stat,
         )
 
-    def get_Pk_iz_perturbed(self, Pk_kms, cov_Pk_kms, nsamples=1, seed=0):
+    def get_Pk_iz_perturbed(self, P1D_kms, cov_P1D_kms, nsamples=1, seed=0):
         """Draw correlated Gaussian P1D realizations independently by redshift.
 
         Parameters
         ----------
-        Pk_kms : sequence of ndarray
+        P1D_kms : sequence of ndarray
             Mean P1D vectors in ``km / s``.
-        cov_Pk_kms : sequence of ndarray
+        cov_P1D_kms : sequence of ndarray
             Matching covariance blocks with shape ``(nk, nk)`` in
             ``(km / s)**2``.
         nsamples : int, default: 1
@@ -99,8 +99,8 @@ class BaseMockP1D(BaseDataP1D):
         rng = np.random.default_rng(seed)
         Pk_iz_perturb = []
 
-        for iz in range(len(Pk_kms)):
-            _ = rng.multivariate_normal(Pk_kms[iz], cov_Pk_kms[iz], nsamples)
+        for iz in range(len(P1D_kms)):
+            _ = rng.multivariate_normal(P1D_kms[iz], cov_P1D_kms[iz], nsamples)
             if nsamples == 1:
                 Pk_iz_perturb.append(_[0])
             else:
@@ -116,23 +116,23 @@ class BaseMockP1D(BaseDataP1D):
         emulator : object
             Emulator defining the smoothing calibration.
         list_data_Mpc : list of dict
-            One dictionary per redshift containing ``k_Mpc`` in ``1 / Mpc``
-            and ``p1d_Mpc`` in ``Mpc``.
+            One dictionary per redshift containing ``k_iMpc`` in ``1 / Mpc``
+            and ``P1D_Mpc`` in ``Mpc``.
         fprint : callable, default: print
             Status-reporting callback forwarded to the smoothing helper.
 
         Returns
         -------
         list of dict
-            Input dictionaries, with ``p1d_Mpc`` replaced by
-            ``p1d_Mpc_smooth`` where the helper provided a smoothed result.
+            Input dictionaries, with ``P1D_Mpc`` replaced by
+            ``P1D_Mpc_smooth`` where the helper provided a smoothed result.
         """
 
         apply_smoothing(emulator, list_data_Mpc, fprint=fprint)
-        print(list_data_Mpc[0]["k_Mpc"].max())
+        print(list_data_Mpc[0]["k_iMpc"].max())
         for ii in range(len(list_data_Mpc)):
-            if "p1d_Mpc_smooth" in list_data_Mpc[ii]:
-                list_data_Mpc[ii]["p1d_Mpc"] = list_data_Mpc[ii]["p1d_Mpc_smooth"]
+            if "P1D_Mpc_smooth" in list_data_Mpc[ii]:
+                list_data_Mpc[ii]["P1D_Mpc"] = list_data_Mpc[ii]["P1D_Mpc_smooth"]
 
         return list_data_Mpc
 

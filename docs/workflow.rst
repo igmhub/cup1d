@@ -61,6 +61,9 @@ parameter dictionaries:
 
 The theory predicts ``P1D_Mpc``, converts it to ``P1D_kms``, applies
 contaminants and systematics, and returns predictions on the data grid.
+``get_P1D_kms`` returns ``None`` for a point rejected by the training hull or
+the star priors. :doc:`likelihood_evaluation` follows one evaluation step by
+step.
 
 4. Minimize and save
 --------------------
@@ -75,8 +78,9 @@ contaminants and systematics, and returns predictions on the data grid.
 optimizer. ``analysis.run_minimizer`` then saves the result automatically;
 if cosmological errors are absent at that save boundary,
 ``save_minimizer_results`` estimates them with Gauss--Newton.
-``minimizer_results.npy`` records the YAML path and fit state; YAML remains
-the authoritative configuration.
+``minimizer_results.npy`` records the fit state, the YAML path and the
+complete resolved configuration (``Args.to_config()``), which
+``Analysis.from_results`` uses to rebuild the analysis.
 
 5. Sample and save
 ------------------
@@ -85,24 +89,39 @@ the authoritative configuration.
 
    analysis.run_sampler()
 
-``Analysis.run_minimizer`` uses Nelder--Mead with restarts, the only
-minimizer in cup1d. With ``mcmc: backend: true`` (the default) the chain is
-also checkpointed to ``emcee_chain.h5`` and a rerun with ``resume: true``
-continues from it.
+``Analysis.run_minimizer`` uses Nelder--Mead with restarts
+(:func:`cup1d.inference.minimize.nelder_mead_restarts`), the only minimizer in
+cup1d. A starting point rejected by the training hull or the star priors is
+first moved to the closest accepted point
+(:meth:`cup1d.inference.fitter.Fitter.admissible_start`).
 
-By default, emcee submits each LaCE walker sub-ensemble as one likelihood
-batch. ForestFlow uses compiled scalar calls on CPU because they benchmark
-faster there. Pass ``vectorize=True`` explicitly to batch ForestFlow over
-walkers and redshifts for an accelerator run, or ``vectorize=False`` to force
-the scalar path.
+``Analysis.run_sampler`` runs emcee with ``mcmc.n_walkers`` walkers per free
+parameter (at least ``2 ndim + 1``). With MPI and ``mcmc.mpi_ensemble:
+single`` (the default) there is one ensemble: rank 0 runs emcee and scatters
+each batch of walkers over all ranks, which evaluate their share and send
+the results back; ``independent`` runs one ensemble per rank instead and
+reports the Gelman--Rubin R-1 between them. With ``mcmc.backend: true`` (the
+default) the chain is written to ``emcee_chain.h5`` as it runs, and a rerun
+with ``mcmc.resume: true`` continues from the last stored step.
 
-The sampler starts from the MLE unless ``pini`` is supplied. It writes
-``chain.npy``, ``blobs.npy``, ``lnprob.npy``, and
+The likelihood is evaluated for a whole batch of walkers at once when the
+emulator gains from it: ``vectorize`` defaults to
+``analysis.like.theory.emulator.batches``, true for the LaCE GP (one GP call
+for every walker and redshift) and false for ForestFlow (one linear power per
+cosmology, so walkers are evaluated one at a time). Pass ``vectorize=True`` or
+``False`` to override it; the posterior is the same.
+
+Walkers start around the MLE unless ``pini`` is supplied, drawn from a
+Gaussian with 0.1 times the Gauss--Newton standard deviations of the fit when
+they are available. At the
+end the sampler prints the integrated autocorrelation time (steps/tau should
+exceed 50), the acceptance fraction and the fraction of points outside the
+training hull. It writes ``chain.npy``, ``blobs.npy``, ``lnprob.npy``, and
 ``sampler_results.npy``. ``blobs.npy`` is a dense float array whose last
-dimension follows ``analysis.fitter.blob_names``; legacy structured blob arrays
-remain readable by the postprocessing compatibility helpers. Sampler and standalone minimizer results remain
-distinct because the best sampled point is minimized again and may differ
-from the earlier fit.
+dimension follows ``analysis.fitter.blob_names`` (``Delta2_star``,
+``n_star``, and ``alpha_star`` when ``nrun`` is free); legacy structured blob
+arrays remain readable by the postprocessing compatibility helpers. The best
+sampled point replaces the minimizer MLE only if its chi-squared is lower.
 
 6. Reload and post-process
 --------------------------
@@ -116,16 +135,16 @@ from the earlier fit.
    )
    restored = Analysis.from_results(minimizer_file)
 
-   from cup1d.postprocessing import Plotter
+   from cup1d.postprocessing.minimizer import MinimizerPlotter
 
-   plotter = Plotter(restored.fitter)
-   plotter.plot_mle_cosmo(
-       plot_errors=True,
-       error_method="gauss_newton",
-   )
+   plotter = MinimizerPlotter(restored)
+   fig = plotter.star_simulations()  # Gauss-Newton errors over the training set
+   fig = plotter.best_fit_p1d()
 
-``Analysis.from_results`` reloads the referenced YAML, rebuilds the
-data/theory/likelihood graph, and restores fitter state. A sampler result also
+``Analysis.from_results`` rebuilds the data/theory/likelihood graph from the
+configuration frozen in the result (warning if the recorded YAML now resolves
+to other settings; older results without it reload the YAML) and restores
+fitter state. A sampler result also
 restores its chain, blobs, and log probabilities.
 
 Blinded compressed cosmological values remain blinded in inference state.

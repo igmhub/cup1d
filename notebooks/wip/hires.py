@@ -33,7 +33,7 @@ from cup1d.utils.utils import get_path_repo
 
 # %%
 # Choose ``"lace"`` for the ``lace_mpg`` alias or ``"forestflow"`` for
-# the ``forest_mpg_cinn`` alias.
+# ``forest_mpg_gp`` (ForestFlow GP).
 config_names = {
     "lace": "hires.yaml",
     "forestflow": "hires_forestflow.yaml",
@@ -94,10 +94,8 @@ analysis.like.plot_p1d(best_params)
 # time Analysis(args) is built.
 analysis.save_global_ic()
 
-# %%
-As 2.3958864569212954e-09
-ns 1.0482456067653185
-
-# %%
-As 2.5447842829851344e-09
-ns 0.9289598760036996
+# %% [markdown]
+# Earlier best fits:
+#
+# - As 2.3958864569212954e-09, ns 1.0482456067653185
+# - As 2.5447842829851344e-09, ns 0.9289598760036996

@@ -11,6 +11,7 @@ from cup1d.postprocessing.primitives import (  # noqa: F401
     contour_delta_chi2, ellipse_offsets, gaussian_ellipse,
 )
 from cup1d.utils.utils import get_path_repo
+from cup1d.postprocessing.style import styled
 
 STAR = ("Delta2_star", "n_star", "alpha_star")
 
@@ -50,6 +51,7 @@ def _ellipse(ax, center, covariance, nsigma, color, alpha):
                      alpha=alpha, lw=1.5, zorder=2)
 
 
+@styled
 def plot_star_simulations(simulations, fits, nsigma=(1, 2), fontsize=16, annotate=True, ax=None):
     """Delta2_star--n_star of the simulations with best fits and their errors.
 

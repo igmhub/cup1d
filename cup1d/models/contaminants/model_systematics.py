@@ -1,5 +1,6 @@
 
 from cup1d.models.contaminants import resolution
+from cup1d.models.history import DEFAULT_PIVOT_Z
 
 
 class Systematics(object):
@@ -61,6 +62,8 @@ class Systematics(object):
             self.resolution_model = resolution.Resolution(
                 free_param_names=free_param_names,
                 form=pars_syst.get("R_form", "exponential"),
+                # pivot of pivot-type histories (fid_syst.z_0)
+                z_0=pars_syst.get("z_0", DEFAULT_PIVOT_Z),
                 fid_vals=fid_vals,
                 prop_coeffs=prop_coeffs,
                 flat_priors=flat_priors,
@@ -81,14 +84,14 @@ class Systematics(object):
 
     #     return dict_out
 
-    def get_contamination(self, z, k_kms, like_params=None):
+    def get_contamination(self, z, k_ikms, like_params=None):
         """Resolution correction for one point or a batch.
 
         Parameters
         ----------
         z : array-like
             Redshifts.
-        k_kms : sequence of ndarray
+        k_ikms : sequence of ndarray
             Per-redshift wavenumbers in s/km.
         like_params : mapping, optional
             Scalar values (one point) or columns of shape ``(n_batch,)``.
@@ -99,5 +102,5 @@ class Systematics(object):
             Dimensionless corrections, ``(n_k,)`` per redshift for one point
             or ``(n_batch, n_k)`` for a batch.
         """
-        return self.resolution_model.get_contamination(z, k_kms, like_params=like_params)
+        return self.resolution_model.get_contamination(z, k_ikms, like_params=like_params)
 

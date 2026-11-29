@@ -34,13 +34,13 @@ autodoc_typehints = "description"
 autodoc_member_order = "bysource"
 
 # Keep API discovery usable in documentation-only environments where the
-# scientific stack or the external LaCE package is unavailable.
+# scientific stack or the external LaCE package is unavailable. Mock only the
+# packages that are not installed: a mocked LaCE returns mock objects from
+# ``lace.configuration.get_path_repo``, which breaks importing cup1d itself.
 autodoc_mock_imports = [
-    "camb",
-    "corner",
-    "forestflow",
-    "lace",
-    "mpi4py",
+    name
+    for name in ("camb", "corner", "forestflow", "lace", "mpi4py")
+    if importlib.util.find_spec(name) is None
 ]
 
 html_theme = (

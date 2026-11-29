@@ -37,7 +37,7 @@ rcParams["font.family"] = "STIXGeneral"
 
 
 # %%
-args = Args(pre_defined="CM2026", system="local")
+args = Args.from_baseline()
 pip = Analysis(args, out_folder=None)
 
 # %%
@@ -64,10 +64,10 @@ pip.fitter.like.get_chi2(free_params)
 # %%
 out_data = {}
 out_data["zs"] = pip.fitter.like.data.z
-out_data["k_kms"] = pip.fitter.like.data.k_kms
-out_data["data_Pk_kms"] = pip.fitter.like.data.Pk_kms
-out_data["cov_Pk_kms"] = pip.fitter.like.cov_Pk_kms
-out_data["full_cov_Pk_kms"] = pip.fitter.like.full_cov_Pk_kms
+out_data["k_kms"] = pip.fitter.like.data.k_ikms
+out_data["data_Pk_kms"] = pip.fitter.like.data.P1D_kms
+out_data["cov_Pk_kms"] = pip.fitter.like.cov_P1D_kms
+out_data["full_cov_Pk_kms"] = pip.fitter.like.full_cov_P1D_kms
 
 # %%
 nn = 10000
@@ -75,7 +75,7 @@ ind = np.random.permutation(np.arange(chain.shape[0]))[:nn]
 
 # %%
 chain_res = {
-    "p1d_kms": np.zeros((nn, len(out_data["k_kms"]), len(out_data["k_kms"][-1]))),
+    "P1D_kms": np.zeros((nn, len(out_data["k_kms"]), len(out_data["k_kms"][-1]))),
     "p1d_emu_kms": np.zeros((nn, len(out_data["k_kms"]), len(out_data["k_kms"][-1]))),
     "C_mul_metals": np.zeros((nn, len(out_data["k_kms"]), len(out_data["k_kms"][-1]))),
     "C_add_metals": np.zeros((nn, len(out_data["k_kms"]), len(out_data["k_kms"][-1]))),
@@ -92,7 +92,7 @@ for ii in range(ind.shape[0]):
     like_params = pip.fitter.point_from_chain_row(chain[ind[ii], :])
     results = pip.fitter.like.theory.get_p1d_kms(
         pip.fitter.like.data.z,
-        pip.fitter.like.data.k_kms,
+        pip.fitter.like.data.k_ikms,
         like_params=like_params,
         return_blob=False,
         return_contaminants=True
@@ -103,9 +103,9 @@ for ii in range(ind.shape[0]):
     
     for jj in range(len(p1d_tot)):
         nelem = len(p1d_tot[jj])
-        chain_res["p1d_kms"][ii, jj, :nelem] = p1d_tot[jj]
+        chain_res["P1D_kms"][ii, jj, :nelem] = p1d_tot[jj]
         for par in p1d_conts[0].keys():
-            if par in ["z", "p1d_tot_kms", "k_kms"]:
+            if par in ["z", "p1d_tot_kms", "k_ikms"]:
                 continue
             chain_res[par][ii, jj, :nelem] = p1d_conts[jj][par]
 
@@ -125,9 +125,9 @@ out_data['err_C_HCD'] = []
 out_data['err_C_res'] = []
 
 for jj in range(chain_res["C_HCD"].shape[1]):
-    _ = chain_res["p1d_kms"][0, jj, :] != 0
-    out_data["model_p1d_kms"].append(np.mean(chain_res["p1d_kms"][:, jj, _], axis=0))
-    out_data["err_model_p1d_kms"].append(np.std(chain_res["p1d_kms"][:, jj, _], axis=0))
+    _ = chain_res["P1D_kms"][0, jj, :] != 0
+    out_data["model_p1d_kms"].append(np.mean(chain_res["P1D_kms"][:, jj, _], axis=0))
+    out_data["err_model_p1d_kms"].append(np.std(chain_res["P1D_kms"][:, jj, _], axis=0))
     
     out_data["lya_p1d_kms"].append(np.mean(chain_res["p1d_emu_kms"][:, jj, _], axis=0))
     out_data["err_lya_p1d_kms"].append(np.std(chain_res["p1d_emu_kms"][:, jj, _], axis=0))
@@ -145,6 +145,7 @@ for jj in range(chain_res["C_HCD"].shape[1]):
     out_data["err_C_res"].append(np.std(chain_res["C_res"][:, jj, _], axis=0))
 
 # %%
+# Zenodo product: the published keys keep their original spelling
 out_data["README"] = "model_p1d_kms = [(C_mul_metals * C_HCD * lya_p1d_kms + C_add_metals) * C_res]"
 
 path_out = os.path.join(os.path.dirname(cup1d.__path__[0]), "data", "zenodo")
@@ -211,8 +212,8 @@ for ii in range(len(out_data["k_kms"])):
     fact = k/np.pi
     ax.errorbar(k, fact*data_p1d, fact*err_p1d, linestyle=":", alpha=0.8, color=colormaps["tab20"].colors[ii])
 
-    _ = chain_res["p1d_kms"][0,ii,:] != 0
-    p1d_model = fact*np.percentile(chain_res["p1d_kms"][:, ii, _], [16, 84], axis=0)
+    _ = chain_res["P1D_kms"][0,ii,:] != 0
+    p1d_model = fact*np.percentile(chain_res["P1D_kms"][:, ii, _], [16, 84], axis=0)
     ax.fill_between(k, p1d_model[0], p1d_model[1], color=colormaps["tab20"].colors[ii], alpha=0.5, label=r"$z=$"+str(out_data["zs"][ii]))
     
 

@@ -42,8 +42,8 @@ class Gadget_P1D(BaseMockP1D):
             Initialized Cup1D theory for smoothing, coordinate conversion,
             contaminants, and truth metadata.
         testing_data : sequence of dict
-            Simulation P1D records containing ``z``, ``k_Mpc``, ``p1d_Mpc``,
-            and ``dkms_dMpc``.
+            Simulation P1D records containing ``z``, ``k_iMpc``, ``P1D_Mpc``,
+            and ``dkms_diMpc``.
         apply_smoothing : bool, default: True
             Apply the emulator's calibrated P1D smoothing.
         input_sim : str, default: "mpg_central"
@@ -77,10 +77,10 @@ class Gadget_P1D(BaseMockP1D):
             self.testing_data = testing_data
 
         # store cosmology used in the simulation
-        dkms_dMpc = []
+        dkms_diMpc = []
         for ii in range(len(testing_data)):
-            dkms_dMpc.append(testing_data[ii]["dkms_dMpc"])
-        self.dkms_dMpc = np.array(dkms_dMpc)
+            dkms_diMpc.append(testing_data[ii]["dkms_diMpc"])
+        self.dkms_diMpc = np.array(dkms_diMpc)
 
         if interp_to_cov:
             prepare_mock = self._load_p1d_to_cov
@@ -88,12 +88,12 @@ class Gadget_P1D(BaseMockP1D):
             prepare_mock = self._load_p1d
         (
             zs,
-            k_kms,
-            Pk_kms,
+            k_ikms,
+            P1D_kms,
             cov,
             cov_stat,
             full_zs,
-            full_Pk_kms,
+            full_P1D_kms,
             full_cov_kms,
             full_cov_stat_kms,
         ) = prepare_mock(theory, p1d_fname=p1d_fname)
@@ -106,21 +106,21 @@ class Gadget_P1D(BaseMockP1D):
         # apply the observation model at the fiducial nuisance values, as the
         # theory does: (C_HCD C_mul IC P + C_add) C_res
         mF = theory.model_igm.models["F_model"].get_mean_flux(zs)
-        # one value per data redshift (fid_cosmo["M_of_zs"] also has z_star)
-        M_of_z = theory.fid_cosmo["cosmo"].get_dkms_dMpc(zs)
-        Pk_kms, _ = apply_observation_model(
-            theory.model_cont, theory.model_syst, zs, k_kms, Pk_kms, mF, M_of_z
+        # one value per data redshift (fid_cosmo["dkms_diMpc"] also has z_star)
+        dkms_diMpc = theory.fid_cosmo["cosmo"].get_dkms_dMpc(zs)
+        P1D_kms, _ = apply_observation_model(
+            theory.model_cont, theory.model_syst, zs, k_ikms, P1D_kms, mF, dkms_diMpc
         )
-        full_Pk_kms = np.concatenate(Pk_kms)
+        full_P1D_kms = np.concatenate(P1D_kms)
 
         # setup base class
         super().__init__(
             zs,
-            k_kms,
-            Pk_kms,
+            k_ikms,
+            P1D_kms,
             cov,
             full_zs=full_zs,
-            full_Pk_kms=full_Pk_kms,
+            full_P1D_kms=full_P1D_kms,
             full_cov_kms=full_cov_kms,
             full_cov_stat_kms=full_cov_stat_kms,
             cov_stat=cov_stat,
@@ -195,7 +195,7 @@ class Gadget_P1D(BaseMockP1D):
         Parameters
         ----------
         theory : object
-            Theory providing the redshift-dependent ``dkms_dMpc`` conversion.
+            Theory providing the redshift-dependent ``dkms_diMpc`` conversion.
         p1d_fname : str or path-like, optional
             Explicit DESI reference P1D product.
 
@@ -222,65 +222,65 @@ class Gadget_P1D(BaseMockP1D):
 
         # set interpolator
         z_sim = []
-        k_Mpc_sim = []
-        p1d_Mpc_sim = []
+        k_iMpc_sim = []
+        P1D_Mpc_sim = []
         for sim in self.testing_data:
             z_sim.append(sim["z"])
             # select only data within 10 Mpc
-            _ = (sim["k_Mpc"] > 0) & (sim["k_Mpc"] < 10)
-            k_Mpc_sim.append(sim["k_Mpc"][_])
-            p1d_Mpc_sim.append(sim["p1d_Mpc"][_])
+            _ = (sim["k_iMpc"] > 0) & (sim["k_iMpc"] < 10)
+            k_iMpc_sim.append(sim["k_iMpc"][_])
+            P1D_Mpc_sim.append(sim["P1D_Mpc"][_])
         z_sim = np.array(z_sim)
-        k_Mpc_sim = np.array(k_Mpc_sim)
-        p1d_Mpc_sim = np.array(p1d_Mpc_sim)
+        k_iMpc_sim = np.array(k_iMpc_sim)
+        P1D_Mpc_sim = np.array(P1D_Mpc_sim)
 
         theory.set_fid_cosmo(z_sim)
 
-        interp = RegularGridInterpolator((z_sim, k_Mpc_sim[0]), np.log(p1d_Mpc_sim))
+        interp = RegularGridInterpolator((z_sim, k_iMpc_sim[0]), np.log(P1D_Mpc_sim))
 
         zs = data.z
-        k_kms = []
-        Pk_kms = []
+        k_ikms = []
+        P1D_kms = []
         cov = []
         cov_stat = []
         full_zs = []
-        for ii, _k_kms in enumerate(data.k_kms):
-            dkms_dMpc = theory.fid_cosmo["cosmo"].get_dkms_dMpc(zs[ii])
+        for ii, _k_ikms in enumerate(data.k_ikms):
+            dkms_diMpc = theory.fid_cosmo["cosmo"].get_dkms_dMpc(zs[ii])
             # convert Mpc to km/s
-            data_k_Mpc = _k_kms * dkms_dMpc
+            data_k_iMpc = _k_ikms * dkms_diMpc
             # cutting scales too large for the simulation
-            _ = data_k_Mpc >= k_Mpc_sim[0].min()
-            Pk_Mpc = np.exp(interp((zs[ii], data_k_Mpc[_])))
+            _ = data_k_iMpc >= k_iMpc_sim[0].min()
+            P1D_Mpc = np.exp(interp((zs[ii], data_k_iMpc[_])))
             # convert Mpc to km/s
-            k_kms.append(_k_kms[_])
-            Pk_kms.append(Pk_Mpc * dkms_dMpc)
-            cov.append(data.cov_Pk_kms[ii][_][:, _])
-            cov_stat.append(data.covstat_Pk_kms[ii][_][:, _])
-            full_zs.append(zs[ii] * np.ones(len(_k_kms[_])))
+            k_ikms.append(_k_ikms[_])
+            P1D_kms.append(P1D_Mpc * dkms_diMpc)
+            cov.append(data.cov_P1D_kms[ii][_][:, _])
+            cov_stat.append(data.cov_stat_P1D_kms[ii][_][:, _])
+            full_zs.append(zs[ii] * np.ones(len(_k_ikms[_])))
         full_zs = np.concatenate(full_zs)
-        full_k_kms = np.concatenate(k_kms)
-        full_Pk_kms = np.concatenate(Pk_kms)
+        full_k_ikms = np.concatenate(k_ikms)
+        full_P1D_kms = np.concatenate(P1D_kms)
 
         # remove scales not used from cov matrix
-        full_cov_kms = np.zeros((len(full_Pk_kms), len(full_Pk_kms)))
-        full_cov_stat_kms = np.zeros((len(full_Pk_kms), len(full_Pk_kms)))
-        for i0 in range(len(full_Pk_kms)):
+        full_cov_kms = np.zeros((len(full_P1D_kms), len(full_P1D_kms)))
+        full_cov_stat_kms = np.zeros((len(full_P1D_kms), len(full_P1D_kms)))
+        for i0 in range(len(full_P1D_kms)):
             ind0 = np.argwhere(full_zs[i0] == data.full_zs)[:, 0]
-            j0 = ind0[np.argmin(abs(full_k_kms[i0] - data.full_k_kms[ind0]))]
-            for i1 in range(len(full_Pk_kms)):
+            j0 = ind0[np.argmin(abs(full_k_ikms[i0] - data.full_k_ikms[ind0]))]
+            for i1 in range(len(full_P1D_kms)):
                 ind1 = np.argwhere(full_zs[i1] == data.full_zs)[:, 0]
-                j1 = ind1[np.argmin(abs(full_k_kms[i1] - data.full_k_kms[ind1]))]
-                full_cov_kms[i0, i1] = data.full_cov_Pk_kms[j0, j1]
-                full_cov_stat_kms[i0, i1] = data.full_cov_stat_Pk_kms[j0, j1]
+                j1 = ind1[np.argmin(abs(full_k_ikms[i1] - data.full_k_ikms[ind1]))]
+                full_cov_kms[i0, i1] = data.full_cov_P1D_kms[j0, j1]
+                full_cov_stat_kms[i0, i1] = data.full_cov_stat_P1D_kms[j0, j1]
 
         return (
             zs,
-            k_kms,
-            Pk_kms,
+            k_ikms,
+            P1D_kms,
             cov,
             cov_stat,
             full_zs,
-            full_Pk_kms,
+            full_P1D_kms,
             full_cov_kms,
             full_cov_stat_kms,
         )
@@ -320,16 +320,16 @@ class Gadget_P1D(BaseMockP1D):
         z_sim = np.array([data["z"] for data in self.testing_data])
 
         # unit conversion, at zmin to get lowest possible k_min_kms
-        dkms_dMpc_zmin = self.dkms_dMpc[np.argmin(z_sim)]
+        dkms_diMpc_zmin = self.dkms_diMpc[np.argmin(z_sim)]
 
         # Get k_min for the sim data & cut k values below that
-        k_min_Mpc = self.testing_data[0]["k_Mpc"][0]
+        k_min_Mpc = self.testing_data[0]["k_iMpc"][0]
         if k_min_Mpc == 0:
-            k_min_Mpc = self.testing_data[0]["k_Mpc"][1]
-        k_min_kms = k_min_Mpc / dkms_dMpc_zmin
+            k_min_Mpc = self.testing_data[0]["k_iMpc"][1]
+        k_min_kms = k_min_Mpc / dkms_diMpc_zmin
 
-        k_kms = []
-        Pk_kms = []
+        k_ikms = []
+        P1D_kms = []
         cov = []
         cov_stat = []
         zs_native = []
@@ -341,62 +341,62 @@ class Gadget_P1D(BaseMockP1D):
             # print(z, data.z[iz_data])
 
             # interpolate native k to cov k
-            Ncull = np.sum(data.k_kms[iz_data] < k_min_kms)
-            _k_kms = data.k_kms[iz_data][Ncull:]
-            k_kms.append(_k_kms)
+            Ncull = np.sum(data.k_ikms[iz_data] < k_min_kms)
+            _k_ikms = data.k_ikms[iz_data][Ncull:]
+            k_ikms.append(_k_ikms)
 
             # convert Mpc to km/s
-            data_k_Mpc = np.array(_k_kms) * self.dkms_dMpc[iz]
+            data_k_iMpc = np.array(_k_ikms) * self.dkms_diMpc[iz]
 
             # find testing data for this redshift
-            sim_k_Mpc = self.testing_data[iz]["k_Mpc"].copy()
-            sim_p1d_Mpc = self.testing_data[iz]["p1d_Mpc"].copy()
+            sim_k_iMpc = self.testing_data[iz]["k_iMpc"].copy()
+            sim_P1D_Mpc = self.testing_data[iz]["P1D_Mpc"].copy()
 
             # mask k=0 if present
-            if sim_k_Mpc[0] == 0:
-                sim_k_Mpc = sim_k_Mpc[1:]
-                sim_p1d_Mpc = sim_p1d_Mpc[1:]
+            if sim_k_iMpc[0] == 0:
+                sim_k_iMpc = sim_k_iMpc[1:]
+                sim_P1D_Mpc = sim_P1D_Mpc[1:]
 
-            interp_sim_Mpc = interp1d(sim_k_Mpc, sim_p1d_Mpc, "cubic")
-            sim_p1d_kms = interp_sim_Mpc(data_k_Mpc) * self.dkms_dMpc[iz]
+            interp_sim_Mpc = interp1d(sim_k_iMpc, sim_P1D_Mpc, "cubic")
+            sim_P1D_kms = interp_sim_Mpc(data_k_iMpc) * self.dkms_diMpc[iz]
 
             # append redshift, p1d and covar
             zs_native.append(z)
             zs_cov.append(data.z[iz_data])
-            Pk_kms.append(sim_p1d_kms)
+            P1D_kms.append(sim_P1D_kms)
             # # Now get covariance from the nearest z bin in data
-            cov.append(data.cov_Pk_kms[iz_data][Ncull:, Ncull:])
-            cov_stat.append(data.covstat_Pk_kms[iz_data][Ncull:, Ncull:])
+            cov.append(data.cov_P1D_kms[iz_data][Ncull:, Ncull:])
+            cov_stat.append(data.cov_stat_P1D_kms[iz_data][Ncull:, Ncull:])
 
-        full_k_kms = np.concatenate(k_kms)
+        full_k_ikms = np.concatenate(k_ikms)
         full_zs_native = []
         full_zs_cov = []
-        for ii in range(len(k_kms)):
-            full_zs_native.append(np.ones(len(k_kms[ii])) * zs_native[ii])
-            full_zs_cov.append(np.ones(len(k_kms[ii])) * zs_cov[ii])
+        for ii in range(len(k_ikms)):
+            full_zs_native.append(np.ones(len(k_ikms[ii])) * zs_native[ii])
+            full_zs_cov.append(np.ones(len(k_ikms[ii])) * zs_cov[ii])
         full_zs_native = np.concatenate(full_zs_native)
         full_zs_cov = np.concatenate(full_zs_cov)
-        full_Pk_kms = np.concatenate(Pk_kms)
+        full_P1D_kms = np.concatenate(P1D_kms)
 
-        full_cov_kms = np.zeros((len(full_Pk_kms), len(full_Pk_kms)))
-        full_cov_stat_kms = np.zeros((len(full_Pk_kms), len(full_Pk_kms)))
-        for i0 in range(len(full_Pk_kms)):
+        full_cov_kms = np.zeros((len(full_P1D_kms), len(full_P1D_kms)))
+        full_cov_stat_kms = np.zeros((len(full_P1D_kms), len(full_P1D_kms)))
+        for i0 in range(len(full_P1D_kms)):
             ind0 = np.argwhere(full_zs_cov[i0] == data.full_zs)[:, 0]
-            j0 = ind0[np.argmin(abs(full_k_kms[i0] - data.full_k_kms[ind0]))]
-            for i1 in range(len(full_Pk_kms)):
+            j0 = ind0[np.argmin(abs(full_k_ikms[i0] - data.full_k_ikms[ind0]))]
+            for i1 in range(len(full_P1D_kms)):
                 ind1 = np.argwhere(full_zs_cov[i1] == data.full_zs)[:, 0]
-                j1 = ind1[np.argmin(abs(full_k_kms[i1] - data.full_k_kms[ind1]))]
-                full_cov_kms[i0, i1] = data.full_cov_Pk_kms[j0, j1]
-                full_cov_stat_kms[i0, i1] = data.full_cov_stat_Pk_kms[j0, j1]
+                j1 = ind1[np.argmin(abs(full_k_ikms[i1] - data.full_k_ikms[ind1]))]
+                full_cov_kms[i0, i1] = data.full_cov_P1D_kms[j0, j1]
+                full_cov_stat_kms[i0, i1] = data.full_cov_stat_P1D_kms[j0, j1]
 
         return (
             zs_native,
-            k_kms,
-            Pk_kms,
+            k_ikms,
+            P1D_kms,
             cov,
             cov_stat,
             full_zs_native,
-            full_Pk_kms,
+            full_P1D_kms,
             full_cov_kms,
             full_cov_stat_kms,
         )

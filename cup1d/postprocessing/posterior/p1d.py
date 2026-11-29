@@ -6,6 +6,7 @@ import numpy as np
 from cup1d.postprocessing.p1d import (
     P1DBin, _dataset_titles, _finish, plot_p1d_residuals, plot_p1d_spectra,
 )
+from cup1d.postprocessing.style import styled
 
 
 def stacked_bins(entries):
@@ -37,6 +38,7 @@ def stacked_bins(entries):
     return out
 
 
+@styled
 def plot_best_fit(entries, chi2, dof, ndata=None, residuals=True, title=None, fontsize=18,
                   plot_fname=None):
     """Plot the best-fitting model against the data, one row per data set.

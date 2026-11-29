@@ -27,9 +27,16 @@ n_k_emu: 64
 # every data set's bins (cup1d.utils.rebinning.shared_fine_grid). False, or
 # different redshifts: one fine grid per data set.
 shared_k_grid: true
-# Optional maximum measured line-of-sight wavenumber in inverse km/s.
-# Null preserves each dataset's native scale range.
+# Optional lower cut of the measured wavenumber in s/km (DESI DR1,
+# Karacayli2022); null keeps each reader's own cut (DESI: 1e-3 s/km).
+kmin_ikms: null
+# Optional upper cut of the measured wavenumber in s/km (DESI DR1,
+# Karacayli2022/2024, Walther2018), applied together with the Nyquist rule
+# (the stricter wins); null keeps each reader's own cut (DESI: Nyquist rule).
 kmax_ikms: null
+# Fraction of the Nyquist wavenumber pi/dv(z) of the 0.8 A DESI pixel kept
+# (DESI DR1, Karacayli2024); null keeps each reader's default (0.5).
+kmax_nyquist_fraction: null
 # Optional explicit P1D measurement filename.
 p1d_fname: null
 # Optional file with the P1D covariance and systematics: null uses p1d_fname,
@@ -41,6 +48,26 @@ path_data: null
 ## Emulator
 # Identifier of the P1D emulator.
 emulator_label: lace_mpg
+# P3D-to-P1D quadrature of ForestFlow emulators (ignored by LaCE), used
+# natively and passed to the Cobaya theory by lya_interface's generator.
+# Defaults: ForestFlow's P1DIntegratorKMu() (|dchi2| <= 0.025 on DR1).
+projection:
+  # k_mu: split Gauss-Legendre rule in ln k at fixed k_par; k_perp: rule in ln k_perp.
+  rule: k_mu
+  # Lower limit of the transverse wavenumber in 1/Mpc (both rules).
+  k_perp_min_iMpc: 0.0001
+  # Upper limit of the transverse wavenumber in 1/Mpc (both rules).
+  k_perp_max_iMpc: 100.0
+  # k_mu: break between the low-k (BAO) and high-k segments in 1/Mpc.
+  k_split_iMpc: 0.4
+  # k_mu: Gauss-Legendre nodes below k_split_iMpc.
+  n_low: 32
+  # k_mu: Gauss-Legendre nodes above k_split_iMpc.
+  n_high: 32
+  # k_perp: number of log-spaced transverse nodes.
+  n_k_perp: 99
+  # k_perp: quadrature in ln k_perp, simpson or gauss_legendre.
+  method: simpson
 
 ## Cosmology
 # Fiducial cosmology used by the likelihood model.
@@ -53,6 +80,11 @@ kp_kms: 0.009
 fix_cosmo: false
 # Whether running parameters of the primordial spectrum are varied.
 vary_alphas: false
+# H0 range admitted by the Cobaya P1D theory of lya_interface (widened to
+# include the fiducial H0); natively, a free H0 is bounded by cosmo_priors.H0.
+cobaya_H0_domain:
+- 65.0
+- 70.0
 
 ## IGM model
 # Names of the intergalactic-medium model parameters.
@@ -68,6 +100,37 @@ fid_igm:
   # Build the tau_eff prior from the training coverage including the
   # emulator mean-flux rescalings (tau x 0.9-1.1).
   tau_prior_rescalings: false
+  # tau rescalings of every MPG simulation in the emulator training sets
+  # (with tau_prior_rescalings, the smallest and largest widen the tau prior).
+  tau_training_rescalings:
+  - 0.9
+  - 0.95
+  - 1.0
+  - 1.05
+  - 1.1
+  # Redshift about which the slope bounds of the IGM priors are set.
+  prior_z_pivot: 3.0
+  # Percentile over training simulations of their deviation from the
+  # fiducial history that sets the amplitude bounds.
+  prior_percentile: 95.0
+  # Fractional margin added to the amplitude bounds (1 +- margin).
+  prior_margin: 0.05
+  # Slope bounds: +- this factor times the slope reaching the central
+  # amplitude bound at the highest redshift.
+  prior_slope_factor: 2.0
+  # Fiducial value of each history with free nodes (exp otype: logarithm
+  # of the factor multiplying the reference history; const: the factor).
+  fiducial_values:
+    tau_eff: 0.0
+    sigT_kms: 1.0
+    gamma: 1.0
+    kF_kms: 1.0
+  # Value of each history without free nodes.
+  null_values:
+    tau_eff: 0.0
+    sigT_kms: 1.0
+    gamma: 1.0
+    kF_kms: 1.0
   # Simulation or observational reference for `mF`.
   label_mF: mpg_central
   # Simulation or observational reference for `T`.
@@ -116,6 +179,11 @@ fid_cont:
   hcd_z_0: 3.0
   # Metal-contamination model: McDonald (CM2026 templates), SiVid or Kaiser.
   metal_model_type: McDonald
+  # Kaiser model: line pairs with a larger velocity offset (km/s) are left
+  # out (every Lya and silicon pair is below 26000 km/s).
+  kaiser_dv_max_kms: 26000.0
+  # Kaiser model: Lya x metal damping, gaussian (Vega 3D model) or sigmoid (CM2026).
+  kaiser_damping: gaussian
   # Number of free redshift nodes for Amplitude of the Lyman-alpha--SiIII metal contribution.
   n_f_Lya_SiIII: 2
   # Redshift interpolation scheme for Amplitude of the Lyman-alpha--SiIII metal contribution.
@@ -300,6 +368,105 @@ fid_cont:
   sig_SiIIxSiII_otype: exp
   # Whether Kaiser model: line-of-sight decorrelation of the SiII x SiII terms in km/s is fixed.
   sig_SiIIxSiII_fixed: true
+  # Flat priors of each family, [[slope bounds], [amplitude bounds]] (exp
+  # otype: logarithmic amplitude); widened to contain the fiducial value.
+  flat_priors:
+    f_Lya_SiIII: [[-1, 1], [-6, -2]]
+    s_Lya_SiIII: [[-1, 1], [2, 7]]
+    f_Lya_SiII: [[-1, 1], [-6, -2]]
+    s_Lya_SiII: [[-1, 1], [2, 7]]
+    f_SiIIa_SiIIb: [[-1, 4], [-3, 3]]
+    s_SiIIa_SiIIb: [[-1, 3], [0, 7.5]]
+    f_SiIIa_SiIII: [[-1, 2], [-1, 3]]
+    f_SiIIb_SiIII: [[-1, 1], [-1, 5]]
+    HCD_damp1: [[-0.5, 0.5], [-10.0, -0.03]]
+    HCD_damp2: [[-0.5, 0.5], [-10.0, -1.0]]
+    HCD_damp3: [[-0.5, 0.5], [-10.0, -1.0]]
+    HCD_damp4: [[-0.5, 0.5], [-10.0, -1.0]]
+    HCD_const: [[-1, 1], [-0.2, 0.2]]
+    b_SiIII: [[-1, 1], [-12.0, -2.0]]
+    b_SiIIa: [[-1, 1], [-12.0, -2.0]]
+    b_SiIIb: [[-1, 1], [-12.0, -2.0]]
+    b_SiIIc: [[-1, 1], [-12.0, -2.0]]
+    beta_SiIII: [[-1, 1], [0.0, 3.0]]
+    beta_SiII: [[-1, 1], [0.0, 3.0]]
+    sig_SiIII: [[-1, 1], [0.0, 7.0]]
+    sig_SiII: [[-1, 1], [0.0, 7.0]]
+    f_SiIIxSiII: [[-1, 1], [-5.0, 5.0]]
+    sig_SiIIxSiII: [[-1, 1], [0.0, 7.0]]
+  # Fiducial value of each family with free nodes (exp otype: logarithm).
+  # Kaiser: ln|b| of the DESI DR2 Lya BAO metal biases (Vega, z = 2.33),
+  # beta = 0.5 and ln(100 km/s); SiII x SiII factor 1.
+  fiducial_values:
+    f_Lya_SiIII: -4.0
+    s_Lya_SiIII: 5.0
+    f_Lya_SiII: -4.0
+    s_Lya_SiII: 5.5
+    f_SiIIa_SiIIb: 0.5
+    s_SiIIa_SiIIb: 4.0
+    f_SiIIa_SiIII: 1.0
+    f_SiIIb_SiIII: 1.0
+    HCD_damp1: -1.4
+    HCD_damp2: -6.0
+    HCD_damp3: -5.0
+    HCD_damp4: -5.0
+    HCD_const: 0.0
+    b_SiIII: -4.906
+    b_SiIIa: -5.259
+    b_SiIIb: -6.032
+    b_SiIIc: -5.382
+    beta_SiIII: 0.5
+    beta_SiII: 0.5
+    sig_SiIII: 4.605
+    sig_SiII: 4.605
+    f_SiIIxSiII: 0.0
+    sig_SiIIxSiII: 4.605
+  # Value of each family without free nodes: contribution switched off
+  # (exp(-10) or exp(-20)), beta 0.5, no decorrelation, SiII x SiII factor 1.
+  null_values:
+    f_Lya_SiIII: -10.0
+    s_Lya_SiIII: 2.1
+    f_Lya_SiII: -10.0
+    s_Lya_SiII: 2.1
+    f_SiIIa_SiIIb: -10.0
+    s_SiIIa_SiIIb: 0.1
+    f_SiIIa_SiIII: 0.0
+    f_SiIIb_SiIII: 0.0
+    HCD_damp1: -10.0
+    HCD_damp2: -10.0
+    HCD_damp3: -10.0
+    HCD_damp4: -10.0
+    HCD_const: 0.0
+    b_SiIII: -20.0
+    b_SiIIa: -20.0
+    b_SiIIb: -20.0
+    b_SiIIc: -20.0
+    beta_SiIII: 0.5
+    beta_SiII: 0.5
+    sig_SiIII: -20.0
+    sig_SiII: -20.0
+    f_SiIIxSiII: 0.0
+    sig_SiIIxSiII: -20.0
+  # Prior, fiducial and null values replacing the tables above for families
+  # set to otype: const (HCD amplitudes: linear, lower bound 0, upper bounds
+  # and fiducials the exponentials of the exp ones).
+  const_otype_defaults:
+    HCD_damp1:
+      prior: [[-0.97, 0.97], [0.0, 0.97]]
+      fiducial: 0.25
+      'null': 0.0
+    HCD_damp2:
+      prior: [[-0.37, 0.37], [0.0, 0.37]]
+      fiducial: 0.0025
+      'null': 0.0
+    HCD_damp3:
+      prior: [[-0.37, 0.37], [0.0, 0.37]]
+      fiducial: 0.0067
+      'null': 0.0
+    HCD_damp4:
+      prior: [[-0.37, 0.37], [0.0, 0.37]]
+      fiducial: 0.0067
+      'null': 0.0
 
 ## Instrumental systematics
 # Fiducial instrumental-systematic model.
@@ -314,6 +481,15 @@ fid_syst:
   R_coeff_otype: const
   # Whether Spectrograph-resolution correction coefficient. is fixed.
   R_coeff_fixed: false
+  # Flat prior of R_coeff, [[slope bounds], [amplitude bounds]].
+  flat_priors:
+    R_coeff: [[-0.5, 0.5], [-0.1, 0.1]]
+  # Fiducial value of R_coeff with free nodes.
+  fiducial_values:
+    R_coeff: 0.0
+  # Value of R_coeff without free nodes.
+  null_values:
+    R_coeff: 0.0
 # Data labels to which the spectrograph-resolution correction (R_coeff) is
 # applied; null applies it to every data set.
 syst_data_labels: null
@@ -353,16 +529,41 @@ Gauss_priors: null
 # standard deviations (a reasonable flat range around the training set);
 # null keeps the training range expanded by 25%.
 cosmo_prior_nsigma: 2.0
+# Expansion of the training As/ns ranges about their centres (used when
+# cosmo_prior_nsigma is null).
+cosmo_prior_expansion: 1.25
+# Half width of the nrun flat prior about its fiducial value (the training
+# suites do not vary the running).
+nrun_prior_half_width: 0.05
+# Flat prior bounds of the cosmological parameters; null derives As, ns and
+# nrun from the emulator training set (cosmo_prior_nsigma, cosmo_prior_expansion,
+# nrun_prior_half_width).
+cosmo_priors:
+  ombh2:
+  - 0.018
+  - 0.026
+  omch2:
+  - 0.1
+  - 0.14
+  As: null
+  ns: null
+  mnu:
+  - 0.0
+  - 1.0
+  nrun: null
+  H0:
+  - 50.0
+  - 100.0
 # Check whether the emulator inputs of each point are inside the convex hull
 # of the training simulations, in every pair of inputs (~0.1 ms per point).
 use_hull: true
 # Fractional expansion of that hull about the training mean (0: strict hull).
 hull_margin: 0.05
 # Reject the points outside (true), or keep them and report the fraction
-# (false). The DR1 initial conditions need a margin of 0.60 and the 2025 best
-# fit 0.54 to be inside (gamma at z = 2.2 is 1.94; the training maximum is
-# 1.82): rejecting changes the baseline.
-hull_reject: false
+# (false). The DR1 initial conditions are outside (gamma = 1.94 at z = 2.2;
+# training maximum 1.82): the minimizer then starts at the closest accepted
+# point (Fitter.admissible_start).
+hull_reject: true
 
 ## Inference
 # Inference configuration used for this analysis.
@@ -407,8 +608,6 @@ out_folder: null
 # Root directory used when out_folder is null; scripts/data/data_sampler.py
 # --path_out overrides it from the command line.
 path_out: .
-# Optional computing-system identifier.
-system: null
 # Whether the analysis prints progress information.
 verbose: true
 # Name of the analysis variation, or null for the baseline.

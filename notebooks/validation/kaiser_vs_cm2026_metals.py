@@ -92,9 +92,9 @@ truth = analysis_cm.fitter.initial_parameters()
 model_cm = analysis_cm.like.get_p1d_kms(truth)[0]
 data_mock = deepcopy(analysis_cm.data)
 for key, dataset in data_mock.items():
-    dataset.Pk_kms = [np.asarray(row, dtype=float) for row in model_cm[key]]
-    if dataset.full_Pk_kms is not None:
-        dataset.full_Pk_kms = np.concatenate(dataset.Pk_kms)
+    dataset.P1D_kms = [np.asarray(row, dtype=float) for row in model_cm[key]]
+    if dataset.full_P1D_kms is not None:
+        dataset.full_P1D_kms = np.concatenate(dataset.P1D_kms)
 check = Analysis(args_cm, data=data_mock, emulator=analysis_cm.emulator, create_output=False)
 print(f"CM2026 model on its own mock: chi2 = {check.like.get_chi2(truth):.2e}")
 
@@ -113,7 +113,7 @@ print(f"chi2 at the start: {analysis_k.like.get_chi2(p0):.2f}")
 analysis_k.run_minimizer(p0, mask_pars=True, restart=True)
 best = analysis_k.fitter.parameters_from_sampling_point(analysis_k.fitter.mle_cube)
 chi2_best = analysis_k.like.get_chi2(best)
-ndata = sum(len(row) for d in data_mock.values() for row in d.Pk_kms)
+ndata = sum(len(row) for d in data_mock.values() for row in d.P1D_kms)
 print(f"best-fit chi2 = {chi2_best:.4f} for {ndata} data points")
 
 # %%
@@ -157,8 +157,8 @@ nrow = int(np.ceil(nz / ncol))
 fig, axes = plt.subplots(2 * nrow, ncol, figsize=(4.2 * ncol, 3.0 * 2 * nrow), sharex=True)
 for iz in range(nz):
     r, c = divmod(iz, ncol)
-    k = dset.k_kms[iz]
-    sigma = np.sqrt(np.diag(dset.cov_Pk_kms[iz]))
+    k = dset.k_ikms[iz]
+    sigma = np.sqrt(np.diag(dset.cov_P1D_kms[iz]))
     axes[2 * r, c].plot(k, (fit_k[key][iz] - model_cm[key][iz]) / sigma, "o", ms=3)
     axes[2 * r, c].axhline(0, color="k", lw=0.5)
     axes[2 * r, c].set_title(f"z={dset.z[iz]:.1f}", fontsize=9)

@@ -1,3 +1,12 @@
+"""Training domain of the emulators: pairwise convex hulls of the training inputs.
+
+:class:`TrainingDomain` is the one implementation used by native cup1d
+(:class:`cup1d.theory.theory.Theory`) and by the Cobaya theory of
+lya_interface: it builds the hull from the emulator's training suite, the
+redshifts and the margin, checks points, counts the checks and the points
+outside, and applies the ``hull_reject`` policy.
+"""
+
 import numpy as np
 import os
 from scipy.spatial import ConvexHull
@@ -283,30 +292,132 @@ class Hull(object):
 
         return hull
 
-    def plot_hull(self, points, test_points=None):
-        """Plot a single hull through the shared geometry helper.
+
+
+class TrainingDomain:
+    """Training hull of an emulator at given redshifts, with its policy and counters.
+
+    Parameters
+    ----------
+    suite : str
+        Training suite (``"mpg"`` or ``"nyx"``; ``Emulator.suite``).
+    zs : array_like
+        Redshifts at which every point is checked.
+    margin : float, default: 0.05
+        Fractional expansion of every pairwise hull about the mean of the
+        training points (YAML ``hull_margin``; 0 is the strict hull).
+    reject : bool, default: True
+        Reject points outside (YAML ``hull_reject``); ``False`` keeps them
+        (the emulator extrapolates), warns once and only counts them.
+    points : ndarray, optional
+        Training inputs ``(n_points, n_parameters)``; by default those of
+        :func:`cup1d.emulator.utils_sims.get_training_hc` for ``suite``.
+
+    Attributes
+    ----------
+    hull : Hull
+        The pairwise hulls (``hull.params``: input names in column order).
+    checks, outside : int
+        Number of points checked and found outside.
+    """
+
+    def __init__(self, suite, zs, margin=0.05, reject=True, points=None):
+        if points is None:
+            from cup1d.emulator.utils_sims import get_training_hc
+
+            points = get_training_hc(suite)[1]
+        self.suite = suite
+        self.zs = np.atleast_1d(np.asarray(zs, dtype=float))
+        self.margin = float(margin)
+        self.reject = bool(reject)
+        self.hull = Hull(zs=self.zs, data_hull=points, suite=suite, extra_factor=1.0 + self.margin)
+        self.checks = 0
+        self.outside = 0
+
+    @classmethod
+    def for_emulator(cls, emulator, zs, margin=0.05, reject=True):
+        """Training domain of an emulator (its ``suite``) at redshifts ``zs``."""
+        return cls(emulator.suite, zs, margin=margin, reject=reject)
+
+    @property
+    def params(self):
+        """Emulator inputs of the hull, in column order."""
+        return self.hull.params
+
+    @property
+    def outside_fraction(self):
+        """Fraction of the checked points outside the hull (NaN before any check)."""
+        return self.outside / self.checks if self.checks else np.nan
+
+    def _points(self, emu_call):
+        """``(n_z, n_params)`` array of the hull inputs of one point."""
+        return np.column_stack([np.asarray(emu_call[name], dtype=float).reshape(-1)
+                                for name in self.hull.params])
+
+    def inside(self, emu_call, count=True):
+        """Whether the inputs of one point are inside every pairwise hull.
 
         Parameters
         ----------
-        points : ndarray
-            Training points used for the visualized projections.
-        test_points : ndarray, optional
-            Additional points highlighted for membership inspection.
+        emu_call : mapping
+            Emulator inputs of one point, one value per redshift of ``zs``.
+        count : bool, default: True
+            Add the point to :attr:`checks` (and :attr:`outside`).
+
+        Returns
+        -------
+        bool
         """
-        from cup1d.postprocessing.geometry import plot_hull as _plot
+        inside = bool(self.hull.in_hulls(self._points(emu_call)))
+        if count:
+            self.checks += 1
+            self.outside += not inside
+        return inside
 
-        return _plot(self, points, test_points)
+    def admit(self, emu_call):
+        """Check and count one point and apply the policy.
 
-    def plot_hulls(self, points, test_points=None):
-        """Plot pairwise hull projections through the shared geometry helper.
+        Returns
+        -------
+        bool
+            ``True`` if the point is inside, or outside with ``reject``
+            false (then a warning is issued once, MPI rank 0).
+        """
+        if self.inside(emu_call):
+            return True
+        if self.reject:
+            return False
+        from cup1d.utils.warn_once import warn_once
+
+        warn_once(
+            "a point has emulator inputs outside the training hull: kept "
+            "(hull_reject: false), the emulator extrapolates there; the "
+            "fraction is reported with the fit",
+            key="outside_training_hull",
+        )
+        return True
+
+    def violations(self, emu_call, zs=None):
+        """Pairs of inputs (and redshifts) outside the hull for one point.
 
         Parameters
         ----------
-        points : ndarray
-            Training points used for the visualized projections.
-        test_points : ndarray, optional
-            Additional points highlighted for membership inspection.
-        """
-        from cup1d.postprocessing.geometry import plot_hulls as _plot
+        emu_call : mapping
+            Emulator inputs of one point, one value per redshift.
+        zs : array_like, optional
+            Redshifts of ``emu_call`` (default: :attr:`zs`).
 
-        return _plot(self, points, test_points)
+        Returns
+        -------
+        list of tuple
+            ``(input_1, input_2, redshifts)`` for every violated projection.
+        """
+        points = self._points(emu_call)
+        zs = self.zs if zs is None else np.atleast_1d(np.asarray(zs, dtype=float))
+        out = []
+        for projection in self.hull.hulls:
+            inside = in_hull(projection, points[:, [projection.dim0, projection.dim1]])
+            if not inside.all():
+                out.append((self.hull.params[projection.dim0], self.hull.params[projection.dim1],
+                            [round(float(z), 2) for z in zs[~inside]]))
+        return out

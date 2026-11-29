@@ -34,7 +34,9 @@ def test_dr1_baseline_chi_squared(tmp_path):
             f"{model_directory}"
         )
 
-    arguments = Args.from_baseline(verbose=False)
+    # the likelihood itself at the IC point, which is outside the training
+    # hull (the minimizer starts at the closest accepted point instead)
+    arguments = Args.from_baseline(verbose=False, hull_reject=False)
     analysis = Analysis(arguments, out_folder=str(tmp_path))
     initial_point = analysis.fitter.sampling_point_from_parameters().copy()
 
@@ -85,7 +87,7 @@ def test_dr1_baseline_chi_squared(tmp_path):
     # Theory is also a public boundary: it accepts the full named parameter
     # point directly, while retaining the values-only mapping for internals.
     zs_direct = next(iter(analysis.like.Rebin_data.zs.values()))
-    k_direct = next(iter(analysis.like.Rebin_data.k_kms.values()))
+    k_direct = next(iter(analysis.like.Rebin_data.k_ikms.values()))
     model_from_point = analysis.theory.get_p1d_kms(
         zs_direct, k_direct, like_params=initial_definitions, return_blob=False
     )
@@ -131,14 +133,14 @@ def test_dr1_baseline_chi_squared(tmp_path):
     parameter_columns = analysis.fitter.parameters_from_sampling_points(batch_points)
     zs = next(iter(analysis.like.Rebin_data.zs.values()))
     emu_batch, M_batch, blobs_batch = analysis.like.theory.get_emulator_calls(
-        zs, parameter_columns, return_M_of_z=True, return_blob=True
+        zs, parameter_columns, return_dkms_diMpc=True, return_blob=True
     )
     assert M_batch.shape == (len(batch_points), len(zs))
     assert blobs_batch.shape == (len(batch_points), len(expected_blobs))
     for index, point in enumerate(batch_points):
         scalar_parameters = analysis.fitter.parameters_from_sampling_point(point)
         emu_scalar, M_scalar, blob_scalar = analysis.like.theory.get_emulator_calls(
-            zs, scalar_parameters, return_M_of_z=True, return_blob=True
+            zs, scalar_parameters, return_dkms_diMpc=True, return_blob=True
         )
         np.testing.assert_allclose(M_batch[index], M_scalar)
         np.testing.assert_allclose(blobs_batch[index], blob_scalar)
@@ -147,20 +149,20 @@ def test_dr1_baseline_chi_squared(tmp_path):
                 continue
             np.testing.assert_allclose(emu_batch[name][index], emu_scalar[name])
 
-    k_kms = next(iter(analysis.like.Rebin_data.k_kms.values()))
+    k_ikms = next(iter(analysis.like.Rebin_data.k_ikms.values()))
     hcd_batch = analysis.like.theory.model_cont.hcd_model.get_contamination(
-        zs, k_kms, parameter_columns
+        zs, k_ikms, parameter_columns
     )
     resolution_batch = analysis.like.theory.model_syst.resolution_model.get_contamination(
-        zs, k_kms, parameter_columns
+        zs, k_ikms, parameter_columns
     )
     for index, point in enumerate(batch_points):
         scalar_parameters = analysis.fitter.parameters_from_sampling_point(point)
         hcd_scalar = analysis.like.theory.model_cont.hcd_model.get_contamination(
-            zs, k_kms, scalar_parameters
+            zs, k_ikms, scalar_parameters
         )
         resolution_scalar = analysis.like.theory.model_syst.resolution_model.get_contamination(
-            zs, k_kms, scalar_parameters
+            zs, k_ikms, scalar_parameters
         )
         for iz in range(len(zs)):
             np.testing.assert_allclose(hcd_batch[iz][index], hcd_scalar[iz])
@@ -168,39 +170,39 @@ def test_dr1_baseline_chi_squared(tmp_path):
 
     si_add = analysis.like.theory.model_cont.metal_models["Si_add"]
     si_add_batch = si_add.get_contamination(
-        zs, k_kms, emu_batch["mF"], parameter_columns
+        zs, k_ikms, emu_batch["mF"], parameter_columns
     )
     for index, point in enumerate(batch_points):
         scalar_parameters = analysis.fitter.parameters_from_sampling_point(point)
         scalar_emu = analysis.like.theory.get_emulator_calls(
-            zs, scalar_parameters, return_M_of_z=False
+            zs, scalar_parameters, return_dkms_diMpc=False
         )
         si_add_scalar = si_add.get_contamination(
-            zs, k_kms, scalar_emu["mF"], scalar_parameters
+            zs, k_ikms, scalar_emu["mF"], scalar_parameters
         )
         for iz in range(len(zs)):
             np.testing.assert_allclose(si_add_batch[iz][index], si_add_scalar[iz])
 
     si_mult = analysis.like.theory.model_cont.metal_models["Si_mult"]
     si_mult_batch = si_mult.get_contamination(
-        zs, k_kms, emu_batch["mF"], parameter_columns
+        zs, k_ikms, emu_batch["mF"], parameter_columns
     )
     for index, point in enumerate(batch_points):
         scalar_parameters = analysis.fitter.parameters_from_sampling_point(point)
         scalar_emu = analysis.like.theory.get_emulator_calls(
-            zs, scalar_parameters, return_M_of_z=False
+            zs, scalar_parameters, return_dkms_diMpc=False
         )
         si_mult_scalar = si_mult.get_contamination(
-            zs, k_kms, scalar_emu["mF"], scalar_parameters
+            zs, k_ikms, scalar_emu["mF"], scalar_parameters
         )
         for iz in range(len(zs)):
             np.testing.assert_allclose(si_mult_batch[iz][index], si_mult_scalar[iz])
 
-    theory_batch = analysis.like.theory.get_p1d_kms(zs, k_kms, parameter_columns)
+    theory_batch = analysis.like.theory.get_p1d_kms(zs, k_ikms, parameter_columns)
     for index, point in enumerate(batch_points):
         scalar_parameters = analysis.fitter.parameters_from_sampling_point(point)
         theory_scalar = analysis.like.theory.get_p1d_kms(
-            zs, k_kms, scalar_parameters, return_blob=False
+            zs, k_ikms, scalar_parameters, return_blob=False
         )
         for iz in range(len(zs)):
             np.testing.assert_allclose(theory_batch[iz][index], theory_scalar[iz])

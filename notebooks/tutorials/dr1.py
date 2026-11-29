@@ -61,18 +61,18 @@ analysis.like.plot_p1d(initial_point)
 # measurements in z bins (no correlation between z bins)
 key = list(analysis.data.keys())[0]
 
-k_kms = analysis.data[key].k_kms
-Pk_kms = analysis.data[key].Pk_kms
-cov_Pk_kms = analysis.like.cov_Pk_kms[key]
-print(len(k_kms), len(Pk_kms), len(cov_Pk_kms))
-print(k_kms[0].shape, Pk_kms[0].shape, cov_Pk_kms[0].shape)
+k_ikms = analysis.data[key].k_ikms
+P1D_kms = analysis.data[key].P1D_kms
+cov_P1D_kms = analysis.like.cov_P1D_kms[key]
+print(len(k_ikms), len(P1D_kms), len(cov_P1D_kms))
+print(k_ikms[0].shape, P1D_kms[0].shape, cov_P1D_kms[0].shape)
 
 # %%
 # measurements in full array (correlation between z bins)
-k_kms = analysis.data[key].full_k_kms
-Pk_kms = analysis.data[key].full_Pk_kms
-cov_Pk_kms = analysis.like.full_cov_Pk_kms[key]
-print(k_kms.shape, Pk_kms.shape, cov_Pk_kms.shape)
+k_ikms = analysis.data[key].full_k_ikms
+P1D_kms = analysis.data[key].full_P1D_kms
+cov_P1D_kms = analysis.like.full_cov_P1D_kms[key]
+print(k_ikms.shape, P1D_kms.shape, cov_P1D_kms.shape)
 
 # %% [markdown]
 # #### Components of the covariance matrix
@@ -87,18 +87,18 @@ fig = plot_error_budget(p1d_error_budget(analysis.like))
 key = list(analysis.data.keys())[0]
 
 ## stat + sys + emu
-cov_Pk_kms_tot = analysis.like.cov_Pk_kms[key]
+cov_P1D_kms_tot = analysis.like.cov_P1D_kms[key]
 ## stat
-cov_Pk_kms_stat = analysis.data[key].covstat_Pk_kms
+cov_P1D_kms_stat = analysis.data[key].cov_stat_P1D_kms
 ## syst
-cov_Pk_kms_syst = []
-for ii in range(len(cov_Pk_kms_stat)):
-    cov_Pk_kms_syst.append(analysis.data[key].cov_Pk_kms[ii] - cov_Pk_kms_stat[ii])
+cov_P1D_kms_syst = []
+for ii in range(len(cov_P1D_kms_stat)):
+    cov_P1D_kms_syst.append(analysis.data[key].cov_P1D_kms[ii] - cov_P1D_kms_stat[ii])
 ## emu
-cov_Pk_kms_emu = analysis.like.cov_emu_Pk_kms[key]
+cov_P1D_kms_emu = analysis.like.cov_emu_P1D_kms[key]
 
 print(
-    len(cov_Pk_kms_tot), len(cov_Pk_kms_stat), len(cov_Pk_kms_syst), len(cov_Pk_kms_emu)
+    len(cov_P1D_kms_tot), len(cov_P1D_kms_stat), len(cov_P1D_kms_syst), len(cov_P1D_kms_emu)
 )
 
 # %% [markdown]
@@ -121,21 +121,23 @@ for par, parameter in initial_point.items():
 # %%
 # evaluate model for the initial value of the input parameters
 zs = analysis.data[key].z
-k_kms = analysis.data[key].k_kms
-ini_model_Pk_kms = analysis.theory.get_p1d_kms(
-    zs, k_kms, like_params=initial_point
+k_ikms = analysis.data[key].k_ikms
+# apply_hull=False: the initial point is outside the emulator training hull
+# (rejected by the likelihood), but we only want to look at the model there
+ini_model_P1D_kms = analysis.theory.get_p1d_kms(
+    zs, k_ikms, like_params=initial_point, apply_hull=False
 )[0]
 
 # %%
 # evaluate model for other values of input parameters, only changing As
 zs = analysis.data[key].z
-k_kms = analysis.data[key].k_kms
+k_ikms = analysis.data[key].k_ikms
 
 new_point = deepcopy(initial_point)
 new_point["As"]["value"] *= 1.1
 
-new_As_model_Pk_kms = analysis.theory.get_p1d_kms(
-    zs, k_kms, like_params=new_point
+new_As_model_P1D_kms = analysis.theory.get_p1d_kms(
+    zs, k_ikms, like_params=new_point, apply_hull=False
 )[0]
 
 # %% [markdown]
@@ -144,8 +146,8 @@ new_As_model_Pk_kms = analysis.theory.get_p1d_kms(
 # %%
 ii = 0
 plt.plot(
-    k_kms[ii],
-    new_As_model_Pk_kms[ii] / ini_model_Pk_kms[ii],
+    k_ikms[ii],
+    new_As_model_P1D_kms[ii] / ini_model_P1D_kms[ii],
     label="z = " + str(zs[ii]),
 )
 plt.ylabel("$P_\mathrm{1D}(k)/P_\mathrm{1D}^\mathrm{ini}(k)$")

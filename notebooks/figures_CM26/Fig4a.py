@@ -48,15 +48,15 @@ kmax_Mpc_use = 4
 # sim_test = central.copy()
 sim_test = seed.copy()
 
-_k_Mpc = sim_test[0]['k_Mpc']
-ind = (_k_Mpc < kmax_Mpc_use) & (_k_Mpc > 0)
-k_Mpc = _k_Mpc[ind]
-k_fit = k_Mpc/kmax_Mpc
+_k_iMpc = sim_test[0]['k_iMpc']
+ind = (_k_iMpc < kmax_Mpc_use) & (_k_iMpc > 0)
+k_iMpc = _k_iMpc[ind]
+k_fit = k_iMpc/kmax_Mpc
 
 nsam = len(sim_test)
-p1d_Mpc_sim = np.zeros((nsam, k_Mpc.shape[0]))
-p1d_Mpc_emu = np.zeros((nsam, k_Mpc.shape[0]))
-p1d_Mpc_sm = np.zeros((nsam, k_Mpc.shape[0]))
+P1D_Mpc_sim = np.zeros((nsam, k_iMpc.shape[0]))
+P1D_Mpc_emu = np.zeros((nsam, k_iMpc.shape[0]))
+P1D_Mpc_sm = np.zeros((nsam, k_iMpc.shape[0]))
 
 for ii in range(nsam):
 
@@ -67,19 +67,19 @@ for ii in range(nsam):
         if ("kF_Mpc" not in sim_test[ii]) | (np.isfinite(sim_test[ii]['kF_Mpc']) == False):
             continue
     
-    p1d_Mpc_sim[ii] = sim_test[ii]['p1d_Mpc'][ind]
-    p1d_Mpc_emu[ii] = emulator.emulate_p1d_Mpc(
+    P1D_Mpc_sim[ii] = sim_test[ii]['P1D_Mpc'][ind]
+    P1D_Mpc_emu[ii] = emulator.emulate_p1d_Mpc(
         sim_test[ii], 
-        k_Mpc
+        k_iMpc
     )
 
     norm = np.interp(
-        k_Mpc, emulator.input_norm["k_Mpc"], emulator.norm_imF(sim_test[ii]["mF"])
+        k_iMpc, emulator.input_norm["k_iMpc"], emulator.norm_imF(sim_test[ii]["mF"])
     )
-    yfit = np.log(sim_test[ii]["p1d_Mpc"][ind]/norm)
+    yfit = np.log(sim_test[ii]["P1D_Mpc"][ind]/norm)
 
     popt, _ = curve_fit(emulator.func_poly, k_fit, yfit)
-    p1d_Mpc_sm[ii] = norm * np.exp(emulator.func_poly(k_fit, *popt))
+    P1D_Mpc_sm[ii] = norm * np.exp(emulator.func_poly(k_fit, *popt))
 
 # %%
 store_data = {}
@@ -89,11 +89,11 @@ ftsize = 24
 
 for ii in range(nsam-2, 0, -1):
     lab = r"$z=$"+str(np.round(sim_test[ii]['z'], 2))
-    if p1d_Mpc_emu[ii][0] != 0:
-        ax.plot(k_Mpc, p1d_Mpc_sm[ii]/p1d_Mpc_emu[ii]-1, lw=2, label=lab)
+    if P1D_Mpc_emu[ii][0] != 0:
+        ax.plot(k_iMpc, P1D_Mpc_sm[ii]/P1D_Mpc_emu[ii]-1, lw=2, label=lab)
         
-        store_data["x"] = k_Mpc
-        store_data["y"+str(ii)] = p1d_Mpc_sm[ii]/p1d_Mpc_emu[ii]-1
+        store_data["x"] = k_iMpc
+        store_data["y"+str(ii)] = P1D_Mpc_sm[ii]/P1D_Mpc_emu[ii]-1
 
 ax.axhline(ls=":", color="k")
 ax.axhline(0.01, ls="--", color="k")

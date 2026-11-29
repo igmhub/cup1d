@@ -1,0 +1,99 @@
+"""Warnings for configuration options that have no effect.
+
+An option set to a non-default value that the selected data, emulator or
+model ignores is almost always a mistake (e.g. ``vary_alphas`` with an MPG
+emulator). :func:`warn_ineffective_options` reports each such option once
+per process, on MPI rank 0 only (:func:`cup1d.utils.warn_once.warn_once`).
+The scale cuts ``kmin_ikms``/``kmax_ikms``/``kmax_nyquist_fraction`` are
+checked per data set by :func:`cup1d.p1ds.factory.set_p1d`.
+"""
+
+from cup1d.utils.warn_once import warn_once
+
+
+def _differs(value, default):
+    """Return whether a configured value differs from its default."""
+    try:
+        import numpy as np
+
+        if isinstance(value, dict) and isinstance(default, dict):
+            return value.keys() != default.keys() or any(
+                _differs(value[key], default[key]) for key in value
+            )
+        return not bool(np.all(np.asarray(value, dtype=object) == np.asarray(default, dtype=object)))
+    except (TypeError, ValueError):
+        return value != default
+
+
+def ineffective_options(args):
+    """List the options set to a non-default value that have no effect.
+
+    Parameters
+    ----------
+    args : cup1d.configuration.args.Args
+        Resolved configuration.
+
+    Returns
+    -------
+    list of (str, str)
+        Option name and the reason it is ignored.
+    """
+    from cup1d.configuration import make_cm2026_defaults, make_cm2026_synth_defaults
+    from cup1d.emulator.factory import FORESTFLOW_LABELS
+    from cup1d.p1ds.factory import is_synthetic_data_label
+
+    defaults = (make_cm2026_synth_defaults if getattr(args, "synthetic", False)
+                else make_cm2026_defaults)()
+
+    def changed(name, section=None):
+        if section is None:
+            return name in defaults and _differs(getattr(args, name, None), defaults[name])
+        values, base = getattr(args, section, {}), defaults.get(section, {})
+        return name in base and name in values and _differs(values[name], base[name])
+
+    labels = [args.data_label] if isinstance(args.data_label, str) else list(args.data_label)
+    desi = any(label.startswith("DESIY1") for label in labels)
+    synthetic = any(is_synthetic_data_label(label) for label in labels)
+    forestflow = args.emulator_label in FORESTFLOW_LABELS
+    out = []
+    if changed("path_data") and not synthetic:
+        out.append(("path_data", "read only by the simulation-mock readers"))
+    if changed("p1d_fname") and not (desi or synthetic):
+        out.append(("p1d_fname", "read only by the DESI DR1 and simulation-mock readers"))
+    for name in ("p1d_cov_fname", "cov_syst_type", "data_bias"):
+        if changed(name) and not desi:
+            out.append((name, "read only by the DESI DR1 reader"))
+    if changed("vary_alphas") and args.vary_alphas and not (
+            "nyx" in args.emulator_label or "Nyx" in args.emulator_label):
+        out.append(("vary_alphas", f"nrun is varied only with Nyx emulators, not {args.emulator_label}"))
+    if changed("projection") and not forestflow:
+        out.append(("projection", f"{args.emulator_label} predicts the P1D directly (no projection)"))
+    if args.fid_cont.get("metal_model_type") != "Kaiser":
+        for name in ("kaiser_dv_max_kms", "kaiser_damping"):
+            if changed(name, "fid_cont"):
+                out.append((f"fid_cont.{name}", "used only with metal_model_type: Kaiser"))
+    if not getattr(args, "use_hull", True):
+        for name in ("hull_margin", "hull_reject"):
+            if changed(name):
+                out.append((name, "used only with use_hull: true"))
+    if changed("cosmo_prior_expansion") and getattr(args, "cosmo_prior_nsigma", None) is not None:
+        out.append(("cosmo_prior_expansion", "As/ns bounds come from cosmo_prior_nsigma"))
+    if changed("nrun_prior_half_width") and not (
+            args.vary_alphas and ("nyx" in args.emulator_label or "Nyx" in args.emulator_label)):
+        out.append(("nrun_prior_half_width", "nrun is not varied"))
+    if changed("tau_training_rescalings", "fid_igm") and not args.fid_igm.get("tau_prior_rescalings", False):
+        out.append(("fid_igm.tau_training_rescalings", "used only with tau_prior_rescalings: true"))
+    return out
+
+
+def warn_ineffective_options(args):
+    """Warn once (rank 0) about every option of :func:`ineffective_options`.
+
+    Parameters
+    ----------
+    args : cup1d.configuration.args.Args
+        Resolved configuration.
+    """
+    for name, reason in ineffective_options(args):
+        warn_once(f"configuration option {name} is set but has no effect: {reason}",
+                  key=("ineffective-option", name))

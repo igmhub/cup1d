@@ -18,8 +18,13 @@ _LACE_ALIASES = {
     "lace_mpg": "CH24_mpgcen_gpr",
     "lace_nyx": "CH24_nyxcen_gpr",
 }
-FORESTFLOW_LABELS = ("forest_mpg_cinn", "forest_mpg_gp")
-_REMOVED_LABELS = ("forest_mpg", "forest_mpg_fix", "forest_mpg_old")
+# ForestFlow Gaussian process (the cINN is kept in ForestFlow only for its
+# 2025 figures)
+FORESTFLOW_LABELS = ("forest_mpg_gp",)
+_REMOVED_LABELS = ("forest_mpg", "forest_mpg_fix", "forest_mpg_old", "forest_mpg_cinn")
+# lowest snapshot of the MPG and Nyx training suites, the lower redshift
+# limit of emulators whose bundle does not store one
+TRAINING_ZMIN = 2.0
 
 
 class Emulator:
@@ -30,14 +35,17 @@ class Emulator:
     label : str, default="lace_mpg"
         ``lace_mpg``/``lace_nyx`` (LaCE central GP bundles; other LaCE labels
         are passed to :func:`lace.emulator.emulator_manager.set_emulator`),
-        ``forest_mpg_gp`` (ForestFlow Gaussian process) or
-        ``forest_mpg_cinn`` (ForestFlow cINN).
+        or ``forest_mpg_gp`` (ForestFlow Gaussian process).
     model : object, optional
         An already built LaCE or ForestFlow emulator (tests, custom bundles);
         ``label`` then only names it.
+    projection : mapping, optional
+        P3D-to-P1D quadrature of ForestFlow (YAML ``projection``), built by
+        :func:`cup1d.theory.projection.make_integrator`; None or an empty
+        mapping gives ForestFlow's default ``P1DIntegratorKMu()``. Ignored
+        by LaCE, which predicts the P1D directly.
     **options
-        Passed to ForestFlow's :class:`forestflow.emulator.P1DEmulator`
-        (e.g. latent-sampling options of the cINN).
+        Passed to ForestFlow's :class:`forestflow.emulator.P1DEmulator`.
 
     Attributes
     ----------
@@ -48,13 +56,15 @@ class Emulator:
         defined here are read from it (e.g. ``input_norm`` of LaCE).
     forestflow : bool
         True for ForestFlow (Arinyo coefficients projected to P1D).
+    integrator : P1DIntegratorKMu or P1DIntegrator or None
+        Projection quadrature of ForestFlow (None for LaCE).
     """
 
-    def __init__(self, label="lace_mpg", model=None, **options):
+    def __init__(self, label="lace_mpg", model=None, projection=None, **options):
         if label in _REMOVED_LABELS:
             raise ValueError(
-                f"emulator_label {label!r} was removed: use 'forest_mpg_cinn' "
-                "(neural network) or 'forest_mpg_gp' (Gaussian process)"
+                f"emulator_label {label!r} is not supported by cup1d: use 'forest_mpg_gp' "
+                "(ForestFlow Gaussian process) or 'lace_mpg'"
             )
         self.label = label
         # ForestFlow: Arinyo coefficients projected to P1D (also for a given model)
@@ -74,6 +84,11 @@ class Emulator:
             self.model = emulator_manager.set_emulator(
                 emulator_label=_LACE_ALIASES.get(label, label)
             )
+        self.integrator = None
+        if self.forestflow:
+            from cup1d.theory.projection import make_integrator
+
+            self.integrator = make_integrator(projection)
 
     def __getattr__(self, name):
         # only called for attributes not found on the interface itself
@@ -99,6 +114,88 @@ class Emulator:
     def emulator_label(self):
         """Label of the underlying bundle (names its covariance file)."""
         return self.model.emulator_label
+
+    @property
+    def zmin(self):
+        """Lowest redshift of the emulator domain.
+
+        The bundle's own ``zmin``/``z_min`` if it stores one, else
+        :data:`TRAINING_ZMIN` (lowest training snapshot).
+        """
+        for name in ("zmin", "z_min"):
+            value = getattr(self.model, name, None)
+            if value is not None:
+                return float(value)
+        return TRAINING_ZMIN
+
+    @property
+    def zmax(self):
+        """Highest redshift of the emulator domain, or None if unknown.
+
+        ForestFlow: ``zmax`` of the bundle metadata (4.6 for
+        ``forest_mpg_gp``); LaCE: the training redshift cut ``z_max`` of the
+        GP (5.5 for the CH24 bundles).
+        """
+        for name in ("zmax", "z_max"):
+            try:
+                value = getattr(self.model, name)
+            except AttributeError:
+                continue
+            if value is not None:
+                return float(value)
+        return None
+
+    def check_redshifts(self, zs):
+        """Raise if redshifts are outside the emulator domain.
+
+        Parameters
+        ----------
+        zs : array_like
+            Redshifts of the data (or of a requested prediction).
+
+        Raises
+        ------
+        ValueError
+            If any redshift is below :attr:`zmin` or above :attr:`zmax`.
+        """
+        zs = np.atleast_1d(np.asarray(zs, dtype=float))
+        if zs.size == 0:
+            return
+        zmax = self.zmax
+        if zs.min() < self.zmin - 1e-8 or (zmax is not None and zs.max() > zmax + 1e-8):
+            raise ValueError(
+                f"redshifts {zs.min():g}-{zs.max():g} outside the domain of "
+                f"emulator {self.label} ({self.zmin:g} <= z <= {zmax}); "
+                "restrict z_min/z_max"
+            )
+
+    @property
+    def kmax_iMpc(self):
+        """Largest parallel wavenumber (1/Mpc) of the training, or None if unknown.
+
+        ForestFlow: the P1D fitting cut of the bundle (``kmax_1d_iMpc``, 6.0
+        for ``forest_mpg_gp``); LaCE: the k range of the GP (``kmax_Mpc``,
+        4.25 for the CH24 bundles).
+        """
+        for name in ("kmax_1d_iMpc", "kmax_Mpc") if self.forestflow else ("kmax_Mpc",):
+            value = getattr(self.model, name, None)
+            if value is not None:
+                return float(value)
+        return None
+
+    @property
+    def kmin_iMpc(self):
+        """Smallest parallel wavenumber (1/Mpc) of the training, or None if unknown.
+
+        LaCE: ``kmin_Mpc`` of the GP (0.02 for the CH24 bundles). ForestFlow
+        bundles store no lower limit (``kmin_1d_iMpc`` if a bundle has one):
+        their P1D is the projection of a P3D model built on the linear power.
+        """
+        for name in ("kmin_1d_iMpc",) if self.forestflow else ("kmin_Mpc",):
+            value = getattr(self.model, name, None)
+            if value is not None:
+                return float(value)
+        return None
 
     @property
     def suite(self):
@@ -141,9 +238,8 @@ class Emulator:
         Returns
         -------
         dict
-            Coefficients with the shape of the inputs. A cINN draws the same
-            latent block for every row, so native cup1d and the Cobaya theory
-            get the same coefficients for the same inputs.
+            Coefficients with the shape of the inputs (deterministic for the
+            GP), the same for native cup1d and the Cobaya theory.
 
         Raises
         ------
@@ -154,14 +250,14 @@ class Emulator:
             raise ValueError(f"{self.label} predicts the P1D directly: no Arinyo coefficients")
         return self.model.evaluate_arinyo(inputs)
 
-    def p1d_Mpc(self, zs, k_Mpc, inputs, cosmologies=None):
+    def p1d_Mpc(self, zs, k_iMpc, inputs, cosmologies=None):
         """P1D in Mpc for a batch of points.
 
         Parameters
         ----------
         zs : array_like
             Redshifts.
-        k_Mpc : ndarray, shape (n_batch, n_z, n_k)
+        k_iMpc : ndarray, shape (n_batch, n_z, n_k)
             Parallel wavenumbers in 1/Mpc (zero padded rows allowed).
         inputs : mapping
             Emulator inputs of shape ``(n_batch, n_z)``.
@@ -173,21 +269,22 @@ class Emulator:
         -------
         ndarray, shape (n_batch, n_z, n_k)
         """
-        k_Mpc = np.asarray(k_Mpc, dtype=float)
-        n_batch, n_z, n_k = k_Mpc.shape
+        k_iMpc = np.asarray(k_iMpc, dtype=float)
+        n_batch, n_z, n_k = k_iMpc.shape
         if self.forestflow:
-            p1d = self.model.emulate_p1d_Mpc(zs, k_Mpc, inputs, cosmologies=cosmologies)
+            p1d = self.model.emulate_p1d_Mpc(zs, k_iMpc, inputs, cosmologies=cosmologies,
+                                             integrator=self.integrator)
             return np.asarray(p1d).reshape(n_batch, n_z, n_k)
         names = getattr(self.model, "emu_params", None) or [name for name in inputs if name != "mF_fid"]
         flat = {name: np.asarray(inputs[name], dtype=float).reshape(-1) for name in names}
-        p1d = self.model.emulate_p1d_Mpc(flat, k_Mpc.reshape(n_batch * n_z, n_k))
+        p1d = self.model.emulate_p1d_Mpc(flat, k_iMpc.reshape(n_batch * n_z, n_k))
         return np.asarray(p1d).reshape(n_batch, n_z, n_k)
 
-    def p1d_and_metal_moments_Mpc(self, zs, k_Mpc, inputs, cosmologies):
+    def p1d_and_metal_moments_Mpc(self, zs, k_iMpc, inputs, cosmologies):
         """P1D and Kaiser metal moments in Mpc for a batch (ForestFlow only).
 
-        One projection pass per point with ForestFlow's default quadrature
-        (as :meth:`p1d_Mpc`); see
+        One projection pass per point with the quadrature of the emulator
+        (:attr:`integrator`, as :meth:`p1d_Mpc`); see
         :func:`cup1d.theory.projection.fused_projection_Mpc`.
 
         Returns
@@ -198,12 +295,10 @@ class Emulator:
         """
         if not self.forestflow:
             raise ValueError("the Kaiser metal model needs a ForestFlow emulator")
-        from forestflow.statistics import p1d as ff_p1d
-
         from cup1d.theory.projection import fused_projection_Mpc
 
-        k_Mpc = np.asarray(k_Mpc, dtype=float)
-        n_batch, n_z, n_k = k_Mpc.shape
+        k_iMpc = np.asarray(k_iMpc, dtype=float)
+        n_batch, n_z, n_k = k_iMpc.shape
         arinyo = self.arinyo(inputs)
         p1d = np.zeros((n_batch, n_z, n_k))
         moments = None
@@ -212,8 +307,8 @@ class Emulator:
             parameters = {name: np.asarray(values[index], dtype=float)[:, None, None]
                           for name, values in arinyo.items()}
             p1d[index], point_moments = fused_projection_Mpc(
-                self.model.model_Arinyo, self.model.linear, zs, k_Mpc[index],
-                parameters, ff_p1d._DEFAULT_P1D_K_MU_INTEGRATOR, moments=True)
+                self.model.model_Arinyo, self.model.linear, zs, k_iMpc[index],
+                parameters, self.integrator, moments=True)
             if moments is None:
                 moments = {name: np.zeros((n_batch, n_z, n_k)) for name in point_moments}
             for name, values in point_moments.items():
@@ -221,9 +316,85 @@ class Emulator:
         return p1d, moments
 
 
-def set_emulator(emulator_label="lace_mpg", **options):
-    """Load a P1D emulator by its cup1d label (see :class:`Emulator`)."""
-    return Emulator(emulator_label, **options)
+def check_emulator_k_range(emulator, rows, dkms_diMpc):
+    """Check the wavenumbers at which the emulator is evaluated against its training.
+
+    The one setup check of native cup1d
+    (:class:`cup1d.likelihood.likelihood.Likelihood`) and of the Cobaya theory
+    of lya_interface. ``rows`` are the grids on which the theory is evaluated
+    before the rebinning onto the data bins (the fine grid of
+    :class:`cup1d.utils.rebinning.Rebinning`, ``k_rebin_factor`` points per
+    bin from ``(1 - k_rebin_margin)`` times the first lower bin edge to
+    ``(1 + k_rebin_margin)`` times the last upper edge; with ``n_k_emu`` the
+    emulator grid spans exactly the same range), converted to 1/Mpc with the
+    fiducial ``M(z)``.
+
+    Parameters
+    ----------
+    emulator : Emulator or object
+        Emulator (wrapped by :func:`as_emulator`) with
+        :attr:`Emulator.kmin_iMpc` and :attr:`Emulator.kmax_iMpc`.
+    rows : iterable of (str, float, array_like)
+        ``(data set, redshift, k_ikms)`` of every evaluated grid (s/km).
+    dkms_diMpc : callable
+        ``dkms_diMpc(z)``: fiducial ``M(z) = H(z)/(1+z)`` in km/s/Mpc.
+
+    Raises
+    ------
+    ValueError
+        If a grid reaches above the largest training wavenumber (listing the
+        data sets and redshifts); cut the data at smaller k (``kmax_ikms``).
+
+    Warns
+    -----
+    UserWarning
+        Once (MPI rank 0), if a grid reaches below the smallest training
+        wavenumber: the emulator is assumed to extrapolate to large scales.
+    """
+    emulator = as_emulator(emulator)
+    kmin, kmax = emulator.kmin_iMpc, emulator.kmax_iMpc
+    above, below = [], []
+    for key, z, k_ikms in rows:
+        k_ikms = np.asarray(k_ikms, dtype=float)
+        conversion = float(np.asarray(dkms_diMpc(z)).reshape(-1)[0])
+        low, high = float(k_ikms.min()) * conversion, float(k_ikms.max()) * conversion
+        if kmax is not None and high > kmax:
+            above.append(f"{key} z={z:.2f}: k = {high:.3f}/Mpc")
+        if kmin is not None and low < kmin:
+            below.append(f"{key} z={z:.2f}: k = {low:.4f}/Mpc")
+    if above:
+        raise ValueError(
+            f"the emulator {emulator.label} would be evaluated above its training range "
+            f"(kmax = {kmax}/Mpc; largest k of the evaluation grid, which reaches "
+            "(1 + k_rebin_margin) times the last bin edge, with the fiducial M(z)): "
+            + "; ".join(above)
+            + ". Cut the data at smaller k (kmax_ikms) or use another emulator."
+        )
+    if below:
+        from cup1d.utils.warn_once import warn_once
+
+        warn_once(
+            f"the emulator {emulator.label} is evaluated below its smallest training "
+            f"wavenumber (kmin = {kmin}/Mpc) and extrapolates there (assumed valid on "
+            "large scales): " + "; ".join(below),
+            key=("emulator-below-kmin", emulator.label),
+        )
+
+
+def set_emulator(emulator_label="lace_mpg", projection=None, **options):
+    """Load a P1D emulator by its cup1d label (see :class:`Emulator`).
+
+    Parameters
+    ----------
+    emulator_label : str, default="lace_mpg"
+        cup1d emulator label (YAML ``emulator_label``).
+    projection : mapping, optional
+        ForestFlow P3D-to-P1D quadrature (YAML ``projection``); ignored by
+        LaCE.
+    **options
+        Passed to :class:`Emulator`.
+    """
+    return Emulator(emulator_label, projection=projection, **options)
 
 
 def as_emulator(emulator):

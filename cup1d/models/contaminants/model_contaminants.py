@@ -11,6 +11,7 @@ from cup1d.models.contaminants.metals import (
     si_add,
     si_kaiser,
 )
+from cup1d.models.history import DEFAULT_PIVOT_Z
 from cup1d.utils.batch import as_columns, as_redshift_rows, unbatch
 
 
@@ -34,7 +35,12 @@ class Contaminants(object):
         metal_models, hcd_model : mapping or object, optional
             Prebuilt components replacing native construction.
         pars_cont : mapping
-            Native contaminant coefficient histories, priors, and model types.
+            Native contaminant coefficient histories, priors, and model types;
+            with ``metal_model_type: Kaiser``, ``kaiser_dv_max_kms`` and
+            ``kaiser_damping`` set the pair cut and the Lya x metal damping of
+            :class:`cup1d.models.contaminants.metals.si_kaiser.SiKaiser`.
+            ``metal_z_0`` and ``hcd_z_0`` are the pivot redshifts of the
+            pivot-type metal and HCD histories (default 3).
         ic_correction : bool, optional
             Enable the fitted Nyx initial-condition correction.
         """
@@ -72,6 +78,10 @@ class Contaminants(object):
                     elif key3.endswith("ztype"):
                         prop_coeffs[key3] = "pivot"
 
+        # pivot redshifts of the pivot-type metal and HCD histories
+        metal_z_0 = pars_cont.get("metal_z_0", DEFAULT_PIVOT_Z)
+        hcd_z_0 = pars_cont.get("hcd_z_0", DEFAULT_PIVOT_Z)
+
         # metal models that add to the P1D (the others multiply it)
         self.metal_add = ["Si_add"]
 
@@ -82,6 +92,9 @@ class Contaminants(object):
             # Si_mult and Si_add silicon models. Needs metal moments.
             self.metal_add = ["Si_kaiser"]
             self.metal_models["Si_kaiser"] = si_kaiser.SiKaiser(
+                z_0=metal_z_0,
+                dv_max_kms=pars_cont.get("kaiser_dv_max_kms", 26000.0),
+                damping=pars_cont.get("kaiser_damping", "gaussian"),
                 free_param_names=free_param_names,
                 fid_vals=fid_vals,
                 prop_coeffs=prop_coeffs,
@@ -97,6 +110,7 @@ class Contaminants(object):
                     # Ma+2025 2509.08613
                     self.metal_models[key] = si_vid_final.SiVid(
                         free_param_names=free_param_names,
+                        z_0=metal_z_0,
                         fid_vals=fid_vals,
                         prop_coeffs=prop_coeffs,
                         z_max=z_max,
@@ -106,6 +120,7 @@ class Contaminants(object):
                 else:
                     self.metal_models[key] = si_mult.SiMult(
                         free_param_names=free_param_names,
+                        z_0=metal_z_0,
                         fid_vals=fid_vals,
                         prop_coeffs=prop_coeffs,
                         z_max=z_max,
@@ -119,6 +134,7 @@ class Contaminants(object):
             else:
                 self.metal_models[key] = si_add.SiAdd(
                     free_param_names=free_param_names,
+                    z_0=metal_z_0,
                     fid_vals=fid_vals,
                     prop_coeffs=prop_coeffs,
                     z_max=z_max,
@@ -133,7 +149,7 @@ class Contaminants(object):
             if pars_cont["hcd_model_type"] == "new_rogers":
                 self.hcd_model = hcd_model_rogers_class.HCD_Model_Rogers(
                     free_param_names=free_param_names,
-                    z_0=pars_cont.get("hcd_z_0", 3.0),
+                    z_0=hcd_z_0,
                     fid_vals=fid_vals,
                     prop_coeffs=prop_coeffs,
                     flat_priors=flat_priors,
@@ -142,6 +158,7 @@ class Contaminants(object):
             elif pars_cont["hcd_model_type"] == "BOSS":
                 self.hcd_model = hcd_boss.HCD_BOSS(
                     free_param_names=free_param_names,
+                    z_0=hcd_z_0,
                     fid_vals=fid_vals,
                     prop_coeffs=prop_coeffs,
                     flat_priors=flat_priors,
@@ -152,7 +169,7 @@ class Contaminants(object):
                     "hcd_model_type must be 'new_rogers' (Rogers+18 templates) or 'BOSS'"
                 )
 
-    def get_contamination(self, z, k_kms, mF, M_of_z=None, like_params=None, remove=None,
+    def get_contamination(self, z, k_ikms, mF, dkms_diMpc=None, like_params=None, remove=None,
                           metal_moments=None):
         """All contaminant factors for one parameter point or a batch.
 
@@ -160,11 +177,11 @@ class Contaminants(object):
         ----------
         z : array-like
             Redshifts.
-        k_kms : sequence of ndarray
+        k_ikms : sequence of ndarray
             Per-redshift wavenumbers in s/km.
         mF : array-like
             Mean flux, ``(n_z,)`` for one point or ``(n_batch, n_z)``.
-        M_of_z : array-like, optional
+        dkms_diMpc : array-like, optional
             Unused (kept for the feedback models, which are not active).
         like_params : mapping, optional
             Scalar values (one point) or columns of shape ``(n_batch,)``.
@@ -183,31 +200,31 @@ class Contaminants(object):
             observed P1D is ``C_HCD C_mul IC P + C_add`` (then the resolution
             correction; :func:`cup1d.models.observation.apply_observation_model`).
         """
-        z, k_kms = as_redshift_rows(z, k_kms)
+        z, k_ikms = as_redshift_rows(z, k_ikms)
         _, n_batch, scalar = as_columns(like_params)
-        shapes = [(n_batch, len(k)) for k in k_kms]
+        shapes = [(n_batch, len(k)) for k in k_ikms]
         mult = [np.ones(shape) for shape in shapes]
         add = [np.zeros(shape) for shape in shapes]
         for name, model in self.metal_models.items():
             extra = {"metal_moments": metal_moments} if name == "Si_kaiser" else {}
             correction = model.get_contamination(
-                z, k_kms, mF, like_params=like_params, remove=remove, **extra)
+                z, k_ikms, mF, like_params=like_params, remove=remove, **extra)
             for iz in range(len(z)):
                 if name in self.metal_add:
                     add[iz] = add[iz] + correction[iz]
                 else:
                     mult[iz] = mult[iz] * correction[iz]
-        hcd = self.hcd_model.get_contamination(z, k_kms, like_params=like_params)
+        hcd = self.hcd_model.get_contamination(z, k_ikms, like_params=like_params)
         hcd = [np.broadcast_to(hcd[iz], shapes[iz]) for iz in range(len(z))]
         if self.ic_correction:
             ic = [np.broadcast_to(row, shapes[iz])
-                  for iz, row in enumerate(ref_nyx_ic_correction(k_kms, z))]
+                  for iz, row in enumerate(ref_nyx_ic_correction(k_ikms, z))]
         else:
             ic = [np.ones(shape) for shape in shapes]
         out = {"cont_mul_metals": mult, "cont_add_metals": add, "cont_HCD": hcd, "IC_corr": ic}
         return {key: unbatch(rows, scalar) for key, rows in out.items()}
 
-def ref_nyx_ic_correction(k_kms, z):
+def ref_nyx_ic_correction(k_ikms, z):
     # This is the function fitted from the comparison of two Nyx runs,
     # one with 2lpt (single fluid) IC and the other one with monofonic (2 fluid)
     # - The high k points and z evolution are well determined
@@ -216,7 +233,7 @@ def ref_nyx_ic_correction(k_kms, z):
 
     Parameters
     ----------
-    k_kms : numpy.ndarray or sequence of numpy.ndarray
+    k_ikms : numpy.ndarray or sequence of numpy.ndarray
         Wavenumbers in s/km, one (possibly ragged) grid per redshift; one
         array for a single redshift.
     z : array_like
@@ -231,14 +248,14 @@ def ref_nyx_ic_correction(k_kms, z):
     -----
     The fit compares single-fluid 2LPT and two-fluid initial conditions.
     Its polynomial redshift dependence multiplies
-    ``1-exp(-k_kms/0.003669741766936781)`` in percent; the correction is
+    ``1-exp(-k_ikms/0.003669741766936781)`` in percent; the correction is
     the reciprocal of one minus that fractional difference.
     """
     ic_corr_z = np.array([0.15261529, -2.30600644, 2.61877894])
     ic_corr_k = 0.003669741766936781
-    z, k_kms = as_redshift_rows(z, k_kms)
+    z, k_ikms = as_redshift_rows(z, k_ikms)
     corrections = []
-    for zz, k in zip(z, k_kms):
+    for zz, k in zip(z, k_ikms):
         percent = np.polyval(ic_corr_z, zz) * (1 - np.exp(-k / ic_corr_k))
         corrections.append(1 / (1 - percent / 100))
     return corrections

@@ -13,6 +13,7 @@ LaCE emulator and supports observational, mock, and forecast analyses.
    conventions
    configuration
    architecture
+   likelihood_evaluation
    workflow
    external_p1d
    package_layout

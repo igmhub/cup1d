@@ -19,15 +19,58 @@
 # Best-fitting constraints on IGM parameters using lace-lyssa
 
 # %%
-from cup1d.postprocessing.tables.igm import plot_table_igm
 
-base = "/home/jchaves/Proyectos/projects/lya/data/out_DESI_DR1/"
-# save_fig = "/home/jchaves/Proyectos/projects/lya/cup1d/notebooks/tutorials/figs/test/"
-store_data = plot_table_igm(base, name_variation="nyx", save_fig=None, chain="3", store_data=True)
+import numpy as np
 
-# %%
-import cup1d, os
+from cup1d.configuration.args import Args
+from cup1d.inference.analysis import Analysis
+from cup1d.postprocessing.chains.products import load_parameter_bounds
+from cup1d.postprocessing.fit.igm import (
+    igm_at_point, igm_histories_from_chain, igm_nodes, igm_prior_envelope, igm_summary_table,
+)
+from cup1d.postprocessing.io import save_figure_data
+from cup1d.postprocessing.literature import dr1_output_root
+from cup1d.postprocessing.posterior import PosteriorSamples
+from cup1d.postprocessing.posterior.histories import plot_igm_histories
+from cup1d.postprocessing.tables.igm import format_igm_table
 
-path_out = os.path.join(os.path.dirname(cup1d.__path__[0]), "data", "zenodo")
-fname = os.path.join(path_out, "fig_C1.npy")
-np.save(fname, store_data)
+# %
+# my local machine
+folder = dr1_output_root() / "DESIY1_QMLE3" / "global_opt" / "CH24_nyxcen_gpr" / "chain_3"
+args = Args.from_variation("nyx")
+pip = Analysis(args, create_output=False)
+like = pip.fitter.like
+igm = like.theory.model_igm
+data = next(iter(like.data.values()))
+
+samples = PosteriorSamples.from_cup1d_folder(folder, thin=2)
+# best fit of the chain: unit cube of the chain's priors -> physical values
+fit = np.load(folder / "fitter_results.npy", allow_pickle=True).item()
+names, bounds = load_parameter_bounds(folder)
+best = {name: bounds[name][0] + (bounds[name][1] - bounds[name][0]) * cube
+        for name, cube in zip(names, fit["fitter"]["mle_cube"])}
+
+# %
+quantities = ("mF", "T0", "gamma")
+z = np.linspace(data.z.min(), data.z.max(), 100)
+bands = igm_histories_from_chain(igm, samples, z, n_draws=20000)
+best_igm = igm_at_point(igm, best, z)
+extra = None
+fig = plot_igm_histories(
+    bands, z, quantities=quantities, layout="column", levels=((0.16, 0.84), (0.05, 0.95)),
+    label=None, best_fit=best_igm, best_fit_label="lace-lyssa",
+    best_fit_nodes=igm_nodes(best_igm, z, args.fid_igm, quantities),
+    prior_envelope=igm_prior_envelope(like, z), prior_label="lyssa-central", extra=extra,
+    ylims={"mF": (0.35, 0.9), "T0": (0.0, 3.2), "gamma": (0.8, 2.2)}, fontsize=20,
+)
+# fig.savefig("figs/IGM_histories.pdf")
+
+# %
+table = igm_summary_table(igm_histories_from_chain(igm, samples, data.z, n_draws=20000), data.z)
+print(format_igm_table(table))
+
+# %
+figure_data = {"z": z, "best_fit": {q: best_igm[q][0] for q in quantities},
+               "bands_5_16_84_95": igm_summary_table(bands, z, quantities, quantiles=(0.05, 0.16, 0.84, 0.95)),
+               "table": table}
+save_figure_data(figure_data, "fig_C1.npy")

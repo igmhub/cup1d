@@ -18,8 +18,35 @@ from cup1d.p1ds.observations import (
 
 from cup1d.emulator.archive import set_archive
 
-# readers that apply ``args.kmax_ikms``; the others keep their own scale cut
-KMAX_IKMS_READERS = ("Karacayli2022",)
+# scale-cut options of the configuration applied by each observational reader
+# (prefix of the data label); every other reader ignores them and keeps its
+# own scale range. kmax_nyquist_fraction needs a pixel grid (DESI spectra).
+SCALE_CUT_READERS = {
+    "DESIY1": ("kmin_ikms", "kmax_ikms", "kmax_nyquist_fraction"),
+    "Karacayli2024": ("kmax_ikms", "kmax_nyquist_fraction"),
+    "Karacayli2022": ("kmin_ikms", "kmax_ikms"),
+    "Walther2018": ("kmax_ikms",),
+}
+
+
+def scale_cut_options(data_label):
+    """Return the scale-cut options applied by the reader of ``data_label``.
+
+    Parameters
+    ----------
+    data_label : str
+        Dataset label accepted by :func:`set_p1d`.
+
+    Returns
+    -------
+    tuple of str
+        Subset of ``("kmin_ikms", "kmax_ikms", "kmax_nyquist_fraction")``;
+        empty for readers that keep their own scale range.
+    """
+    for prefix, options in SCALE_CUT_READERS.items():
+        if data_label.startswith(prefix):
+            return options
+    return ()
 
 
 def is_synthetic_data_label(data_label):
@@ -73,6 +100,10 @@ def set_p1d(args, data_label, archive=None, theory=None):
         If a synthetic label lacks ``theory``, no compatible simulation exists,
         or the label is not implemented.
     """
+
+    # null: each reader keeps its own scale cut (see SCALE_CUT_READERS)
+    kmin_ikms = getattr(args, "kmin_ikms", None)
+    kmax_ikms = getattr(args, "kmax_ikms", None)
 
     if (
         data_label.startswith("mpg")
@@ -163,18 +194,28 @@ def set_p1d(args, data_label, archive=None, theory=None):
     elif data_label == "Ravoux2023":
         data = data_Ravoux2023.P1D_Ravoux2023(z_min=args.z_min, z_max=args.z_max)
     elif data_label == "Karacayli2024":
-        data = data_Karacayli2024.P1D_Karacayli2024(z_min=args.z_min, z_max=args.z_max)
+        fraction = getattr(args, "kmax_nyquist_fraction", None)
+        data = data_Karacayli2024.P1D_Karacayli2024(
+            z_min=args.z_min,
+            z_max=args.z_max,
+            kmax_nyq=0.5 if fraction is None else fraction,
+            kmax_kms=kmax_ikms,
+        )
     elif data_label == "Karacayli2022":
         # The HIRES reader applies its scale selection before constructing the
         # per-redshift and full covariance arrays, keeping them consistent.
-        kmax_ikms = getattr(args, "kmax_ikms", None)
         data = data_Karacayli2022.P1D_Karacayli2022(
             kmax_kms=0.1 if kmax_ikms is None else kmax_ikms,
+            kmin_kms=kmin_ikms,
             z_min=args.z_min,
             z_max=args.z_max,
         )
     elif data_label == "Walther2018":
-        data = data_Walther2018.P1D_Walther2018(z_min=args.z_min, z_max=args.z_max)
+        data = data_Walther2018.P1D_Walther2018(
+            z_min=args.z_min,
+            z_max=args.z_max,
+            kmax_kms=1.0 if kmax_ikms is None else kmax_ikms,
+        )
     elif data_label.startswith("DESIY1"):
         data = data_DESIY1.P1D_DESIY1(
             data_label=data_label,
@@ -184,19 +225,23 @@ def set_p1d(args, data_label, archive=None, theory=None):
             p1d_fname=args.p1d_fname,
             cov_fname=getattr(args, "p1d_cov_fname", None),
             data_bias=args.data_bias,
+            kmin_ikms=kmin_ikms,
+            kmax_ikms=kmax_ikms,
+            kmax_nyquist_fraction=getattr(args, "kmax_nyquist_fraction", None),
         )
     else:
         raise ValueError(f"data_label {data_label} not implemented")
 
     data.data_label = data_label
 
-    kmax_ikms = getattr(args, "kmax_ikms", None)
-    if kmax_ikms is not None and data_label not in KMAX_IKMS_READERS:
-        warn_once(
-            f"kmax_ikms = {kmax_ikms} is not applied to {data_label}: this "
-            "measurement uses its own scale cut (DESI: 0.5 k_Nyquist); "
-            f"kmax_ikms only applies to {', '.join(KMAX_IKMS_READERS)}",
-            key=("kmax_ikms", data_label),
-        )
+    applied = scale_cut_options(data_label)
+    for option in ("kmin_ikms", "kmax_ikms", "kmax_nyquist_fraction"):
+        value = getattr(args, option, None)
+        if value is not None and option not in applied:
+            warn_once(
+                f"{option} = {value} is not applied to {data_label}: this "
+                "data set keeps its own scale range",
+                key=(option, data_label),
+            )
 
     return data

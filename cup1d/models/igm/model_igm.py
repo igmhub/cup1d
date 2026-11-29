@@ -5,14 +5,29 @@ from lace.configuration import get_nyx_path
 from cup1d.models.igm.mean_flux_class import MeanFlux
 from cup1d.models.igm.pressure_class import Pressure
 from cup1d.models.igm.thermal_class import Thermal
+from cup1d.models.history import DEFAULT_PIVOT_Z
 from cup1d.utils.utils import is_number_string
 from cup1d.utils.utils import get_path_repo
 
 
+# Defaults of the options of the IGM prior construction (``fid_igm`` keys of
+# the YAML; used when a section omits them, e.g. ``true_igm``).
 # Rescalings of tau applied to every MPG simulation in the emulator training
 # sets (ForestFlow mpg_hypercube ``arr_val_scaling``; LaCE Cabayol23
-# ``scale_tau`` with ``training_val_scaling: all``).
+# ``scale_tau`` with ``training_val_scaling: all``): ``tau_training_rescalings``.
 TAU_TRAINING_RESCALINGS = (0.9, 0.95, 1.0, 1.05, 1.1)
+PRIOR_OPTIONS = {
+    # redshift about which the slope bounds are set
+    "prior_z_pivot": 3.0,
+    # percentile over training simulations of their deviation from the fiducial
+    "prior_percentile": 95.0,
+    # fractional margin added to the amplitude bounds
+    "prior_margin": 0.05,
+    # slope bounds: +- this factor times the slope that reaches the central
+    # amplitude bound at the highest redshift
+    "prior_slope_factor": 2.0,
+    "tau_training_rescalings": TAU_TRAINING_RESCALINGS,
+}
 
 
 
@@ -63,7 +78,12 @@ class IGM(object):
             Sampled IGM coefficient names.
         pars_igm : mapping
             Native fiducial histories, model labels, coefficient metadata, and
-            prior-width controls.
+            prior-width controls: ``priors`` (common scaling),
+            ``tau_prior_rescalings``, ``tau_training_rescalings``,
+            ``prior_z_pivot``, ``prior_percentile``, ``prior_margin`` and
+            ``prior_slope_factor`` (see :meth:`set_priors`; defaults
+            ``PRIOR_OPTIONS`` when absent), and ``z_0``, the pivot redshift of
+            pivot-type histories (default ``DEFAULT_PIVOT_Z`` = 3).
         F_model, T_model, P_model : IGM_model, optional
             Prebuilt mean-flux, thermal, and pressure models.
         """
@@ -105,6 +125,7 @@ class IGM(object):
         # build the tau_eff prior from the training coverage including the
         # mean-flux rescalings of the emulator training set
         tau_rescalings = bool(pars_igm.get("tau_prior_rescalings", False))
+        prior_options = {name: pars_igm.get(name, default) for name, default in PRIOR_OPTIONS.items()}
 
         fid_igm = self.get_igm(
             sim_igm_mF=self.fid_sim_igm_mF,
@@ -115,6 +136,11 @@ class IGM(object):
         self.set_priors(
             fid_igm, prop_coeffs, fact_priors=fact_priors,
             tau_rescalings=tau_rescalings,
+            z_pivot=prior_options["prior_z_pivot"],
+            percent=prior_options["prior_percentile"],
+            margin=prior_options["prior_margin"],
+            slope_factor=prior_options["prior_slope_factor"],
+            tau_training_rescalings=prior_options["tau_training_rescalings"],
         )
 
         self.models = {
@@ -134,6 +160,8 @@ class IGM(object):
 
                 self.models[key] = model(
                     free_param_names=free_param_names,
+                    # pivot of pivot-type histories (fid_igm.z_0)
+                    z_0=pars_igm.get("z_0", DEFAULT_PIVOT_Z),
                     fid_igm=fid_igm,
                     fid_vals=fid_vals,
                     prop_coeffs=prop_coeffs,
@@ -168,6 +196,38 @@ class IGM(object):
                 elif key2 == "kF_kms":
                     self.fid_igm[key] = self.models[key].get_kF_kms(zs)
 
+    @property
+    def igm_hist_mpg(self):
+        """IGM histories of the MPG simulations, loaded on first use."""
+        if getattr(self, "_igm_hist_mpg", None) is None:
+            fname = os.path.join(
+                get_path_repo("lace"), "data", "sim_suites", "Australia20", "IGM_histories.npy"
+            )
+            try:
+                self._igm_hist_mpg = np.load(fname, allow_pickle=True).item()
+            except OSError as error:
+                raise ValueError(
+                    fname + " not found. You can produce it using LaCE script save_mpg_IGM.py"
+                ) from error
+        return self._igm_hist_mpg
+
+    @property
+    def igm_hist_nyx(self):
+        """IGM histories of the Nyx simulations, loaded on first use.
+
+        Only labels or priors of the Nyx suite read them (and an MPG label
+        without pressure smoothing, which falls back on ``nyx_central``).
+        """
+        if getattr(self, "_igm_hist_nyx", None) is None:
+            fname = os.path.join(get_nyx_path(), "IGM_histories.npy")
+            try:
+                self._igm_hist_nyx = np.load(fname, allow_pickle=True).item()
+            except OSError as error:
+                raise ValueError(
+                    fname + " not found. You can produce it using LaCE script save_nyx_IGM.py"
+                ) from error
+        return self._igm_hist_nyx
+
     def get_igm(self, sim_igm_mF=None, sim_igm_T=None, sim_igm_kF=None):
         """Load selected fiducial mean-flux, thermal, and pressure histories.
 
@@ -189,33 +249,6 @@ class IGM(object):
             If required MPG or Nyx history assets cannot be loaded.
         """
 
-        fname = os.path.join(
-            get_path_repo("lace"),
-            "data",
-            "sim_suites",
-            "Australia20",
-            "IGM_histories.npy",
-        )
-        try:
-            self.igm_hist_mpg = np.load(fname, allow_pickle=True).item()
-        except OSError as error:
-            raise ValueError(
-                fname
-                + " not found. You can produce it using LaCE"
-                + r" script save_mpg_IGM.py"
-            )
-
-        fname = os.path.join(get_nyx_path(), "IGM_histories.npy")
-
-        try:
-            self.igm_hist_nyx = np.load(fname, allow_pickle=True).item()
-        except OSError as error:
-            raise ValueError(
-                fname
-                + " not found. You can produce it using LaCE"
-                + r" script save_nyx_IGM.py"
-            )
-
         sim_igms = [sim_igm_mF, sim_igm_T, sim_igm_kF]
 
         igms_return = {}
@@ -223,8 +256,6 @@ class IGM(object):
             if sim_igm[:3] == "mpg":
                 igm_hist = self.igm_hist_mpg
             elif sim_igm[:3] == "nyx":
-                igm_hist = self.igm_hist_nyx
-            elif sim_igm in self.igm_hist_nyx:
                 igm_hist = self.igm_hist_nyx
             elif sim_igm == "kF_both":
                 # I dumb model that goes through both lace and nyx
@@ -237,9 +268,9 @@ class IGM(object):
                 # mean flux only
                 if ii != 0:
                     raise ValueError("Turner24 only provides the mean flux (label_mF)")
-                from cup1d.likelihood.likelihood import others_igm
+                from cup1d.models.igm.literature import literature_igm_measurements
 
-                gal21, tu24 = others_igm()
+                gal21, tu24 = literature_igm_measurements()
                 _warn_literature_range("Turner24", tu24["z"])
                 igms_return["tau_eff_z"] = tu24["z"]
                 igms_return["mF"] = tu24["mF"]
@@ -252,9 +283,9 @@ class IGM(object):
                 if ii == 2:
                     raise ValueError("Gaikwad21 does not provide kF (label_kF)")
                 from lace.cosmo.thermal_broadening import thermal_broadening_kms
-                from cup1d.likelihood.likelihood import others_igm
+                from cup1d.models.igm.literature import literature_igm_measurements
 
-                gal21, tu24 = others_igm()
+                gal21, tu24 = literature_igm_measurements()
                 _warn_literature_range("Gaikwad21", gal21["z"])
                 if ii == 0:
                     igms_return["tau_eff_z"] = gal21["z"]
@@ -264,7 +295,7 @@ class IGM(object):
                 else:
                     igms_return["sigT_kms_z"] = gal21["z"]
                     igms_return["gamma_z"] = gal21["z"]
-                    # others_igm stores T0 in units of 1e4 K; the broadening needs K
+                    # literature_igm_measurements stores T0 in units of 1e4 K; the broadening needs K
                     igms_return["sigT_kms"] = thermal_broadening_kms(gal21["T0"] * 1e4)
                     igms_return["gamma"] = gal21["gamma"]
                     igms_return["T_suite"] = "mpg"
@@ -274,6 +305,8 @@ class IGM(object):
                     f"{sim_igm} was removed: every fiducial history is already "
                     f"smoothed by a quadratic fit (use {sim_igm[:-7]})"
                 )
+            elif sim_igm in self.igm_hist_nyx:
+                igm_hist = self.igm_hist_nyx
             else:
                 raise ValueError(f"unknown IGM history {sim_igm!r}")
 
@@ -312,7 +345,8 @@ class IGM(object):
 
     def set_priors(
         self, fid_igm, prop_coeffs, fact_priors=1.0, z_pivot=3, percent=95,
-        tau_rescalings=False,
+        tau_rescalings=False, margin=0.05, slope_factor=2.0,
+        tau_training_rescalings=TAU_TRAINING_RESCALINGS,
     ):
         """Set broad native uniform priors for every modeled IGM history.
 
@@ -320,13 +354,19 @@ class IGM(object):
         prior that it is not too broad. The metric below takes care of the real priors
 
         Each bound is the ``percent`` percentile over training simulations of
-        their largest deviation from the fiducial history, with a 5% margin.
-        With ``tau_rescalings``, the ``tau_eff`` deviations of MPG simulations
-        include the mean-flux rescalings of the emulator training set
-        (``TAU_TRAINING_RESCALINGS``): each simulation enters with its tau
-        history multiplied by the smallest and largest rescaling, which adds
-        their logarithms to the logarithmic bounds.
+        their largest deviation from the fiducial history, with a fractional
+        ``margin`` (YAML ``prior_percentile``, ``prior_margin``). The slope
+        bounds are ``+- slope_factor`` times the slope reaching the central
+        amplitude bound at the highest redshift from ``z_pivot`` (YAML
+        ``prior_slope_factor``, ``prior_z_pivot``). With ``tau_rescalings``,
+        the ``tau_eff`` deviations of MPG simulations include the mean-flux
+        rescalings of the emulator training set (``tau_training_rescalings``):
+        each simulation enters with its tau history multiplied by the smallest
+        and largest rescaling, which adds their logarithms to the logarithmic
+        bounds. ``fact_priors`` (YAML ``priors``) scales the amplitude bounds.
         """
+        upper = 1 + margin
+        lower = 1 - margin
 
         self.priors = {}
         for par in fid_igm:
@@ -378,8 +418,8 @@ class IGM(object):
                 res_div[ii, 0] = np.max(ratio)
                 res_div[ii, 1] = np.min(ratio)
                 if tau_rescalings and par == "tau_eff" and emu_suite.startswith("mpg"):
-                    res_div[ii, 0] *= max(TAU_TRAINING_RESCALINGS)
-                    res_div[ii, 1] *= min(TAU_TRAINING_RESCALINGS)
+                    res_div[ii, 0] *= max(tau_training_rescalings)
+                    res_div[ii, 1] *= min(tau_training_rescalings)
 
             _ = np.argwhere(
                 np.isfinite(res_div[:, 0])
@@ -417,15 +457,15 @@ class IGM(object):
             if otype == "exp":
                 y1 = y0_cen / np.log((1 + z.max()) / (1 + z_pivot))
                 self.priors[par] = [
-                    [-y1 * 2, y1 * 2],
-                    [-y0_min * 1.05 * fact_priors, y0_max * 1.05 * fact_priors],
+                    [-y1 * slope_factor, y1 * slope_factor],
+                    [-y0_min * upper * fact_priors, y0_max * upper * fact_priors],
                 ]
             elif otype == "const":
                 y1 = y0_cen / ((1 + z.max()) / (1 + z_pivot))
                 fact = fact_priors - 1
                 self.priors[par] = [
-                    [-y1 * 2, y1 * 2],
-                    [y0_min * 0.95 * (1 - fact), y0_max * 1.05 * (1 + fact)],
+                    [-y1 * slope_factor, y1 * slope_factor],
+                    [y0_min * lower * (1 - fact), y0_max * upper * (1 + fact)],
                 ]
 
     # def set_metric(self, emu_igm_params, tol_factor=95):

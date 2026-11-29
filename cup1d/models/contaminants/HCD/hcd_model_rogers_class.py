@@ -46,24 +46,24 @@ def apply_null(values, null, otype):
     return np.where(values <= np.exp(null), 0.0, values)
 
 
-def fun_damping(k_kms, a, b):
+def fun_damping(k_ikms, a, b):
     """Evaluate the damping profile of a Rogers HCD component.
 
     Parameters
     ----------
-    k_kms : float or numpy.ndarray
+    k_ikms : float or numpy.ndarray
         Line-of-sight wavenumber in s/km.
     a : float
         Dimensionless profile coefficient.
     b : float
-        Velocity scale in km/s multiplying ``k_kms`` in the exponential.
+        Velocity scale in km/s multiplying ``k_ikms`` in the exponential.
 
     Returns
     -------
     float or numpy.ndarray
-        Dimensionless profile ``1/(a*exp(k_kms*b)-1)**2``.
+        Dimensionless profile ``1/(a*exp(k_ikms*b)-1)**2``.
     """
-    return 1 / (a * np.exp(k_kms * b) - 1) ** 2
+    return 1 / (a * np.exp(k_ikms * b) - 1) ** 2
 
 
 # Rogers et al. (2018, 1706.08532) template coefficients, pivot z = 2
@@ -178,14 +178,14 @@ class HCD_Model_Rogers(Contaminant):
             Gauss_priors=Gauss_priors,
         )
 
-    def get_contamination(self, z, k_kms, like_params=None):
+    def get_contamination(self, z, k_ikms, like_params=None):
         """Rogers+18 HCD multiplicative correction on velocity k grids.
 
         Parameters
         ----------
         z : array-like
             Redshifts.
-        k_kms : sequence of ndarray
+        k_ikms : sequence of ndarray
             Per-redshift wavenumbers in s/km.
         like_params : mapping, optional
             Scalar values (one point) or columns of shape ``(n_batch,)``.
@@ -196,11 +196,11 @@ class HCD_Model_Rogers(Contaminant):
             One array per redshift: ``(n_k,)`` for one point,
             ``(n_batch, n_k)`` for a batch.
         """
-        z, k_kms = as_redshift_rows(z, k_kms)
+        z, k_ikms = as_redshift_rows(z, k_ikms)
         values, scalar = self.histories(z, like_params, null="exp")
         output = []
         for iz, redshift in enumerate(z):
-            k = k_kms[iz][None, :]
+            k = k_ikms[iz][None, :]
             cont = 1 + values["HCD_const"][:, iz, None] + np.zeros_like(k)
             for it in range(4):
                 a_z = self.a_0[it] * ((1 + redshift) / (1 + self.z_0)) ** self.a_1[it]

@@ -1,0 +1,9 @@
+# CM2026 baseline with the forest_mpg_gp emulator, mirroring
+# cup1d/configs/cm2026/cm2026_base_forestmpggp.yaml (sparse overrides on
+# the maintained CM2026 defaults). Used by lya_interface (Cobaya) for the
+# joint P1D + DESI DR2 BAO fits (Vega template cosmology).
+# Fiducial cosmology of the Vega DR2 template (Planck 2018 without BAO, mnu=0.06).
+fid_cosmo_label: Planck18_noBAO_wnu
+emulator_label: forest_mpg_gp
+# Output folder.
+out_folder: ./DESIY1_QMLE3/global_opt/forest_mpg_gp_noBAO
