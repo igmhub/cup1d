@@ -7,6 +7,38 @@ import numpy as np
 from scipy.optimize import minimize
 
 
+# numerical settings of the inference algorithms used when the configuration
+# does not set them (YAML ``minimizer``, ``errors``, ``mcmc.init_scale``,
+# ``mcmc.init_rms``; Args resolves them from the CM2026 defaults)
+INFERENCE_DEFAULTS = {
+    "minimizer": {"neval": 1000, "chi2_tol": 0.1, "xatol": 1e-6, "max_restarts": None,
+                  "n_bisect": 20},
+    "errors": {"method": "gauss_newton", "step": 1e-4, "flat_prior_curvature": True},
+    "mcmc": {"init_scale": 0.1, "init_rms": 0.01},
+}
+
+
+def inference_setting(args, section, name):
+    """A numerical setting of the inference from the configuration.
+
+    Parameters
+    ----------
+    args : cup1d.configuration.args.Args or None
+        Resolved configuration.
+    section : {"minimizer", "errors", "mcmc"}
+        YAML section.
+    name : str
+        Key of the section.
+
+    Returns
+    -------
+    object
+        ``args.<section>[name]``, or :data:`INFERENCE_DEFAULTS` without it.
+    """
+    values = getattr(args, section, None) or {}
+    return values.get(name, INFERENCE_DEFAULTS[section][name])
+
+
 @dataclass(frozen=True)
 class RestartResult:
     """Outcome of :func:`nelder_mead_restarts`."""

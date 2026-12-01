@@ -22,21 +22,44 @@ k_rebin_factor: 32
 # emulator at every rebinning point. 64: |dchi2| <= 0.0033 on DESI DR1, ~17x
 # faster (convergence_rebin_quadrature).
 n_k_emu: 64
+# Fractional extension of the fine (rebinning) grid beyond the first and last
+# data bin edges: it spans (1 - margin) x the first lower edge to (1 + margin)
+# x the last upper edge, so every bin is fully covered. The emulator is
+# evaluated up to that k (checked against its kmax at setup).
+k_rebin_margin: 0.05
 # With several data sets at the same redshifts (e.g. DESI + high resolution),
 # evaluate the model once per redshift on one fine grid and average it into
 # every data set's bins (cup1d.utils.rebinning.shared_fine_grid). False, or
 # different redshifts: one fine grid per data set.
 shared_k_grid: true
 # Optional lower cut of the measured wavenumber in s/km (DESI DR1,
-# Karacayli2022); null keeps each reader's own cut (DESI: 1e-3 s/km).
+# Karacayli2022); null uses the reader's entry of reader_scale_cuts.
 kmin_ikms: null
 # Optional upper cut of the measured wavenumber in s/km (DESI DR1,
 # Karacayli2022/2024, Walther2018), applied together with the Nyquist rule
-# (the stricter wins); null keeps each reader's own cut (DESI: Nyquist rule).
+# (the stricter wins); null uses the reader's entry of reader_scale_cuts.
 kmax_ikms: null
 # Fraction of the Nyquist wavenumber pi/dv(z) of the 0.8 A DESI pixel kept
-# (DESI DR1, Karacayli2024); null keeps each reader's default (0.5).
+# (DESI DR1, Karacayli2024); null uses the reader's entry of reader_scale_cuts.
 kmax_nyquist_fraction: null
+# Scale cuts of each observational reader used when the three keys above are
+# null (a non-null top-level key replaces the entry for every reader that
+# applies it). DESI DR1 also drops bins whose diagonal covariance is not below
+# max_cov (unmeasured bins). Readers not listed keep their own scale range.
+reader_scale_cuts:
+  DESIY1:
+    kmin_ikms: 0.001
+    kmax_ikms: null
+    kmax_nyquist_fraction: 0.5
+    max_cov: 1000.0
+  Karacayli2024:
+    kmax_ikms: null
+    kmax_nyquist_fraction: 0.5
+  Karacayli2022:
+    kmin_ikms: null
+    kmax_ikms: 0.1
+  Walther2018:
+    kmax_ikms: 1.0
 # Optional explicit P1D measurement filename.
 p1d_fname: null
 # Optional file with the P1D covariance and systematics: null uses p1d_fname,
@@ -50,6 +73,8 @@ path_data: null
 true_cosmo_label: Planck18_wonu
 # IGM settings used to generate synthetic data.
 true_igm:
+  # Pivot redshift z_0 of pivot-type IGM histories.
+  z_0: 3.0
   # Common scaling applied to the model priors.
   priors: 1.0
   # Build the tau_eff prior from the training coverage including the
@@ -75,6 +100,8 @@ true_cont:
   hcd_model_type: new_rogers
   # Pivot redshift of the HCD model (coefficient histories and Rogers+18 templates).
   hcd_z_0: 3.0
+  # Pivot redshift z_0 of pivot-type metal histories (ztype: pivot).
+  metal_z_0: 3.0
   # Metal-contamination model: McDonald (CM2026 templates), SiVid or Kaiser.
   metal_model_type: McDonald
   # True/mock value(s): Amplitude of the Lyman-alpha--SiIII metal contribution.
@@ -209,6 +236,8 @@ true_cont:
   HCD_const_otype: const
 # Instrumental-systematic settings used to generate synthetic data.
 true_syst:
+  # Pivot redshift z_0 of pivot-type resolution histories.
+  z_0: 3.0
   # Resolution correction: exponential (Gaussian kernel) or linear (first order).
   R_form: exponential
   # True/mock value(s): Spectrograph-resolution correction coefficient.
@@ -270,6 +299,19 @@ vary_alphas: false
 cobaya_H0_domain:
 - 65.0
 - 70.0
+# Log-spaced k nodes on which the Cobaya theory LyaCosmology copies CAMB's
+# linear power for every point (lya_interface; up to the kmax of the fiducial
+# LaCE cosmology).
+cobaya_snapshot_nodes: 4096
+# extra_args of Cobaya's CAMB in the generated Cobaya YAML (lya_interface):
+# matter power only and the neutrino treatment of LaCE's CAMB (pivot_scalar
+# and pivot_tensor are added from fid_cosmo_label).
+cobaya_camb_extra_args:
+  WantCls: false
+  Want_CMB: false
+  nonlinear: false
+  neutrino_hierarchy: degenerate
+  num_massive_neutrinos: 1
 
 ## IGM model
 # Names of the intergalactic-medium model parameters.
@@ -280,6 +322,9 @@ igm_params:
 - kF_kms
 # Fiducial IGM model and its free-parameter configuration.
 fid_igm:
+  # Pivot redshift z_0 of pivot-type IGM histories (ztype: pivot), which are
+  # polynomials in ln((1+z)/(1+z_0)).
+  z_0: 3.0
   # Common scaling applied to the model priors.
   priors: 1.0
   # Build the tau_eff prior from the training coverage including the
@@ -362,6 +407,8 @@ fid_cont:
   hcd_model_type: new_rogers
   # Pivot redshift of the HCD model (coefficient histories and Rogers+18 templates).
   hcd_z_0: 3.0
+  # Pivot redshift z_0 of pivot-type metal histories (ztype: pivot).
+  metal_z_0: 3.0
   # Metal-contamination model: McDonald (CM2026 templates), SiVid or Kaiser.
   metal_model_type: McDonald
   # Kaiser model: line pairs with a larger velocity offset (km/s) are left
@@ -656,6 +703,8 @@ fid_cont:
 ## Instrumental systematics
 # Fiducial instrumental-systematic model.
 fid_syst:
+  # Pivot redshift z_0 of pivot-type resolution histories (ztype: pivot).
+  z_0: 3.0
   # Resolution correction: exponential (Gaussian kernel) or linear (first order).
   R_form: exponential
   # Number of free redshift nodes for Spectrograph-resolution correction coefficient.
@@ -682,6 +731,26 @@ syst_data_labels: null
 ic_correction: false
 
 ## Covariance
+# Smooth P1D that scales the relative emulator covariance (penalized cubic
+# spline in (ln k, ln P) per redshift, cup1d.p1ds.smooth_p1d; cached next to
+# the measurement, keyed by these settings).
+smooth_p1d:
+  # Smoothing: this factor times the generalized-cross-validation optimum.
+  lam_factor: 0.3
+  # Iterations of the inverse-variance weights computed from the smooth curve.
+  n_iterations: 4
+  # Running median of log(lambda) over this many redshift bins (1: off).
+  z_median_width: 3
+  # Coarse grid of log10(lambda) for GCV: start, stop, number of points.
+  gcv_grid:
+  - -8.0
+  - 2.0
+  - 41
+  # Half width in log10(lambda) of the bounded refinement about the best grid point.
+  gcv_refine_half_width: 0.25
+# Include ln det C in the log likelihood (both routes; a constant for the
+# fixed covariance, so it does not change the inference).
+include_logdet: false
 # Structure assumed for the observational systematic covariance.
 cov_syst_type: red
 # Emulator covariance representation: full, diagonal, or block.
@@ -721,7 +790,10 @@ cosmo_prior_expansion: 1.25
 nrun_prior_half_width: 0.05
 # Flat prior bounds of the cosmological parameters; null derives As, ns and
 # nrun from the emulator training set (cosmo_prior_nsigma, cosmo_prior_expansion,
-# nrun_prior_half_width).
+# nrun_prior_half_width). Only As, ns (and nrun with a Nyx emulator and
+# vary_alphas) are free today: the ombh2, omch2, mnu and H0 bounds apply
+# whenever one of them is made free (native flat prior, Cobaya prior and the
+# admitted domain of the Cobaya theory); otherwise they have no effect.
 cosmo_priors:
   ombh2:
   - 0.018
@@ -752,6 +824,36 @@ hull_reject: true
 ## Inference
 # Inference configuration used for this analysis.
 fit_type: global_opt
+# Log posterior assigned to rejected points (outside the flat priors, star
+# priors or training hull, non-physical emulator inputs, non-finite
+# predictions). Finite, so the minimizer and emcee treat them as excluded;
+# the Cobaya route returns -inf.
+min_log_like: -1.0e+100
+# Minimizer (Fitter.run_minimizer; the Nelder-Mead restarts are shared with
+# lya_interface's minimize_point).
+minimizer:
+  # Maximum evaluations (and iterations) of each Nelder-Mead run.
+  neval: 1000
+  # Tolerance on -2 ln L: SciPy's fatol and the improvement below which a
+  # restart does not count (two such restarts in a row stop the search).
+  chi2_tol: 0.1
+  # SciPy's xatol in unit-cube coordinates (both tolerances must be met).
+  xatol: 1.0e-06
+  # Maximum number of Nelder-Mead runs; null: no limit.
+  max_restarts: null
+  # Bisection steps of the search for an accepted start when the initial
+  # point is rejected (Fitter.admissible_start).
+  n_bisect: 20
+# Local error estimate at the best fit (Fitter.estimate_mle_errors;
+# lya_interface's estimate_local_errors).
+errors:
+  # gauss_newton, finite_difference or hybrid.
+  method: gauss_newton
+  # Finite-difference step in unit-cube coordinates.
+  step: 0.0001
+  # Add the flat priors as Gaussians of the same variance (curvature 12 in
+  # the unit cube).
+  flat_prior_curvature: true
 # Sampler configuration.
 mcmc:
   # Base seed for MCMC walker initialization; null uses fresh entropy.
@@ -776,6 +878,11 @@ mcmc:
   resume: true
   # Keep one sample for every this many sampler steps.
   thin: 20
+  # Initial walkers: Gaussian with init_scale^2 times the Gauss-Newton
+  # covariance of the best fit (unit cube) ...
+  init_scale: 0.1
+  # ... or, without that covariance, a uniform ball of this width.
+  init_rms: 0.01
 # Initial-condition filename, resolved relative to `path_ic`.
 file_ic: DESIY1_QMLE3_lace_mpg_ic_global.npy
 # Directory containing initial-condition corrections.

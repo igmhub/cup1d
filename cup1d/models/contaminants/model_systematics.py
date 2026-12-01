@@ -33,10 +33,6 @@ class Systematics(object):
         else:
             Gauss_priors = None
 
-        if "z_max" in pars_syst:
-            z_max = pars_syst["z_max"]
-        else:
-            z_max = None
 
         prop_coeffs = {}
         fid_vals = {}

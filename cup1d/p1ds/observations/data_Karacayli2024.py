@@ -9,7 +9,8 @@ from cup1d.p1ds.smooth_p1d import smooth_measurement
 
 class P1D_Karacayli2024(BaseDataP1D):
     """Represent the Karacayli2024 P1D data product."""
-    def __init__(self, diag_cov=False, kmax_nyq=0.5, z_min=2.19, z_max=10, kmax_kms=None):
+    def __init__(self, diag_cov=False, kmax_nyq=0.5, z_min=2.19, z_max=10, kmax_kms=None,
+                 smooth_settings=None):
         """Load the Karacayli et al. (2024) DESI early-data P1D measurement.
 
         Parameters
@@ -28,7 +29,8 @@ class P1D_Karacayli2024(BaseDataP1D):
         """
 
         # read redshifts, wavenumbers, power spectra and covariance matrices
-        z, k, Pk, cov, P1Dsmooth = read_from_file(diag_cov, kmax_nyq, kmax_kms=kmax_kms)
+        z, k, Pk, cov, P1Dsmooth = read_from_file(diag_cov, kmax_nyq, kmax_kms=kmax_kms,
+                                                   smooth_settings=smooth_settings)
 
         super().__init__(
             z, k, Pk, cov, z_min=z_min, z_max=z_max, P1Dsmooth_kms=P1Dsmooth
@@ -37,7 +39,7 @@ class P1D_Karacayli2024(BaseDataP1D):
         return
 
 
-def read_from_file(diag_cov, kmax_nyq, kmax_kms=None):
+def read_from_file(diag_cov, kmax_nyq, kmax_kms=None, smooth_settings=None):
     """Read the Karacayli et al. (2024) P1D and apply a Nyquist-scale cut.
 
     Parameters
@@ -84,7 +86,7 @@ def read_from_file(diag_cov, kmax_nyq, kmax_kms=None):
 
     # smooth P1D for the emulator error, from the whole measurement (before cuts)
     smooth_full = smooth_measurement(
-        fname, data["z"], data["kc"], data["p_final"], np.diag(cov_full)
+        fname, data["z"], data["kc"], data["p_final"], np.diag(cov_full), settings=smooth_settings
     )
 
     zbins = np.unique(data["z"])

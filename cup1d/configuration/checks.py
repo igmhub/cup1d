@@ -83,6 +83,35 @@ def ineffective_options(args):
         out.append(("nrun_prior_half_width", "nrun is not varied"))
     if changed("tau_training_rescalings", "fid_igm") and not args.fid_igm.get("tau_prior_rescalings", False):
         out.append(("fid_igm.tau_training_rescalings", "used only with tau_prior_rescalings: true"))
+    # cosmological prior bounds act only on free parameters
+    from cup1d.likelihood.parameters import set_free_likelihood_parameters
+
+    free = set(set_free_likelihood_parameters(args, emulator_label=args.emulator_label))
+    base_priors = defaults.get("cosmo_priors", {})
+    for name, bounds in (getattr(args, "cosmo_priors", None) or {}).items():
+        if name in free or not _differs(bounds, base_priors.get(name)):
+            continue
+        out.append((f"cosmo_priors.{name}",
+                    f"{name} is not a free parameter (free cosmology: "
+                    f"{', '.join(sorted(free & {'As', 'ns', 'nrun'})) or 'none'}); natively only "
+                    "As, ns (and nrun with a Nyx emulator and vary_alphas) can be free. The "
+                    "bounds are applied (flat prior, Cobaya prior and domain) whenever it is free"))
+    # pivot redshifts act only on pivot-type histories
+    for section, key in (("fid_igm", "z_0"), ("fid_cont", "metal_z_0"), ("fid_cont", "hcd_z_0"),
+                         ("fid_syst", "z_0")):
+        if not changed(key, section):
+            continue
+        values = getattr(args, section, {})
+        families = [name[2:] for name in values if name.startswith("n_")]
+        if section == "fid_igm":
+            families = list(args.igm_params)
+        elif key == "metal_z_0":
+            families = [name for name in families if not name.startswith("HCD")]
+        elif key == "hcd_z_0":
+            families = [name for name in families if name.startswith("HCD")]
+        pivot = [name for name in families if values.get(f"{name}_ztype") == "pivot"]
+        if not pivot and not (key == "hcd_z_0" and values.get("hcd_model_type") == "new_rogers"):
+            out.append((f"{section}.{key}", "no history of this section has ztype: pivot"))
     return out
 
 

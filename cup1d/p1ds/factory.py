@@ -29,6 +29,46 @@ SCALE_CUT_READERS = {
 }
 
 
+# per-reader scale cuts used when the top-level kmin_ikms, kmax_ikms and
+# kmax_nyquist_fraction are null (YAML ``reader_scale_cuts``, where they are
+# set; these are only the fallback for a configuration without that section)
+READER_SCALE_CUTS = {
+    "DESIY1": {"kmin_ikms": 1e-3, "kmax_ikms": None, "kmax_nyquist_fraction": 0.5, "max_cov": 1e3},
+    "Karacayli2024": {"kmax_ikms": None, "kmax_nyquist_fraction": 0.5},
+    "Karacayli2022": {"kmin_ikms": None, "kmax_ikms": 0.1},
+    "Walther2018": {"kmax_ikms": 1.0},
+}
+
+
+def resolved_scale_cuts(args, data_label):
+    """Scale cuts applied by the reader of ``data_label``.
+
+    Parameters
+    ----------
+    args : cup1d.configuration.args.Args
+        Configuration: a non-null top-level ``kmin_ikms``, ``kmax_ikms`` or
+        ``kmax_nyquist_fraction`` replaces the reader's entry of
+        ``reader_scale_cuts`` (which also holds reader-only cuts, e.g.
+        ``max_cov`` of DESI DR1).
+
+    Returns
+    -------
+    dict
+        The cuts of the reader (empty for readers that keep their own range).
+    """
+    for prefix, options in SCALE_CUT_READERS.items():
+        if data_label.startswith(prefix):
+            table = getattr(args, "reader_scale_cuts", None) or READER_SCALE_CUTS
+            cuts = dict(READER_SCALE_CUTS[prefix])
+            cuts.update(table.get(prefix, {}))
+            for option in options:
+                value = getattr(args, option, None)
+                if value is not None:
+                    cuts[option] = value
+            return cuts
+    return {}
+
+
 def scale_cut_options(data_label):
     """Return the scale-cut options applied by the reader of ``data_label``.
 
@@ -101,9 +141,10 @@ def set_p1d(args, data_label, archive=None, theory=None):
         or the label is not implemented.
     """
 
-    # null: each reader keeps its own scale cut (see SCALE_CUT_READERS)
-    kmin_ikms = getattr(args, "kmin_ikms", None)
-    kmax_ikms = getattr(args, "kmax_ikms", None)
+    # top-level cuts, else the reader's entry of reader_scale_cuts
+    cuts = resolved_scale_cuts(args, data_label)
+    # settings of the smooth P1D scaling the emulator covariance
+    smooth_settings = getattr(args, "smooth_p1d", None)
 
     if (
         data_label.startswith("mpg")
@@ -194,19 +235,20 @@ def set_p1d(args, data_label, archive=None, theory=None):
     elif data_label == "Ravoux2023":
         data = data_Ravoux2023.P1D_Ravoux2023(z_min=args.z_min, z_max=args.z_max)
     elif data_label == "Karacayli2024":
-        fraction = getattr(args, "kmax_nyquist_fraction", None)
         data = data_Karacayli2024.P1D_Karacayli2024(
             z_min=args.z_min,
             z_max=args.z_max,
-            kmax_nyq=0.5 if fraction is None else fraction,
-            kmax_kms=kmax_ikms,
+            kmax_nyq=cuts["kmax_nyquist_fraction"],
+            kmax_kms=cuts["kmax_ikms"],
+            smooth_settings=smooth_settings,
         )
     elif data_label == "Karacayli2022":
         # The HIRES reader applies its scale selection before constructing the
         # per-redshift and full covariance arrays, keeping them consistent.
         data = data_Karacayli2022.P1D_Karacayli2022(
-            kmax_kms=0.1 if kmax_ikms is None else kmax_ikms,
-            kmin_kms=kmin_ikms,
+            kmax_kms=cuts["kmax_ikms"],
+            kmin_kms=cuts["kmin_ikms"],
+            smooth_settings=smooth_settings,
             z_min=args.z_min,
             z_max=args.z_max,
         )
@@ -214,7 +256,8 @@ def set_p1d(args, data_label, archive=None, theory=None):
         data = data_Walther2018.P1D_Walther2018(
             z_min=args.z_min,
             z_max=args.z_max,
-            kmax_kms=1.0 if kmax_ikms is None else kmax_ikms,
+            kmax_kms=cuts["kmax_ikms"],
+            smooth_settings=smooth_settings,
         )
     elif data_label.startswith("DESIY1"):
         data = data_DESIY1.P1D_DESIY1(
@@ -225,9 +268,11 @@ def set_p1d(args, data_label, archive=None, theory=None):
             p1d_fname=args.p1d_fname,
             cov_fname=getattr(args, "p1d_cov_fname", None),
             data_bias=args.data_bias,
-            kmin_ikms=kmin_ikms,
-            kmax_ikms=kmax_ikms,
-            kmax_nyquist_fraction=getattr(args, "kmax_nyquist_fraction", None),
+            kmin_ikms=cuts["kmin_ikms"],
+            kmax_ikms=cuts["kmax_ikms"],
+            kmax_nyquist_fraction=cuts["kmax_nyquist_fraction"],
+            max_cov=cuts["max_cov"],
+            smooth_settings=smooth_settings,
         )
     else:
         raise ValueError(f"data_label {data_label} not implemented")

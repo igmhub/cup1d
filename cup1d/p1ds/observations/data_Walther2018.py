@@ -11,7 +11,7 @@ class P1D_Walther2018(BaseDataP1D):
     velocity-space P1D data-container interface.
     """
 
-    def __init__(self, kmax_kms=1.0, z_min=0, z_max=10, diag_cov=True):
+    def __init__(self, kmax_kms=1.0, z_min=0, z_max=10, diag_cov=True, smooth_settings=None):
         """Load the Walther et al. (2018) P1D measurement.
 
         Parameters
@@ -29,7 +29,7 @@ class P1D_Walther2018(BaseDataP1D):
         # kmax_kms = 0.2
 
         # read redshifts, wavenumbers, power spectra and covariance matrices
-        res = read_from_file(kmax_kms, diag_cov=diag_cov)
+        res = read_from_file(kmax_kms, diag_cov=diag_cov, smooth_settings=smooth_settings)
 
         (
             zs,
@@ -66,7 +66,7 @@ class P1D_Walther2018(BaseDataP1D):
         return
 
 
-def read_from_file(kmax_kms, diag_cov=True):
+def read_from_file(kmax_kms, diag_cov=True, smooth_settings=None):
     """Read and scale-cut the Walther et al. (2018) P1D tables.
 
     Parameters
@@ -107,7 +107,6 @@ def read_from_file(kmax_kms, diag_cov=True):
 
     # store unique values of redshift and wavenumber
     z_unique = np.unique(zs_raw)
-    Nz = len(z_unique)
 
     # divide by wavenumber and multiply by pi to get flux power (and error)
     P1D_kms_raw = inkPk / k_ikms_raw * np.pi
@@ -115,7 +114,7 @@ def read_from_file(kmax_kms, diag_cov=True):
 
     # smooth P1D for the emulator error, from the whole measurement (before cuts)
     P1Dsmooth_kms_raw = smooth_measurement(
-        p1d_file, zs_raw, k_ikms_raw, P1D_kms_raw, err_P1D_kms_raw**2
+        p1d_file, zs_raw, k_ikms_raw, P1D_kms_raw, err_P1D_kms_raw**2, settings=smooth_settings
     )
 
     zs = []

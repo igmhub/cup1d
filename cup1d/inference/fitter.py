@@ -9,7 +9,7 @@ from threadpoolctl import threadpool_limits
 import numpy as np
 from cup1d.utils.provenance import code_versions
 from cup1d.utils.warn_once import warn_once
-from cup1d.inference.minimize import nelder_mead_restarts
+from cup1d.inference.minimize import inference_setting, nelder_mead_restarts
 from lace.cosmo.parameters import COSMOLOGY_PARAMETERS
 from mpi4py import MPI
 
@@ -27,38 +27,6 @@ from cup1d.utils.various_dicts import (
     blob_strings,
     blob_strings_orig,
 )
-
-
-# numerical settings of the inference algorithms used when the configuration
-# does not set them (YAML ``minimizer``, ``errors``, ``mcmc.init_scale``,
-# ``mcmc.init_rms``; Args resolves them from the CM2026 defaults)
-INFERENCE_DEFAULTS = {
-    "minimizer": {"neval": 1000, "chi2_tol": 0.1, "xatol": 1e-6, "max_restarts": None,
-                  "n_bisect": 20},
-    "errors": {"method": "gauss_newton", "step": 1e-4, "flat_prior_curvature": True},
-    "mcmc": {"init_scale": 0.1, "init_rms": 0.01},
-}
-
-
-def inference_setting(args, section, name):
-    """A numerical setting of the inference from the configuration.
-
-    Parameters
-    ----------
-    args : cup1d.configuration.args.Args or None
-        Resolved configuration.
-    section : {"minimizer", "errors", "mcmc"}
-        YAML section.
-    name : str
-        Key of the section.
-
-    Returns
-    -------
-    object
-        ``args.<section>[name]``, or :data:`INFERENCE_DEFAULTS` without it.
-    """
-    values = getattr(args, section, None) or {}
-    return values.get(name, INFERENCE_DEFAULTS[section][name])
 
 
 def default_n_threads(n_free=2):
@@ -853,7 +821,7 @@ class Fitter(object):
         compressed-cosmology covariance as ``mle_*`` attributes.
         """
 
-        args = getattr(self.like, "args", None)
+        args = getattr(getattr(self, "like", None), "args", None)
         if hessian_step is None:
             hessian_step = inference_setting(args, "errors", "step")
         if method is None:
@@ -1413,7 +1381,7 @@ class Fitter(object):
             If neither target point is accepted.
         """
         if n_bisect is None:
-            n_bisect = int(inference_setting(getattr(self.like, "args", None), "minimizer", "n_bisect"))
+            n_bisect = int(inference_setting(getattr(getattr(self, "like", None), "args", None), "minimizer", "n_bisect"))
         cube = np.asarray(cube, dtype=float)
         igm_names = {name for model in self.like.theory.model_igm.models.values()
                      for name in model.get_parameters()}
@@ -1536,7 +1504,7 @@ class Fitter(object):
                     fun = lambda x: log_func_minimize(x, ind_fix=ind_fix, pfix=pfix)
                     return fun
 
-        args = getattr(self.like, "args", None)
+        args = getattr(getattr(self, "like", None), "args", None)
         if neval is None:
             neval = int(inference_setting(args, "minimizer", "neval"))
         if chi2_tol is None:
@@ -1761,7 +1729,7 @@ class Fitter(object):
             Shape ``(nwalkers, ndim)``, reflected into the unit cube.
         """
 
-        args = getattr(self.like, "args", None)
+        args = getattr(getattr(self, "like", None), "args", None)
         if rms is None:
             rms = float(inference_setting(args, "mcmc", "init_rms"))
         if scale is None:
@@ -2030,7 +1998,7 @@ class Fitter(object):
             path and loader (for information and to detect later changes).
         """
 
-        args = getattr(self.like, "args", None)
+        args = getattr(getattr(self, "like", None), "args", None)
         config_path = getattr(args, "config_path", None)
         return {
             "config": args.to_config(),

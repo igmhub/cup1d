@@ -26,7 +26,7 @@ class InvalidPrediction(ValueError):
     Raised by the packing of requested predictions (:func:`project_fused`,
     :func:`emulate_request`); the Cobaya theory of lya_interface turns it into
     a rejected point (as native cup1d maps such a point to its posterior
-    floor), unlike other ``ValueError``\ s, which are configuration errors.
+    floor), unlike other ``ValueError`` exceptions, which are configuration errors.
     """
 
 

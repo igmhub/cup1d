@@ -11,7 +11,6 @@ from cup1d.emulator.factory import check_emulator_k_range
 from cup1d.theory.emulator_inputs import admissible_inputs
 
 from cup1d.utils.utils import split_string
-from cup1d.utils.utils import get_path_repo
 from cup1d.utils import blinding
 from cup1d.utils import ic_files
 from cup1d.utils.warn_once import numpy_errors_once
@@ -665,6 +664,11 @@ class Likelihood(object):
                 parameter["min_value"], parameter["max_value"] = (
                     free_param_limits[index]
                 )
+            if not (np.isfinite(parameter["min_value"]) and np.isfinite(parameter["max_value"])):
+                raise ValueError(
+                    f"free parameter {name} has no flat prior bounds: set cosmo_priors.{name} "
+                    "in the configuration"
+                )
             self.free_params[name] = parameter
 
         self.free_param_names = list(self.free_params)
@@ -716,7 +720,6 @@ class Likelihood(object):
         for key in primary_data.truth["igm"]:
             if key not in self.theory.model_igm.fid_igm:
                 continue
-            lenz = self.theory.model_igm.fid_igm[key].shape[0]
             if (
                 np.allclose(
                     np.array(primary_data.truth["igm"][key])[mask_z],
@@ -793,7 +796,6 @@ class Likelihood(object):
             "mnu": sim_cosmo.get_mnu(),
         }
 
-        blob_params = ["Delta2_star", "n_star", "alpha_star"]
         blob = self.theory.fid_cosmo["linP_params"]
 
         self.fid["igm"] = self.theory.model_igm.fid_igm
@@ -1588,8 +1590,7 @@ class Likelihood(object):
         union_call = self._union_emulator_call
         if self.theory.star_priors is None and not (self.theory.use_hull and apply_hull):
             # physical inputs only (Theory.is_admissible), for all rows at once
-            ok = admissible_inputs({name: np.atleast_2d(values) for name, values in union_call.items()},
-                                   self.theory.emulator.emu_params)
+            ok = admissible_inputs({name: np.atleast_2d(values) for name, values in union_call.items()})
             return np.broadcast_to(ok, (n_batch,)).copy()
         z_union = self._union_emulator_grid()[0]
         blobs = next(iter(emulator_inputs.values()))[2]

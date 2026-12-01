@@ -13,7 +13,7 @@ from scipy.linalg import cho_solve
 from cup1d.utils.rebinning import K_REBIN_MARGIN, Rebinning
 
 from cup1d.models.observation import apply_observation_model, apply_resolution, dataset_nuisance, without_resolution
-from cup1d.theory.projection import PredictionGroup, PredictionRequest
+from cup1d.theory.projection import InvalidPrediction, PredictionGroup, PredictionRequest
 
 
 @dataclass(frozen=True)
@@ -192,6 +192,8 @@ class ExternalP1DLikelihood:
         ValueError
             If request identity, dataset keys, row counts, or row shapes do
             not satisfy the prediction contract.
+        InvalidPrediction
+            If a raw prediction is not finite (a rejected point).
         """
         if context.request_id != self.request.identity or set(p1d_lya_kms) != set(self.data):
             raise ValueError("prediction request identity or dataset mismatch")
@@ -206,8 +208,10 @@ class ExternalP1DLikelihood:
             rows = []
             for k, power in zip(group.k_ikms, p1d_lya_kms[group.identifier]):
                 power = np.asarray(power, dtype=float)
-                if power.shape != (len(k),) or not np.all(np.isfinite(power)):
-                    raise ValueError("malformed or non-finite external prediction")
+                if power.shape != (len(k),):
+                    raise ValueError("malformed external prediction")
+                if not np.all(np.isfinite(power)):
+                    raise InvalidPrediction("non-finite external prediction")
                 rows.append(power)
             zs = np.asarray(group.redshifts)
             k_rows = [np.asarray(k) for k in group.k_ikms]
@@ -243,9 +247,19 @@ class ExternalP1DLikelihood:
         -------
         LikelihoodResult
             Log likelihood, data chi-squared, optional log determinant,
-            number of data points, and validity flag.
+            number of data points, and validity flag. A prediction that is
+            not finite, before or after the observation model, gives
+            ``valid=False`` and ``loglike = -inf`` (a rejected point, as the
+            posterior floor of native cup1d); malformed input raises.
         """
-        predictions = self.apply_observation_model(p1d_lya_kms, context, nuisance_parameters, metal_moments)
+        rejected = LikelihoodResult(-np.inf, np.inf, 0.0, 0, False)
+        try:
+            predictions = self.apply_observation_model(p1d_lya_kms, context, nuisance_parameters,
+                                                       metal_moments)
+        except InvalidPrediction:
+            return rejected
+        if not all(np.all(np.isfinite(row)) for rows in predictions.values() for row in rows):
+            return rejected
         chi2, logdet, ndata = 0.0, 0.0, 0
         chi2_by_dataset, ndata_by_dataset = {}, {}
         for key, dataset in self.data.items():

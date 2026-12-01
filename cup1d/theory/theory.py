@@ -783,7 +783,7 @@ class Theory:
         bool
             ``False`` if the point is rejected.
         """
-        if not admissible_inputs(emu_call, self.emulator.emu_params):
+        if not admissible_inputs(emu_call):
             return False
         if self.star_priors is not None:
             star = None
@@ -865,38 +865,23 @@ class Theory:
         cosmology = self.fid_cosmo["cosmo"]
         background = cosmology.get_background_params()
         primordial = cosmology.get_primordial_params()
-        params = [
-            make_parameter(
-                "ombh2", *self.cosmo_priors["ombh2"], background["ombh2"]
-            ),
-            make_parameter(
-                "omch2", *self.cosmo_priors["omch2"], background["omch2"]
-            ),
-            make_parameter(
-                "As",
-                self.cosmo_priors["As"][0],
-                self.cosmo_priors["As"][1],
-                primordial["As"],
-            ),
-            make_parameter(
-                "ns",
-                self.cosmo_priors["ns"][0],
-                self.cosmo_priors["ns"][1],
-                primordial["ns"],
-            ),
-            make_parameter(
-                "mnu",
-                *self.cosmo_priors["mnu"],
-                self.fid_cosmo["cosmo"].background_params["mnu"],
-            ),
-            make_parameter(
-                "nrun",
-                self.cosmo_priors["nrun"][0],
-                self.cosmo_priors["nrun"][1],
-                primordial["nrun"],
-            ),
-            make_parameter("H0", *self.cosmo_priors["H0"], cosmology.get_H0()),
-        ]
+        def bounds(name):
+            # YAML cosmo_priors (As, ns, nrun: derived from the training set
+            # unless set); a null entry gives undefined (NaN) bounds, which
+            # Likelihood.set_free_parameters refuses for a free parameter
+            value = self.cosmo_priors.get(name)
+            return (np.nan, np.nan) if value is None else (float(value[0]), float(value[1]))
+
+        fiducial = {
+            "ombh2": background["ombh2"],
+            "omch2": background["omch2"],
+            "As": primordial["As"],
+            "ns": primordial["ns"],
+            "mnu": self.fid_cosmo["cosmo"].background_params["mnu"],
+            "nrun": primordial["nrun"],
+            "H0": cosmology.get_H0(),
+        }
+        params = [make_parameter(name, *bounds(name), value) for name, value in fiducial.items()]
 
         for model in self.model_igm.models:
             for par in self.model_igm.models[model].get_parameters():
@@ -925,3 +910,61 @@ class Theory:
                 )
 
         return parameters
+
+
+# cosmological parameters whose admitted domain is declared to the Cobaya
+# theory of lya_interface (the background and the running)
+DOMAIN_PARAMETERS = ("H0", "ombh2", "omch2", "mnu", "nnu", "omk", "nrun")
+
+
+def cosmology_domain(cosmo, cosmo_priors, free_parameters, admitted=None):
+    """Admitted range of every cosmological parameter of the P1D model.
+
+    The rule of native cup1d, shared with the Cobaya theory of lya_interface
+    (``cosmology_domain``, written by its generator): a free parameter is
+    admitted within its flat prior (``cosmo_priors``, as
+    :meth:`Theory.get_parameters`), a fixed one only at its fiducial value.
+    ``admitted`` widens fixed parameters that another component may vary
+    (YAML ``cobaya_H0_domain``: H0 of a joint fit with BAO), always
+    including the fiducial value. Natively the flat priors enforce the same
+    bounds.
+
+    Parameters
+    ----------
+    cosmo : lace.cosmo.base_cosmology.BaseCosmology
+        Fiducial cosmology (``fid_cosmo_label``).
+    cosmo_priors : mapping
+        Flat prior bounds (``Theory.cosmo_priors`` or YAML ``cosmo_priors``).
+    free_parameters : iterable of str
+        Free parameters of the fit.
+    admitted : mapping, optional
+        ``{name: (low, high)}`` for fixed parameters varied by other
+        components.
+
+    Returns
+    -------
+    dict
+        ``{name: [low, high]}`` for every name of :data:`DOMAIN_PARAMETERS`.
+
+    Raises
+    ------
+    ValueError
+        If a free parameter has no prior bounds.
+    """
+    free = set(free_parameters)
+    values = {**cosmo.get_background_params(), **cosmo.get_primordial_params()}
+    values["H0"] = cosmo.get_H0() if hasattr(cosmo, "get_H0") else values["H0"]
+    domain = {}
+    for name in DOMAIN_PARAMETERS:
+        fiducial = float(values[name])
+        if name in free:
+            bounds = (cosmo_priors or {}).get(name)
+            if bounds is None:
+                raise ValueError(f"free parameter {name} has no cosmo_priors bounds")
+            domain[name] = [float(bounds[0]), float(bounds[1])]
+        elif admitted and name in admitted:
+            low, high = (float(v) for v in admitted[name])
+            domain[name] = [min(low, fiducial), max(high, fiducial)]
+        else:
+            domain[name] = [fiducial, fiducial]
+    return domain

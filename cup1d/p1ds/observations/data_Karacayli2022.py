@@ -6,7 +6,7 @@ from cup1d.p1ds.smooth_p1d import smooth_measurement
 
 class P1D_Karacayli2022(BaseDataP1D):
     """Represent the Karacayli2022 P1D data product."""
-    def __init__(self, kmax_kms=0.1, z_min=0, z_max=10, kmin_kms=None):
+    def __init__(self, kmax_kms=0.1, z_min=0, z_max=10, kmin_kms=None, smooth_settings=None):
         """Load the conservative Karacayli et al. (2022) P1D product.
 
         Parameters
@@ -25,7 +25,7 @@ class P1D_Karacayli2022(BaseDataP1D):
         # kmax_kms = 0.07
 
         # read redshifts, wavenumbers, power spectra and covariance matrices
-        res = read_from_file(kmax_kms, kmin_kms=kmin_kms)
+        res = read_from_file(kmax_kms, kmin_kms=kmin_kms, smooth_settings=smooth_settings)
 
         (
             zs,
@@ -62,7 +62,7 @@ class P1D_Karacayli2022(BaseDataP1D):
         return
 
 
-def read_from_file(kmax_kms, kmin_kms=None):
+def read_from_file(kmax_kms, kmin_kms=None, smooth_settings=None):
     """Read and scale-cut the Karacayli et al. (2022) P1D measurement.
 
     Parameters
@@ -106,6 +106,7 @@ def read_from_file(kmax_kms, kmin_kms=None):
         k_ikms_raw,
         P1D_kms_raw,
         np.diag(cov_raw),
+        settings=smooth_settings,
     )
 
     zs = []

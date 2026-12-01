@@ -250,6 +250,8 @@ class P1D_DESIY1(BaseDataP1D):
         kmax_ikms=None,
         kmax_nyquist_fraction=None,
         pixel_width_A=DESI_PIXEL_WIDTH_A,
+        max_cov=1e3,
+        smooth_settings=None,
     ):
         """Load a DESI DR1 velocity-space P1D measurement.
 
@@ -282,6 +284,11 @@ class P1D_DESIY1(BaseDataP1D):
         pixel_width_A : float, default: 0.8
             Wavelength pixel width of the DESI spectra in Angstrom, which sets
             ``dv(z)`` (:data:`cup1d.constants.DESI_PIXEL_WIDTH_A`).
+        max_cov : float, default: 1e3
+            Bins whose diagonal covariance is not below it are dropped
+            (unmeasured bins; YAML ``reader_scale_cuts.DESIY1.max_cov``).
+        smooth_settings : mapping, optional
+            Settings of the smooth P1D (YAML ``smooth_p1d``).
         """
 
         if p1d_fname is None:
@@ -303,6 +310,8 @@ class P1D_DESIY1(BaseDataP1D):
                    else kmax_nyquist_fraction),
             kmax=kmax_ikms,
             pixel_width_A=pixel_width_A,
+            max_cov=max_cov,
+            smooth_settings=smooth_settings,
         )
         (
             zs,
@@ -350,6 +359,7 @@ def read_from_file(
     data_bias=1.0,
     kmax=None,
     pixel_width_A=DESI_PIXEL_WIDTH_A,
+    smooth_settings=None,
 ):
     """Read and quality-filter a DESI DR1 P1D FITS data product.
 
@@ -457,7 +467,7 @@ def read_from_file(
 
     # smooth P1D for the emulator error, from the whole measurement (before cuts)
     P1Dsmooth_kms_raw = smooth_measurement(
-        p1d_fname, zs_raw, k_ikms_raw, P1D_kms_raw, diag_cov_raw
+        p1d_fname, zs_raw, k_ikms_raw, P1D_kms_raw, diag_cov_raw, settings=smooth_settings
     )
 
     z_unique = np.unique(zs_raw)
