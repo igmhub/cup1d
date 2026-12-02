@@ -317,62 +317,78 @@ class Emulator:
 
 
 def check_emulator_k_range(emulator, rows, dkms_diMpc):
-    """Check the wavenumbers at which the emulator is evaluated against its training.
+    """Check the wavenumbers of the data and of the evaluation grids against training.
 
     The one setup check of native cup1d
     (:class:`cup1d.likelihood.likelihood.Likelihood`) and of the Cobaya theory
-    of lya_interface. ``rows`` are the grids on which the theory is evaluated
-    before the rebinning onto the data bins (the fine grid of
-    :class:`cup1d.utils.rebinning.Rebinning`, ``k_rebin_factor`` points per
-    bin from ``(1 - k_rebin_margin)`` times the first lower bin edge to
-    ``(1 + k_rebin_margin)`` times the last upper edge; with ``n_k_emu`` the
-    emulator grid spans exactly the same range), converted to 1/Mpc with the
-    fiducial ``M(z)``.
+    of lya_interface. The theory is evaluated on grids that extend beyond the
+    data bins (the fine grid of :class:`cup1d.utils.rebinning.Rebinning`,
+    ``k_rebin_factor`` points per bin from ``(1 - k_rebin_margin)`` times the
+    first lower bin edge to ``(1 + k_rebin_margin)`` times the last upper
+    edge). Wavenumbers are converted to 1/Mpc with the fiducial ``M(z)``.
 
     Parameters
     ----------
     emulator : Emulator or object
         Emulator (wrapped by :func:`as_emulator`) with
         :attr:`Emulator.kmin_iMpc` and :attr:`Emulator.kmax_iMpc`.
-    rows : iterable of (str, float, array_like)
-        ``(data set, redshift, k_ikms)`` of every evaluated grid (s/km).
+    rows : iterable of tuple
+        ``(data set, redshift, k_ikms_grid)`` or
+        ``(data set, redshift, k_ikms_grid, k_ikms_data)``: the evaluated
+        grid and, optionally, the data bins (s/km). Without data bins the
+        grid is taken as the data.
     dkms_diMpc : callable
         ``dkms_diMpc(z)``: fiducial ``M(z) = H(z)/(1+z)`` in km/s/Mpc.
 
     Raises
     ------
     ValueError
-        If a grid reaches above the largest training wavenumber (listing the
+        If a data bin lies above the largest training wavenumber (listing the
         data sets and redshifts); cut the data at smaller k (``kmax_ikms``).
 
     Warns
     -----
     UserWarning
-        Once (MPI rank 0), if a grid reaches below the smallest training
-        wavenumber: the emulator is assumed to extrapolate to large scales.
+        Once (MPI rank 0) each: if only the evaluation grid around the last
+        data bins reaches above the largest training wavenumber (the emulator
+        extrapolates a little there), and if a grid reaches below the smallest
+        one (the emulator is assumed to extrapolate to large scales).
     """
+    from cup1d.utils.warn_once import warn_once
+
     emulator = as_emulator(emulator)
     kmin, kmax = emulator.kmin_iMpc, emulator.kmax_iMpc
-    above, below = [], []
-    for key, z, k_ikms in rows:
-        k_ikms = np.asarray(k_ikms, dtype=float)
+    data_above, grid_above, below = [], [], []
+    for row in rows:
+        key, z, k_grid = row[:3]
+        k_grid = np.asarray(k_grid, dtype=float)
+        k_data = np.asarray(row[3], dtype=float) if len(row) > 3 else k_grid
         conversion = float(np.asarray(dkms_diMpc(z)).reshape(-1)[0])
-        low, high = float(k_ikms.min()) * conversion, float(k_ikms.max()) * conversion
-        if kmax is not None and high > kmax:
-            above.append(f"{key} z={z:.2f}: k = {high:.3f}/Mpc")
+        low = float(k_grid.min()) * conversion
+        high_grid, high_data = float(k_grid.max()) * conversion, float(k_data.max()) * conversion
+        if kmax is not None and high_data > kmax:
+            data_above.append(f"{key} z={z:.2f}: data k = {high_data:.3f}/Mpc")
+        elif kmax is not None and high_grid > kmax:
+            grid_above.append(f"{key} z={z:.2f}: grid k = {high_grid:.3f}/Mpc "
+                              f"(data k = {high_data:.3f}/Mpc)")
         if kmin is not None and low < kmin:
             below.append(f"{key} z={z:.2f}: k = {low:.4f}/Mpc")
-    if above:
+    if data_above:
         raise ValueError(
-            f"the emulator {emulator.label} would be evaluated above its training range "
-            f"(kmax = {kmax}/Mpc; largest k of the evaluation grid, which reaches "
-            "(1 + k_rebin_margin) times the last bin edge, with the fiducial M(z)): "
-            + "; ".join(above)
+            f"the data reach above the training range of the emulator {emulator.label} "
+            f"(kmax = {kmax}/Mpc, with the fiducial M(z)): " + "; ".join(data_above)
             + ". Cut the data at smaller k (kmax_ikms) or use another emulator."
         )
+    if grid_above:
+        warn_once(
+            f"the evaluation grid around the last data bins reaches above the training "
+            f"range of the emulator {emulator.label} (kmax = {kmax}/Mpc): it extrapolates "
+            "a little there before the rebinning onto the data bins (the data themselves "
+            "are inside; reduce k_rebin_margin or kmax_ikms to avoid it): "
+            + "; ".join(grid_above),
+            key=("emulator-above-kmax-grid", emulator.label),
+        )
     if below:
-        from cup1d.utils.warn_once import warn_once
-
         warn_once(
             f"the emulator {emulator.label} is evaluated below its smallest training "
             f"wavenumber (kmin = {kmin}/Mpc) and extrapolates there (assumed valid on "

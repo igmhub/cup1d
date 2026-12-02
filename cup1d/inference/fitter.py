@@ -749,9 +749,13 @@ class Fitter(object):
         def predict(point):
             """Rebinned P1D at a point of the Hessian coordinates."""
             parameters = self.parameters_from_sampling_point(hessian_to_cube(point))
-            result = self.like.get_p1d_kms(parameters)
+            # no training-hull check: a best fit near the hull edge has
+            # finite-difference steps just outside it, where the emulator is
+            # smooth (only the model derivatives are needed here)
+            result = self.like.get_p1d_kms(parameters, apply_hull=False)
             if result is None:
-                raise ValueError("cannot estimate errors outside the emulator domain")
+                raise ValueError("cannot estimate errors: a finite-difference step is "
+                                 "rejected by the star priors")
             return result[0]
 
         # J^T C^-1 J with the covariance blocks the likelihood uses (the full
@@ -1538,7 +1542,7 @@ class Fitter(object):
                 method="Nelder-Mead",
                 bounds=((0.0, 1.0),) * len(ind_free),
                 options={
-                    "fatol": chi2_tol,  # fatol and xatol are both evaluated
+                    "fatol": 0.5 * chi2_tol,  # on -log P: chi2_tol in -2 log P
                     "xatol": xatol,  # needed to reach the good convergence
                     "maxiter": neval,
                     "maxfev": neval,
@@ -1751,7 +1755,48 @@ class Fitter(object):
         # would freeze a coordinate under the stretch move)
         p0 = np.abs(p0)
         p0 = np.where(p0 > 1.0, 2.0 - p0, p0)
-        return np.clip(p0, 1e-9, 1 - 1e-9)
+        p0 = np.clip(p0, 1e-9, 1 - 1e-9)
+        if pini is not None and getattr(self, "like", None) is not None:
+            p0 = self._admissible_walkers(p0, centre)
+        return p0
+
+    def _admissible_walkers(self, p0, centre, max_rounds=30):
+        """Move walkers rejected by the posterior towards an accepted centre.
+
+        Walkers drawn around a best fit near the edge of the training hull (or
+        of the star priors) can start where the posterior is the floor
+        ``min_log_like``, from which emcee's stretch move cannot recover. Each
+        round pulls the rejected walkers halfway towards ``centre`` (the best
+        fit, which is accepted), keeping them distinct.
+
+        Parameters
+        ----------
+        p0 : ndarray, shape (nwalkers, ndim)
+            Initial unit-cube positions.
+        centre : ndarray, shape (ndim,)
+            Accepted point.
+        max_rounds : int, default=30
+            Halving rounds (``2**-30`` of the initial offset at most).
+
+        Returns
+        -------
+        ndarray
+            Positions with an accepted posterior (or the last round's).
+        """
+        p0 = np.array(p0, dtype=float)
+        floor = self.like.min_log_like
+        for round_ in range(max_rounds):
+            log_post = np.array([row[0] for row in self.log_prob_and_blobs_batch(p0)])
+            rejected = ~(log_post > floor)
+            if not np.any(rejected):
+                if round_:
+                    self.print(f"moved rejected initial walkers towards the best fit "
+                               f"({round_} halving rounds)")
+                return p0
+            p0[rejected] = centre + 0.5 * (p0[rejected] - centre)
+        warn_once(f"{int(rejected.sum())} initial walkers are still rejected by the "
+                  "posterior after moving them towards the best fit", key="rejected-walkers")
+        return p0
 
     def get_chain(self, cube=True, extra_nburn=0, delta_lnprob_cut=None, collapse=True):
         """Return retained sampler points, log posterior values, and blobs.

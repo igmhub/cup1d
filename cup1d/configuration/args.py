@@ -44,7 +44,7 @@ class Args:
     Every analysis choice originates in YAML: the CM2026 defaults file
     (``configs/cm2026/cm2026_defaults.yaml``, or the synthetic one) merged
     with the user's overrides. This includes the modelling tables of each
-    model section (``fiducial_values``, ``null_values``, ``flat_priors``,
+    model section (``fiducial_values``, ``fixed_values``, ``flat_priors``,
     ``const_otype_defaults``) and the broad cosmological prior limits
     (``cosmo_priors``).
     """
@@ -52,9 +52,9 @@ class Args:
     # Every modelling table (flat priors, fiducial and null values, linear-otype
     # defaults, cosmological prior limits) comes from the defaults YAML:
     # ``fid_igm``/``fid_cont``/``fid_syst`` keys ``fiducial_values``,
-    # ``null_values``, ``flat_priors`` and ``const_otype_defaults``, and the
+    # ``fixed_values``, ``flat_priors`` and ``const_otype_defaults``, and the
     # top-level ``cosmo_priors``. Args holds no physics tables.
-    _TABLE_KEYS = ("fiducial_values", "null_values", "flat_priors", "const_otype_defaults")
+    _TABLE_KEYS = ("fiducial_values", "fixed_values", "flat_priors", "const_otype_defaults")
 
     def __init__(self, synthetic=False, **options):
         """Resolve CM2026 defaults and programmatic overrides.
@@ -73,7 +73,11 @@ class Args:
         This constructor does not read a YAML file. Use :meth:`from_yaml` or
         :meth:`from_variation` for file-backed configurations.
         """
-        from cup1d.configuration.loader import apply_overrides, restore_runtime_types
+        from cup1d.configuration.loader import (
+            apply_overrides,
+            rename_legacy_keys,
+            restore_runtime_types,
+        )
         from cup1d.configuration import (
             make_cm2026_defaults,
             make_cm2026_synth_defaults,
@@ -83,6 +87,7 @@ class Args:
         # Set by _from_overrides, whose options are an already-resolved
         # configuration including derived keys; unknown keys were checked then.
         warn_unknown = not options.pop("_resolved", False)
+        options = rename_legacy_keys(options)
         self.synthetic = synthetic
         factory = make_cm2026_synth_defaults if synthetic else make_cm2026_defaults
         defaults = factory()
@@ -121,8 +126,8 @@ class Args:
         -------
         dict
         """
-        nulls = section.get("null_values", {})
-        return {key[2:]: [0, nulls.get(key[2:], 0.0)] for key in section if key.startswith("n_")}
+        fixed = section.get("fixed_values", {})
+        return {key[2:]: [0, fixed.get(key[2:], 0.0)] for key in section if key.startswith("n_")}
 
     # settings derived from the machine, re-derived wherever a configuration is read
     _MACHINE_KEYS = ("path_ic",)
@@ -199,7 +204,7 @@ class Args:
 
         A family without an explicit value in its section takes its
         ``fiducial_values`` entry when it has free nodes and its
-        ``null_values`` entry otherwise (``const_otype_defaults`` for linear
+        ``fixed_values`` entry otherwise (``const_otype_defaults`` for linear
         histories).
         """
 
@@ -207,7 +212,7 @@ class Args:
         for section, names in sections.items():
             values = getattr(self, section)
             fiducials = values.get("fiducial_values", {})
-            nulls = values.get("null_values", {})
+            fixed = values.get("fixed_values", {})
             for name in names:
                 n_nodes = values.get(f"n_{name}", 0)
                 if name in values:
@@ -217,9 +222,9 @@ class Args:
                     continue
                 linear = self._const_otype_defaults(values, name)
                 if linear is not None:
-                    reference = linear["fiducial"] if n_nodes > 0 else linear["null"]
+                    reference = linear["fiducial"] if n_nodes > 0 else linear["fixed"]
                 else:
-                    table, label = (fiducials, "fiducial_values") if n_nodes > 0 else (nulls, "null_values")
+                    table, label = (fiducials, "fiducial_values") if n_nodes > 0 else (fixed, "fixed_values")
                     if name not in table:
                         raise ValueError(f"{section}.{label} has no entry for {name}")
                     reference = table[name]

@@ -52,4 +52,4 @@ Every quadratic form uses the Cholesky factor of the covariance
 (``lya_interface.likelihoods.cup1d``) and refuses implicitly blinded exports
 of provider-derived cosmological diagnostics. :doc:`likelihood_evaluation`
 describes the native evaluation this route reproduces; lya_interface's
-``docs/likelihood_evaluation.md`` the Cobaya side.
+``docs/likelihood_evaluation.rst`` the Cobaya side.

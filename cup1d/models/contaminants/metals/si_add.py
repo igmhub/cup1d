@@ -18,9 +18,7 @@ class SiAdd(Contaminant):
         free_param_names=None,
         z_0=3.0,
         fid_vals=None,
-        null_vals=None,
         flat_priors=None,
-        z_max=None,
         Gauss_priors=None,
     ):
         """Initialize Si II transition ratios and redshift coefficient histories.
@@ -95,16 +93,6 @@ class SiAdd(Contaminant):
             for coeff in list_coeffs:
                 fid_vals[coeff] = [0, -20.0]
 
-        if null_vals is None:
-            null_vals = {}
-            for coeff in list_coeffs:
-                null_vals[coeff] = -20.0
-
-        if z_max is None:
-            z_max = {}
-            for coeff in list_coeffs:
-                z_max[coeff] = 10
-
         super().__init__(
             coeffs=coeffs,
             list_coeffs=list_coeffs,
@@ -112,8 +100,6 @@ class SiAdd(Contaminant):
             free_param_names=free_param_names,
             z_0=z_0,
             fid_vals=fid_vals,
-            null_vals=null_vals,
-            z_max=z_max,
             flat_priors=flat_priors,
             Gauss_priors=Gauss_priors,
         )

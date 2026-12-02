@@ -107,24 +107,31 @@ def emulator_interpolation_weights(z, k_iMpc, emu_z, emu_k_iMpc):
 MIN_LOG_LIKE = -1e100
 
 
-def evaluation_grids(rebinning):
+def evaluation_grids(rebinning, data=None):
     """Grids on which the theory is evaluated, per data set and redshift.
 
     Parameters
     ----------
     rebinning : cup1d.utils.rebinning.Rebinning
         Rebinning of the likelihood.
+    data : mapping, optional
+        The data sets (``{key: data}``); adds their bins to every row.
 
     Returns
     -------
-    list of (str, float, ndarray)
-        ``(data set, redshift, k_ikms)``: the emulator grid (``n_k_emu``) if
-        any, else the fine grid (both span the same range).
+    list of tuple
+        ``(data set, redshift, k_ikms_grid[, k_ikms_data])``: the emulator
+        grid (``n_k_emu``) if any, else the fine grid (both span the same
+        range), and the data bins.
     """
     rows = []
     for key, zs in rebinning.zs.items():
         grids = rebinning.k_ikms_emu[key] or rebinning.k_ikms[key]
-        rows.extend((key, float(z), np.asarray(k)) for z, k in zip(zs, grids))
+        for iz, (z, k) in enumerate(zip(zs, grids)):
+            row = (key, float(z), np.asarray(k))
+            if data is not None:
+                row += (np.asarray(data[key].k_ikms[iz]),)
+            rows.append(row)
     return rows
 
 
@@ -266,11 +273,11 @@ class Likelihood(object):
         )
 
         self.theory = theory
-        # stop if the emulator would be evaluated above its training k range
-        # (warn once below it: extrapolation to large scales is assumed
-        # valid); the same check as the Cobaya route
+        # stop if the data are above the emulator's training k range; warn
+        # once if only the evaluation grid around the last bins is, or if it
+        # goes below it (extrapolation); the same check as the Cobaya route
         check_emulator_k_range(
-            self.theory.emulator, evaluation_grids(self.Rebin_data),
+            self.theory.emulator, evaluation_grids(self.Rebin_data, self.data),
             self.theory.fid_cosmo["cosmo"].get_dkms_dMpc,
         )
         # Set inverse covariance. We do it here so we can account for emulator error

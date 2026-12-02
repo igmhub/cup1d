@@ -36,7 +36,7 @@ def test_gauss_newton_hessian_scales_exponential_parameters_to_the_cube():
     def physical(cube):
         return np.array([-10.0, 0.0]) + np.asarray(cube) * widths
 
-    def get_p1d_kms(cube):
+    def get_p1d_kms(cube, apply_hull=True):
         x = physical(cube)
         return {"data": [np.array([np.exp(x[0]), x[1]])]}, {}
 

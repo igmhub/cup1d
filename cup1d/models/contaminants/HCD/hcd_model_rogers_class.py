@@ -3,49 +3,6 @@ from cup1d.models.contaminants.base_contaminants import Contaminant
 from cup1d.utils.batch import as_redshift_rows, unbatch
 
 
-# Logarithmic null of an HCD amplitude: exp(-21.5) is treated as exactly zero.
-LOG_NULL = -21.5
-
-
-def null_value(otype):
-    """Return the coefficient that switches an HCD amplitude off.
-
-    Parameters
-    ----------
-    otype : {"exp", "const"}
-        Output type of the amplitude history.
-
-    Returns
-    -------
-    float
-        ``LOG_NULL`` for logarithmic amplitudes, ``0`` for linear ones.
-    """
-    return LOG_NULL if otype == "exp" else 0.0
-
-
-def apply_null(values, null, otype):
-    """Set logarithmic amplitudes at or below their null to exactly zero.
-
-    Parameters
-    ----------
-    values : numpy.ndarray
-        Amplitudes after the output transform.
-    null : float or None
-        Null coefficient of the family; ``None`` leaves values unchanged.
-    otype : {"exp", "const"}
-        Output type. Linear (``const``) amplitudes are never clipped, so
-        negative diagnostic values reach the model.
-
-    Returns
-    -------
-    numpy.ndarray
-        Amplitudes with nulled entries set to zero.
-    """
-    if null is None or otype != "exp":
-        return values
-    return np.where(values <= np.exp(null), 0.0, values)
-
-
 def fun_damping(k_ikms, a, b):
     """Evaluate the damping profile of a Rogers HCD component.
 
@@ -89,7 +46,6 @@ class HCD_Model_Rogers(Contaminant):
         z_0=3.0,
         fid_vals=None,
         flat_priors=None,
-        null_vals=None,
         Gauss_priors=None,
     ):
         """Initialize four damping components and a constant HCD correction.
@@ -103,7 +59,7 @@ class HCD_Model_Rogers(Contaminant):
             the Rogers et al. (2018) templates. The published template
             coefficients (pivot z=2) are converted to this pivot, so the
             templates do not depend on its value.
-        fid_vals, flat_priors, null_vals, Gauss_priors : mapping, optional
+        fid_vals, flat_priors, Gauss_priors : mapping, optional
             Coefficient defaults, limits, null thresholds, and Gaussian widths.
         """
         # list of all coefficients
@@ -150,15 +106,6 @@ class HCD_Model_Rogers(Contaminant):
                 "HCD_const": [0, 0],
             }
 
-        # null values: the coefficient that switches a component off. For
-        # logarithmic (exp) amplitudes, values at or below exp(null) are set
-        # to zero; linear (const) amplitudes are off at zero and never clipped
-        if null_vals is None:
-            null_vals = {
-                key: null_value(prop_coeffs.get(key + "_otype", "exp"))
-                for key in ("HCD_damp1", "HCD_damp2", "HCD_damp3", "HCD_damp4")
-            }
-
         # Rogers et al. (2018) templates: a(z) = a_0 ((1+z)/(1+z_r))^a_1 and
         # b(z) likewise, with z_r = ROGERS_Z0; converted below to pivot z_0
         self.a_1 = ROGERS_A1.copy()
@@ -173,7 +120,6 @@ class HCD_Model_Rogers(Contaminant):
             free_param_names=free_param_names,
             z_0=z_0,
             fid_vals=fid_vals,
-            null_vals=null_vals,
             flat_priors=flat_priors,
             Gauss_priors=Gauss_priors,
         )
@@ -197,7 +143,7 @@ class HCD_Model_Rogers(Contaminant):
             ``(n_batch, n_k)`` for a batch.
         """
         z, k_ikms = as_redshift_rows(z, k_ikms)
-        values, scalar = self.histories(z, like_params, null="exp")
+        values, scalar = self.histories(z, like_params)
         output = []
         for iz, redshift in enumerate(z):
             k = k_ikms[iz][None, :]

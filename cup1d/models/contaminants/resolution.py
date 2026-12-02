@@ -51,7 +51,6 @@ class Resolution(Contaminant):
         z_max_res=10,
         fid_vals=None,
         flat_priors=None,
-        null_vals=None,
         Gauss_priors=None,
         form="exponential",
     ):
@@ -65,7 +64,7 @@ class Resolution(Contaminant):
             Pivot redshift of the coefficient polynomial.
         z_max_res : float, default=10
             Retained compatibility resolution cutoff.
-        fid_vals, flat_priors, null_vals, Gauss_priors : mapping, optional
+        fid_vals, flat_priors, Gauss_priors : mapping, optional
             History defaults and prior metadata forwarded to :class:`Contaminant`.
         form : {"exponential", "linear"}, default="exponential"
             Correction ``exp(x)`` for a Gaussian resolution kernel whose
@@ -103,7 +102,6 @@ class Resolution(Contaminant):
             free_param_names=free_param_names,
             z_0=z_0,
             fid_vals=fid_vals,
-            null_vals=null_vals,
             flat_priors=flat_priors,
             Gauss_priors=Gauss_priors,
         )
@@ -127,7 +125,7 @@ class Resolution(Contaminant):
             ``(n_batch, n_k)`` for a batch.
         """
         z, k_ikms = as_redshift_rows(z, k_ikms)
-        values, scalar = self.histories(z, like_params, null=None)
+        values, scalar = self.histories(z, like_params)
         output = [
             resolution_correction(values["R_coeff"][:, iz, None], z[iz], k_ikms[iz][None, :], self.form)
             for iz in range(len(z))

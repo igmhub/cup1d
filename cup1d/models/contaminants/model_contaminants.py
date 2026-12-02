@@ -56,11 +56,6 @@ class Contaminants(object):
         else:
             Gauss_priors = None
 
-        if "z_max" in pars_cont:
-            z_max = pars_cont["z_max"]
-        else:
-            z_max = None
-
         prop_coeffs = {}
         fid_vals = {}
         for key in pars_cont:
@@ -113,7 +108,6 @@ class Contaminants(object):
                         z_0=metal_z_0,
                         fid_vals=fid_vals,
                         prop_coeffs=prop_coeffs,
-                        z_max=z_max,
                         flat_priors=flat_priors,
                         Gauss_priors=Gauss_priors,
                     )
@@ -123,7 +117,6 @@ class Contaminants(object):
                         z_0=metal_z_0,
                         fid_vals=fid_vals,
                         prop_coeffs=prop_coeffs,
-                        z_max=z_max,
                         flat_priors=flat_priors,
                         Gauss_priors=Gauss_priors,
                     )
@@ -137,7 +130,6 @@ class Contaminants(object):
                     z_0=metal_z_0,
                     fid_vals=fid_vals,
                     prop_coeffs=prop_coeffs,
-                    z_max=z_max,
                     flat_priors=flat_priors,
                     Gauss_priors=Gauss_priors,
                 )

@@ -25,8 +25,7 @@ class CoefficientHistories:
     """Parameters and redshift histories of coefficient families.
 
     Subclasses set ``list_coeffs``, ``coeffs``, ``n_pars``, ``prop_coeffs``,
-    ``z_0``, ``flat_priors`` and ``Gauss_priors`` (and optionally ``z_max``
-    with ``null_vals``).
+    ``z_0``, ``flat_priors`` and ``Gauss_priors``.
     """
 
     def set_coefficients(self, free_param_names):
@@ -103,7 +102,6 @@ class CoefficientHistories:
         -------
         ndarray, shape (n_batch, n_z)
             The history after the output transform (``exp`` or ``const``).
-            Above ``z_max[name]`` (if set) the history is the null value.
             This is the multiplier of the fiducial history for IGM families.
 
         Raises
@@ -155,9 +153,6 @@ class CoefficientHistories:
             raise ValueError(f"ztype must be pivot or interp_* for {name}")
         ln_out = np.array(ln_out, dtype=float).reshape(n_batch, len(z))
 
-        z_max = getattr(self, "z_max", None)
-        if z_max is not None and name in z_max:
-            ln_out[:, z >= z_max[name]] = self.null_vals[name]
 
         otype = self.prop_coeffs[name + "_otype"]
         if otype == "const":

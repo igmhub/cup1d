@@ -1,5 +1,4 @@
 from cup1d.models.contaminants.base_contaminants import Contaminant
-from cup1d.models.contaminants.HCD.hcd_model_rogers_class import null_value
 from cup1d.utils.batch import as_redshift_rows, unbatch
 
 
@@ -43,7 +42,6 @@ class HCD_BOSS(Contaminant):
         z_0=3.0,
         fid_vals=None,
         flat_priors=None,
-        null_vals=None,
         Gauss_priors=None,
     ):
         """Initialize the one-family HCD damping contaminant model.
@@ -58,7 +56,7 @@ class HCD_BOSS(Contaminant):
             Likelihood parameter names that are free.
         z_0 : float, default=3.0
             Pivot redshift for coefficient evolution.
-        fid_vals, flat_priors, null_vals, Gauss_priors : mapping, optional
+        fid_vals, flat_priors, Gauss_priors : mapping, optional
             Fiducial values and prior/null definitions. Defaults implement the
             calibrated ``HCD_damp1`` model.
         """
@@ -87,11 +85,6 @@ class HCD_BOSS(Contaminant):
             }
 
         # null values
-        if null_vals is None:
-            null_vals = {
-                "HCD_damp1": null_value(prop_coeffs.get("HCD_damp1_otype", "exp")),
-            }
-
         super().__init__(
             coeffs=coeffs,
             list_coeffs=list_coeffs,
@@ -99,7 +92,6 @@ class HCD_BOSS(Contaminant):
             free_param_names=free_param_names,
             z_0=z_0,
             fid_vals=fid_vals,
-            null_vals=null_vals,
             flat_priors=flat_priors,
             Gauss_priors=Gauss_priors,
         )
@@ -123,7 +115,7 @@ class HCD_BOSS(Contaminant):
             ``(n_batch, n_k)`` for a batch.
         """
         z, k_ikms = as_redshift_rows(z, k_ikms)
-        values, scalar = self.histories(z, like_params, null="exp")
+        values, scalar = self.histories(z, like_params)
         output = [fun_cont(values["HCD_damp1"][:, iz, None], k_ikms[iz][None, :]) for iz in range(len(z))]
         return unbatch(output, scalar)
 

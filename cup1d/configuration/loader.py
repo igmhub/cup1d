@@ -13,6 +13,47 @@ import yaml
 RETIRED_KEYS = frozenset({"pre_defined", "drop_emu_sim", "cov_label_hires", "system"})
 
 
+# model sections whose tables were renamed (frozen configurations of older
+# results use the old names)
+_MODEL_SECTIONS = ("fid_igm", "fid_cont", "fid_syst", "true_igm", "true_cont", "true_syst")
+
+
+def rename_legacy_keys(options):
+    """Translate renamed options of older configurations to the current names.
+
+    ``null_values`` of a model section is now ``fixed_values`` (the value of a
+    family that is not fitted), and the ``null`` entry of
+    ``const_otype_defaults`` is now ``fixed``.
+
+    Parameters
+    ----------
+    options : dict
+        Configuration overrides; not mutated.
+
+    Returns
+    -------
+    dict
+        Copy with the current names.
+    """
+    options = dict(options)
+    for name in _MODEL_SECTIONS:
+        section = options.get(name)
+        if not isinstance(section, dict):
+            continue
+        section = dict(section)
+        if "null_values" in section:
+            section.setdefault("fixed_values", section.pop("null_values"))
+            section.pop("null_values", None)
+        linear = section.get("const_otype_defaults")
+        if isinstance(linear, dict):
+            section["const_otype_defaults"] = {
+                family: ({("fixed" if key == "null" else key): value for key, value in entry.items()}
+                         if isinstance(entry, dict) else entry)
+                for family, entry in linear.items()
+            }
+        options[name] = section
+    return options
+
 def read_config(filename: str | Path) -> dict[str, Any]:
     """Read a YAML configuration mapping.
 

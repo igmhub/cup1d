@@ -81,8 +81,9 @@ def nelder_mead_restarts(
     neval : int, default=1000
         Maximum evaluations (and iterations) of each run.
     chi2_tol : float, default=0.1
-        Tolerance on ``-2 log posterior``: SciPy's ``fatol`` (on the
-        objective) and the improvement below which a restart does not count.
+        Tolerance on ``-2 log posterior``: the improvement below which a
+        restart does not count, and SciPy's ``fatol`` (``chi2_tol / 2``, as
+        ``fatol`` applies to the objective, ``-log posterior``).
     xatol : float, default=1e-6
         SciPy's ``xatol``; both tolerances must be met for convergence.
     max_restarts : int, optional
@@ -105,7 +106,8 @@ def nelder_mead_restarts(
             best_x,
             method="Nelder-Mead",
             bounds=((0.0, 1.0),) * len(best_x),
-            options={"fatol": chi2_tol, "xatol": xatol, "maxiter": neval, "maxfev": neval},
+            # fatol is on the objective (-log posterior): chi2_tol / 2 in -2 log P
+            options={"fatol": 0.5 * chi2_tol, "xatol": xatol, "maxiter": neval, "maxfev": neval},
         )
         restarts += 1
         evaluations += int(result.nfev)

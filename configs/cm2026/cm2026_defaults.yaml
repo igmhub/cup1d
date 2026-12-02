@@ -164,8 +164,9 @@ fid_igm:
     sigT_kms: 1.0
     gamma: 1.0
     kF_kms: 1.0
-  # Value of each history without free nodes.
-  null_values:
+  # Value of a family that is not fitted (n_<family>: 0), for the whole
+  # analysis; for amplitudes the smallest allowed (contribution switched off).
+  fixed_values:
     tau_eff: 0.0
     sigT_kms: 1.0
     gamma: 1.0
@@ -462,9 +463,9 @@ fid_cont:
     sig_SiII: 4.605
     f_SiIIxSiII: 0.0
     sig_SiIIxSiII: 4.605
-  # Value of each family without free nodes: contribution switched off
-  # (exp(-10) or exp(-20)), beta 0.5, no decorrelation, SiII x SiII factor 1.
-  null_values:
+  # Value of a family that is not fitted (n_<family>: 0), for the whole
+  # analysis; for amplitudes the smallest allowed (contribution switched off).
+  fixed_values:
     f_Lya_SiIII: -10.0
     s_Lya_SiIII: 2.1
     f_Lya_SiII: -10.0
@@ -495,19 +496,19 @@ fid_cont:
     HCD_damp1:
       prior: [[-0.97, 0.97], [0.0, 0.97]]
       fiducial: 0.25
-      'null': 0.0
+      fixed: 0.0
     HCD_damp2:
       prior: [[-0.37, 0.37], [0.0, 0.37]]
       fiducial: 0.0025
-      'null': 0.0
+      fixed: 0.0
     HCD_damp3:
       prior: [[-0.37, 0.37], [0.0, 0.37]]
       fiducial: 0.0067
-      'null': 0.0
+      fixed: 0.0
     HCD_damp4:
       prior: [[-0.37, 0.37], [0.0, 0.37]]
       fiducial: 0.0067
-      'null': 0.0
+      fixed: 0.0
 
 ## Instrumental systematics
 # Fiducial instrumental-systematic model.
@@ -530,8 +531,9 @@ fid_syst:
   # Fiducial value of R_coeff with free nodes.
   fiducial_values:
     R_coeff: 0.0
-  # Value of R_coeff without free nodes.
-  null_values:
+  # Value of a family that is not fitted (n_<family>: 0), for the whole
+  # analysis; for amplitudes the smallest allowed (contribution switched off).
+  fixed_values:
     R_coeff: 0.0
 # Data labels to which the spectrograph-resolution correction (R_coeff) is
 # applied; null applies it to every data set.
@@ -584,7 +586,7 @@ use_star_priors: null
 # Optional common RMS for Gaussian priors.
 prior_Gauss_rms: null
 # Optional lower prior bound of the logarithmic metal and HCD amplitudes
-# (e.g. -10.5 to switch them off in synthetic data); null keeps the defaults.
+# (exp of the bound is the smallest amplitude); null keeps fid_cont.flat_priors.
 cont_log_amp_min: null
 # Optional parameter-specific Gaussian priors.
 Gauss_priors: null

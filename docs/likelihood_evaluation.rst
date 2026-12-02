@@ -6,7 +6,7 @@ number returned to the minimizer or the sampler: what is built once, what is
 called at every evaluation, with which array shapes, and which YAML key
 controls every modelling and numerical choice. The Cobaya route of
 lya_interface evaluates the same forward model and observation model; its
-differences are listed in lya_interface's ``docs/likelihood_evaluation.md``.
+differences are listed in lya_interface's ``docs/likelihood_evaluation.rst``.
 The emulators themselves are described in the LaCE documentation (section
 "What LaCE provides to the cup1d likelihood" of its emulator page) and the
 ForestFlow documentation (section "What ForestFlow provides to the cup1d
@@ -88,7 +88,7 @@ three steps:
    (``configs/cm2026/cm2026_synth_defaults.yaml`` with ``synthetic=True``)
    is read by :func:`cup1d.configuration.cm2026.make_cm2026_defaults`. It
    holds every option, including the modelling tables of each nuisance
-   section (``flat_priors``, ``fiducial_values``, ``null_values``,
+   section (``flat_priors``, ``fiducial_values``, ``fixed_values``,
    ``const_otype_defaults``) and the cosmological prior limits
    (``cosmo_priors``).
 2. **Overlay.** The user's YAML (sparse) is merged recursively on top
@@ -111,7 +111,7 @@ three steps:
 ``Args.__init__`` then derives the training archive from ``emulator_label``,
 the nuisance families from the ``n_<family>`` keys of ``fid_cont`` and
 ``fid_syst`` (in YAML order), the fiducial value of every family (its
-``fiducial_values`` entry when it has free nodes, its ``null_values`` entry
+``fiducial_values`` entry when it has free nodes, its ``fixed_values`` entry
 otherwise, ``const_otype_defaults`` for families with ``otype: const``), and
 the contaminant flat priors (lower bound of the logarithmic metal and HCD
 amplitudes set by ``cont_log_amp_min`` when given; bounds widened to contain
@@ -262,7 +262,7 @@ rescalings ``tau_training_rescalings`` of the emulator training set.
 
 **Contaminants** (:class:`cup1d.models.contaminants.model_contaminants.Contaminants`,
 section ``fid_cont``). Every family is a redshift history of the same kind,
-with ``flat_priors``, ``fiducial_values`` and ``null_values`` from the
+with ``flat_priors``, ``fiducial_values`` and ``fixed_values`` from the
 section.
 
 * Silicon (``metal_model_type``): ``McDonald`` (CM2026 templates) uses a
@@ -651,7 +651,7 @@ Defaults are those of ``configs/cm2026/cm2026_defaults.yaml``.
      - 3.0 each
      - :mod:`cup1d.models.history`
    * - IGM fiducial and null values
-     - ``fid_igm.fiducial_values``, ``null_values``
+     - ``fid_igm.fiducial_values``, ``fixed_values``
      - 0 (tau_eff), 1 (others)
      - ``Args._set_fiducial_values``
    * - Silicon model
@@ -667,7 +667,7 @@ Defaults are those of ``configs/cm2026/cm2026_defaults.yaml``.
      - ``new_rogers``, 3.0
      - ``Contaminants.__init__``
    * - Contaminant nodes, priors, fiducial and null values
-     - ``fid_cont.n_<family>``, ``flat_priors``, ``fiducial_values``, ``null_values``, ``const_otype_defaults``
+     - ``fid_cont.n_<family>``, ``flat_priors``, ``fiducial_values``, ``fixed_values``, ``const_otype_defaults``
      - 2 nodes for the CM2026 families, 0 for Kaiser
      - ``Args``, :class:`~cup1d.models.contaminants.base_contaminants.Contaminant`
    * - Lower bound of logarithmic amplitudes

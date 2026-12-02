@@ -28,9 +28,15 @@ def test_emulator_k_range_raises_above_and_warns_below():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         check_emulator_k_range(emulator, inside, lambda z: 100.0)  # 0.1-4 /Mpc
-    # the largest evaluated k decides, not the data bin centres
-    with pytest.raises(ValueError, match="above its training range"):
+    # data above kmax: stop
+    with pytest.raises(ValueError, match="data reach above"):
         check_emulator_k_range(emulator, [("data", 3.0, np.array([0.001, 0.043]))], lambda z: 100.0)
+    # data inside, only the evaluation grid around the last bin above: warn once
+    warn_once_module._SEEN.discard(("emulator-above-kmax-grid", "fake"))
+    with pytest.warns(UserWarning, match="extrapolates a little"):
+        check_emulator_k_range(
+            emulator, [("data", 3.0, np.array([0.001, 0.043]), np.array([0.001, 0.041]))],
+            lambda z: 100.0)
     # below kmin: warned once (rank 0), the emulator extrapolates
     warn_once_module._SEEN.discard(("emulator-below-kmin", "fake"))
     with pytest.warns(UserWarning, match="extrapolates"):

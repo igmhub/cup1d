@@ -18,7 +18,7 @@ def test_tables_come_from_the_yaml():
     np.testing.assert_array_equal(changed.fid_cont["s_Lya_SiIII"], [5.5, 5.5])
     np.testing.assert_array_equal(args.fid_cont["s_Lya_SiIII"], [5.0, 5.0])
     # without free nodes, a family takes its null value
-    assert args.fid_cont["HCD_const"][-1] == args.fid_cont["null_values"]["HCD_const"]
+    assert args.fid_cont["HCD_const"][-1] == args.fid_cont["fixed_values"]["HCD_const"]
     assert args.fid_syst["flat_priors"]["R_coeff"] == [[-0.5, 0.5], [-0.1, 0.1]]
 
 

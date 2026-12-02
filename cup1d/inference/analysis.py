@@ -378,27 +378,22 @@ class Analysis(object):
         if rank == 0:
             self.fprint("----------")
             self.fprint("Running minimizer")
-            # start fit from initial values
+            # start fit from initial values; the errors are estimated after
+            # the best fit is saved, so a failure there does not lose it
             self.fitter.run_minimizer(
                 log_func_minimize=self.fitter.minus_log_prob,
                 p0=p0,
                 zmask=zmask,
                 mask_pars=mask_pars,
                 restart=restart,
-                estimate_errors=estimate_errors,
-                hessian_step=hessian_step,
-                error_method=error_method,
+                estimate_errors=False,
             )
-
-            # save fit (not when the analysis was built with create_output=False)
-            if self.fitter.save_directory is None:
-                self.fprint("No output directory: results are not saved")
-            elif hasattr(self.fitter, "chain"):
-                self.fprint(f"Saving the results to folder {self.fitter.save_directory}")
-                self.fitter.save_sampler_results()
-            else:
-                self.fprint(f"Saving the results to folder {self.fitter.save_directory}")
-                self.fitter.save_minimizer_results()
+            self._save_fit()
+            if estimate_errors:
+                self.fitter.estimate_mle_errors(
+                    hessian_step=hessian_step, zmask=zmask, method=error_method
+                )
+                self._save_fit()
 
             # distribute best_fit to all tasks
             for irank in range(1, size):
@@ -406,6 +401,17 @@ class Analysis(object):
         else:
             # get testing_data from task 0
             self.fitter.mle_cube = comm.recv(source=0, tag=(rank + 1) * 13)
+
+    def _save_fit(self):
+        """Save the current fit (rank 0; not when built with create_output=False)."""
+        if self.fitter.save_directory is None:
+            self.fprint("No output directory: results are not saved")
+        elif hasattr(self.fitter, "chain"):
+            self.fprint(f"Saving the results to folder {self.fitter.save_directory}")
+            self.fitter.save_sampler_results()
+        else:
+            self.fprint(f"Saving the results to folder {self.fitter.save_directory}")
+            self.fitter.save_minimizer_results()
 
     def run_sampler(self, pini=None, zmask=None, vectorize=None):
         """Run the configured sampler, optionally starting at a supplied point.

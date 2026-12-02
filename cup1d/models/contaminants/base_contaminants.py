@@ -18,8 +18,6 @@ class Contaminant(CoefficientHistories):
         free_param_names=None,
         z_0=3.0,
         fid_vals=None,
-        null_vals=None,
-        z_max=None,
         flat_priors=None,
         Gauss_priors=None,
     ):
@@ -37,8 +35,8 @@ class Contaminant(CoefficientHistories):
             Free likelihood parameters. Required when ``coeffs`` is omitted.
         z_0 : float, default=3.0
             Pivot redshift for polynomial histories.
-        fid_vals, null_vals, z_max, flat_priors, Gauss_priors : mapping, optional
-            Family-specific defaults, nulling, redshift limits, and priors.
+        fid_vals, flat_priors, Gauss_priors : mapping, optional
+            Family-specific defaults and priors.
 
         Raises
         ------
@@ -50,10 +48,8 @@ class Contaminant(CoefficientHistories):
         self.list_coeffs = list_coeffs
         self.z_0 = z_0
         self.fid_vals = fid_vals
-        self.null_vals = null_vals
         self.Gauss_priors = Gauss_priors
         self.flat_priors = flat_priors
-        self.z_max = z_max
 
         # set prop_coeffs (only for interp, not pivot)
         self.prop_coeffs = {}
@@ -233,7 +229,7 @@ class Contaminant(CoefficientHistories):
     #         fig2.savefig(name + "_z.pdf")
     #         fig2.savefig(name + "_z.png")
 
-    def histories(self, z, like_params, null="metal"):
+    def histories(self, z, like_params):
         """Every coefficient history of the model for one point or a batch.
 
         Parameters
@@ -242,27 +238,16 @@ class Contaminant(CoefficientHistories):
             Redshifts.
         like_params : mapping or None
             Scalar values (one point) or columns of shape ``(n_batch,)``.
-        null : {"metal", "exp", None}, default "metal"
-            Families at or below their null value (``null_vals``) are set to
-            zero: ``"metal"`` compares with the null after the output
-            transform for every otype; ``"exp"`` only for ``otype: exp``
-            families (linear amplitudes may be negative).
 
         Returns
         -------
         values : dict of str to ndarray
-            ``(n_batch, n_z)`` per family.
+            ``(n_batch, n_z)`` per family, after the output transform
+            (logarithmic amplitudes are ``exp`` of their coefficients: their
+            lower prior bound is the smallest amplitude, never exactly zero).
         scalar : bool
             True for one point (drop the batch axis of the results).
         """
         columns, n_batch, scalar = as_columns(like_params)
         values = {key: self.get_value_batch(key, z, columns, n_batch) for key in self.list_coeffs}
-        for key in values:
-            if null is None or self.null_vals is None or key not in self.null_vals:
-                continue
-            otype = self.prop_coeffs[key + "_otype"]
-            if null == "exp" and otype != "exp":
-                continue
-            threshold = self.null_vals[key] if otype == "const" else np.exp(self.null_vals[key])
-            values[key] = np.where(values[key] <= threshold, 0.0, values[key])
         return values, scalar
