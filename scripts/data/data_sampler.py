@@ -9,6 +9,11 @@ from cup1d.configuration import Args
 from cup1d.inference import Analysis
 from cup1d.utils.utils import get_path_repo
 
+# --test: enough steps to exercise sampler, MPI, saving and chain products
+TEST_BURN_IN = 10
+TEST_STEPS = 20
+TEST_FOLDER = "sampler_test"
+
 
 def parse_arguments():
     """Parse command-line arguments."""
@@ -43,6 +48,13 @@ def parse_arguments():
         "<path_out>/<data_label>/<name_variation or fit_type>/<emulator_label>/chain_N, "
         "ignoring out_folder from the configuration.",
     )
+    parser.add_argument(
+        "--test",
+        action="store_true",
+        help=f"With --stage sample: short check run ({TEST_BURN_IN} burn-in + "
+        f"{TEST_STEPS} steps) written to <chain_N>/{TEST_FOLDER}, leaving the "
+        "production chain of chain_N untouched; started afresh every time.",
+    )
     return parser.parse_args()
 
 
@@ -54,8 +66,10 @@ def main():
 
     arguments = parse_arguments()
 
+    if arguments.test and arguments.stage != "sample":
+        raise ValueError("--test is only available with --stage sample")
     if arguments.stage == "sample":
-        run_sampler_from_results(arguments.results, rank)
+        run_sampler_from_results(arguments.results, rank, test=arguments.test)
         return
 
     options = {}
@@ -149,8 +163,13 @@ def latest_saved_fit(save_directory):
     return None
 
 
-def run_sampler_from_results(results, rank):
-    """Run emcee from a saved minimizer result, writing next to it."""
+def run_sampler_from_results(results, rank, test=False):
+    """Run emcee from a saved minimizer result, writing next to it.
+
+    With ``test`` the chain is short and goes to the ``TEST_FOLDER``
+    subfolder of the result's folder, so the production chain (and its
+    resumable ``emcee_chain.h5``) is not touched.
+    """
     if results is None:
         raise ValueError("--stage sample needs --results")
     results = Path(results)
@@ -162,9 +181,19 @@ def run_sampler_from_results(results, rank):
     # the configuration is the one recorded in the result; the sampler starts
     # at its best fit and saves to the same chain_N folder
     analysis = Analysis.from_results(results)
+    if test:
+        fitter = analysis.fitter
+        fitter.nburn, fitter.nsteps = TEST_BURN_IN, TEST_STEPS
+        fitter.resume = False  # a test always starts again
+        fitter.save_directory = str(results.parent.resolve() / TEST_FOLDER)
+        if rank == 0:
+            os.makedirs(fitter.save_directory, exist_ok=True)
+        MPI.COMM_WORLD.Barrier()
     if rank == 0:
         print(
-            f"Sampling from {results} (chi2 = {analysis.fitter.mle_chi2:.2f})",
+            f"Sampling from {results} (chi2 = {analysis.fitter.mle_chi2:.2f})"
+            + (f", TEST run: {TEST_BURN_IN} burn-in + {TEST_STEPS} steps "
+               f"in {analysis.fitter.save_directory}" if test else ""),
             flush=True,
         )
     analysis.run_sampler()

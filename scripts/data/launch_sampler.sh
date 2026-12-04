@@ -6,6 +6,10 @@
 #
 #   sbatch scripts/data/launch_sampler.sh $SCRATCH/out_DESI_DR1/DESIY1_QMLE3/global_opt/lace_mpg/chain_N
 #
+# Short check on the debug queue first (writes to chain_N/sampler_test only):
+#
+#   sbatch -q debug -t 00:30:00 scripts/data/launch_sampler.sh <chain_N> --test
+#
 #SBATCH -A desi
 #SBATCH -q regular
 #SBATCH -t 06:00:00
@@ -20,8 +24,9 @@ echo "Job started at: $(date)"
 mkdir -p logs
 
 results=$1
+shift  # remaining arguments (e.g. --test) go to data_sampler.py
 if [ -z "$results" ]; then
-    echo "usage: sbatch launch_sampler.sh <chain_N folder or minimizer_results.npy>"
+    echo "usage: sbatch launch_sampler.sh <chain_N folder or minimizer_results.npy> [--test]"
     exit 1
 fi
 
@@ -34,6 +39,6 @@ echo "cup1d $(git -C $cup1d_dir rev-parse --short HEAD) ($(git -C $cup1d_dir bra
 # --kill-on-bad-exit and "python -m mpi4py" make an uncaught exception on any
 # rank abort the whole job instead of hanging until the walltime.
 time srun -n 128 --unbuffered --kill-on-bad-exit=1 python -m mpi4py \
-    $cup1d_dir/scripts/data/data_sampler.py --stage sample --results $results
+    $cup1d_dir/scripts/data/data_sampler.py --stage sample --results $results "$@"
 
 echo "Job finished at: $(date)"

@@ -48,8 +48,18 @@ Copy a minimizer folder and start the sampler from it (it writes into the same f
 ```bash
 rsync -av $FFMIN perlmutter:'$SCRATCH'/out_DESI_DR1/DESIY1_QMLE3/global_opt/forest_mpg_gp/   # laptop
 # on Perlmutter, from the cup1d checkout (after git pull):
-sbatch scripts/data/launch_sampler.sh $SCRATCH/out_DESI_DR1/DESIY1_QMLE3/global_opt/forest_mpg_gp/chain_N
+CHAIN=$SCRATCH/out_DESI_DR1/DESIY1_QMLE3/global_opt/forest_mpg_gp/chain_N
+# 1. test on the debug queue (10 burn-in + 20 steps, ~30 min limit)
+sbatch -q debug -t 00:30:00 scripts/data/launch_sampler.sh $CHAIN --test
+# 2. once the test is fine: the production run (regular queue, 6 h)
+sbatch scripts/data/launch_sampler.sh $CHAIN
 ```
+
+The test writes everything (chain, `sampler_results.npy`, contours, traces,
+posterior figures) to `chain_N/sampler_test/` and starts from scratch each
+time, so the production `chain_N/emcee_chain.h5` is not touched. Check in
+`logs/p1d_sam.<jobid>.out` that it finishes; "Sampler run in ... s" divided
+by 30 is the time per step, to size the walltime of the production run.
 
 Same for the LaCE baseline (`.../global_opt/lace_mpg/chain_N`).
 
