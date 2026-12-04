@@ -22,6 +22,37 @@ HCD_COMPONENTS = {"LLS": "HCD_damp1", "sub-DLA": "HCD_damp2", "small DLA": "HCD_
 
 K_LABEL = r"$k_\parallel\,[\mathrm{s\,km^{-1}}]$"
 
+# log coefficient of a switched-off exp amplitude: exp(-50) ~ 2e-22
+LOG_AMPLITUDE_OFF = -50.0
+
+
+def switched_off(model, family):
+    """Coefficients that switch one contaminant family off.
+
+    Parameters
+    ----------
+    model : cup1d.models.contaminants.base_contaminants.Contaminant
+        Model holding the family.
+    family : str
+        Coefficient family, e.g. ``"HCD_damp1"``.
+
+    Returns
+    -------
+    dict
+        Parameter name (``family_<i>``) to value: a negligible amplitude
+        (``exp(LOG_AMPLITUDE_OFF)``) for logarithmic families, zero for
+        linear ones. For pivot histories only the constant term carries the
+        offset (the redshift slopes are zero); for node histories every node.
+    """
+    n_pars = model.n_pars.get(family, 0)
+    log_amplitude = model.prop_coeffs.get(family + "_otype") == "exp"
+    pivot = model.prop_coeffs.get(family + "_ztype") == "pivot"
+    off = LOG_AMPLITUDE_OFF if log_amplitude else 0.0
+    return {
+        f"{family}_{index}": (off if (index == 0 or not pivot) else 0.0)
+        for index in range(n_pars)
+    }
+
 
 def metal_contamination(contaminants, igm, columns, z, k_ikms):
     """Evaluate the silicon contamination of many parameter points at one redshift.
@@ -88,8 +119,8 @@ def hcd_contamination(contaminants, columns, z, k_ikms):
     dict
         Component label (:data:`HCD_COMPONENTS`, then "All") to the
         multiplicative correction, shape ``(n, nk)``. Every component keeps
-        only its own damping amplitude, the other free ones set to their
-        null value (fixed amplitudes keep their configured values).
+        only its own damping amplitude, the other free ones switched off
+        (:func:`switched_off`; fixed amplitudes keep their configured values).
     """
     model = contaminants.hcd_model
     if not hasattr(model, "get_contamination"):
@@ -99,13 +130,13 @@ def hcd_contamination(contaminants, columns, z, k_ikms):
     n = len(next(iter(columns.values())))
     out = {}
     for label, family in HCD_COMPONENTS.items():
-        if family not in model.null_vals:
-            continue
+        if not any(name.startswith(family + "_") for name in columns):
+            continue  # not free: fixed amplitudes keep their configured values
         own = dict(columns)
         for other in HCD_COMPONENTS.values():
-            if other != family and other in model.null_vals:
-                for index in range(len(model.coeffs.get(other, []))):
-                    own[f"{other}_{index}"] = np.full(n, model.null_vals[other], dtype=float)
+            if other != family and any(name.startswith(other + "_") for name in columns):
+                for name, value in switched_off(model, other).items():
+                    own[name] = np.full(n, value, dtype=float)
         out[label] = model.get_contamination(z, k, own)[0]
     out["All"] = model.get_contamination(z, k, columns)[0]
     return out

@@ -38,15 +38,16 @@ FIG7_SCENARIOS = {
 
 
 def _without_hcd(like, point):
-    """Copy of a physical point with every HCD damping amplitude at its null value."""
+    """Copy of a physical point with every free HCD damping amplitude switched off."""
+    from cup1d.postprocessing.posterior.contaminants import switched_off
     from cup1d.postprocessing.posterior.samples import family_of
 
-    null_vals = like.theory.model_cont.hcd_model.null_vals
+    model = like.theory.model_cont.hcd_model
     out = dict(point)
-    for name in like.free_params:
-        family = family_of(name)
-        if family.startswith("HCD_damp") and family in null_vals:
-            out[name] = null_vals[family]
+    for family in {family_of(name) for name in like.free_params}:
+        if family.startswith("HCD_damp"):
+            out.update((name, value) for name, value in switched_off(model, family).items()
+                       if name in like.free_params)
     return out
 
 

@@ -7,6 +7,7 @@ import time
 from scipy.optimize import minimize
 from threadpoolctl import threadpool_limits
 import numpy as np
+
 from cup1d.utils.provenance import code_versions
 from cup1d.utils.warn_once import warn_once
 from cup1d.inference.minimize import inference_setting, nelder_mead_restarts
@@ -1201,9 +1202,12 @@ class Fitter(object):
             local_func = _log_func
 
         single = self.parallel and self.size > 1 and mpi_ensemble == "single"
+        # walker evaluations done by this rank (MPI check printed at the end)
+        self._n_evaluated = 0
         if single and self.rank != 0:
             # worker: evaluate the walkers rank 0 sends until it is done
             self._serve_walkers(local_func, use_vectorized)
+            self.comm.gather((MPI.Get_processor_name(), self._n_evaluated), root=0)
             return None
         if single:
             log_func, vectorized = self._distributed_log_prob(local_func, use_vectorized), True
@@ -1244,6 +1248,9 @@ class Fitter(object):
         finally:
             if single:
                 self.comm.bcast(("stop", None), root=0)
+                self._report_mpi_work(
+                    self.comm.gather((MPI.Get_processor_name(), self._n_evaluated), root=0)
+                )
 
         _lnprob = sampler.get_log_prob(flat=False, discard=self.nburn, thin=self.thin)
         _chain = sampler.get_chain(flat=False, discard=self.nburn, thin=self.thin)
@@ -1287,9 +1294,28 @@ class Fitter(object):
         """Walkers evaluated by ``rank`` (round robin, balanced)."""
         return np.arange(rank, n_rows, self.size)
 
+    def _report_mpi_work(self, gathered):
+        """Print how the walker evaluations were shared over ranks and nodes.
+
+        ``gathered`` holds ``(node name, evaluations)`` of every rank. A rank
+        with no evaluations (while there were at least as many walkers as
+        ranks) means it never took part in the sampling.
+        """
+        nodes = sorted({node for node, _ in gathered})
+        counts = np.array([count for _, count in gathered])
+        idle = np.flatnonzero(counts == 0)
+        self.print(
+            f"MPI check: {len(gathered)} ranks on {len(nodes)} node(s) "
+            f"({', '.join(nodes[:4])}{', ...' if len(nodes) > 4 else ''}); "
+            f"walker evaluations per rank: min {counts.min()}, max {counts.max()}, "
+            f"total {counts.sum()}"
+            + (f"; IDLE ranks: {idle.tolist()}" if len(idle) else "; every rank worked")
+        )
+
     def _evaluate_rows(self, local_func, vectorized, coords, rank):
         """Evaluate this rank's share of a batch: ``(indices, results)``."""
         rows = self._rows_of_rank(len(coords), rank)
+        self._n_evaluated = getattr(self, "_n_evaluated", 0) + len(rows)
         if len(rows) == 0:
             return rows, []
         if vectorized:

@@ -58,8 +58,12 @@ sbatch scripts/data/launch_sampler.sh $CHAIN
 The test writes everything (chain, `sampler_results.npy`, contours, traces,
 posterior figures) to `chain_N/sampler_test/` and starts from scratch each
 time, so the production `chain_N/emcee_chain.h5` is not touched. Check in
-`logs/p1d_sam.<jobid>.out` that it finishes; "Sampler run in ... s" divided
-by 30 is the time per step, to size the walltime of the production run.
+`logs/p1d_sam.<jobid>.out` that:
+- it finishes and writes the products (contours, traces, posterior figures);
+- the line `MPI check: 128 ranks on 1 node(s) ...; every rank worked` appears
+  (`IDLE ranks: [...]` lists ranks that never evaluated a walker);
+- "Sampler run in ... s" divided by 30 is the time per step, to size the
+  walltime of the production run (3500 steps with the defaults).
 
 Same for the LaCE baseline (`.../global_opt/lace_mpg/chain_N`).
 

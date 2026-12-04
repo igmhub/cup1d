@@ -184,6 +184,7 @@ def run_sampler_from_results(results, rank, test=False):
     if test:
         fitter = analysis.fitter
         fitter.nburn, fitter.nsteps = TEST_BURN_IN, TEST_STEPS
+        fitter.thin = 1  # keep every test step (production thin would leave ~1)
         fitter.resume = False  # a test always starts again
         fitter.save_directory = str(results.parent.resolve() / TEST_FOLDER)
         if rank == 0:
