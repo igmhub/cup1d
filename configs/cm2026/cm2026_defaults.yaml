@@ -674,12 +674,14 @@ mcmc:
   explore: true
   # Whether likelihood evaluations use parallel execution.
   parallel: true
-  # Number of discarded burn-in steps per walker.
-  n_burn_in: 1500
-  # Number of retained sampling steps per walker.
-  n_steps: 2000
+  # Burn-in steps per walker: with adaptive_burn_in, the minimum discarded.
+  n_burn_in: 500
+  # The chain runs at most n_burn_in + n_steps steps: it stops earlier once
+  # converged (converged_steps_over_tau).
+  n_steps: 20000
   # Walkers per free parameter (nwalkers = n_walkers x ndim; at least
-  # 2 ndim + 1, the emcee minimum).
+  # 2 ndim + 1, the emcee minimum). With mpi_ensemble single the total is
+  # rounded to the closest multiple of 2 x the MPI ranks (no idle rank).
   n_walkers: 10
   # With MPI: single (one ensemble, walkers evaluated by all ranks) or
   # independent (one ensemble per rank, R-1 between them).
@@ -688,13 +690,33 @@ mcmc:
   backend: true
   # Continue the chain of an existing emcee_chain.h5 of the same shape.
   resume: true
-  # Keep one sample for every this many sampler steps.
+  # Keep one sample for every this many sampler steps (with adaptive_thin,
+  # only for the convergence checks and when the chain is too short).
   thin: 20
   # Initial walkers: Gaussian with init_scale^2 times the Gauss-Newton
   # covariance of the best fit (unit cube) ...
-  init_scale: 0.1
+  init_scale: 1.0
   # ... or, without that covariance, a uniform ball of this width.
   init_rms: 0.01
+  # Stop once the steps after the burn-in exceed this many times the largest
+  # autocorrelation time and no autocorrelation time changed by more than
+  # convergence_tau_rtol since the previous check (every
+  # convergence_check_every steps, from step convergence_first_check);
+  # null runs every step.
+  converged_steps_over_tau: 50
+  convergence_check_every: 500
+  convergence_first_check: 3000
+  convergence_tau_rtol: 0.05
+  # Burn-in decided at every check: the chain is cut in chunks of
+  # burn_in_chunk steps, each summarized by the median log posterior over its
+  # steps and all walkers; the burn-in ends at the first chunk within
+  # burn_in_nsigma x the scatter (median absolute deviation) of the chunks of
+  # their median. The autocorrelation times are estimated after it.
+  adaptive_burn_in: true
+  burn_in_chunk: 250
+  burn_in_nsigma: 3.0
+  # Thin the stored chain by half the shortest autocorrelation time.
+  adaptive_thin: true
 # Optional starting values in unit-cube coordinates, keyed by likelihood
 # parameter name. This is normally empty.
 initial_sampling_values: {}

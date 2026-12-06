@@ -51,12 +51,18 @@ class PosteriorPlotter:
         File formats written.
     log : callable, default=print
         Progress messages.
+    reference : mapping, optional
+        Posterior overlaid on ``star_posterior`` (see
+        :func:`~cup1d.postprocessing.posterior.star.plot_star_posterior`);
+        :meth:`from_analysis` uses the DESI DR1 baseline chain.
     """
 
     def __init__(self, samples, out_folder, igm=None, contaminants=None, syst_znodes=None,
                  z_range=(2.2, 4.2), k_range=(1e-3, 0.04), dkms_diMpc=None, best_fit=None,
-                 n_model_samples=4000, seed=0, fontsize=16, formats=("png", "pdf"), log=print):
+                 n_model_samples=4000, seed=0, fontsize=16, formats=("png", "pdf"), log=print,
+                 reference=None):
         self.samples = samples
+        self.reference = reference
         self.out = Path(out_folder)
         self.out.mkdir(parents=True, exist_ok=True)
         self.igm = igm
@@ -105,8 +111,22 @@ class PosteriorPlotter:
                   if name.endswith("_znodes")}
         kwargs.setdefault("z_range", (float(min(data.z)), float(max(data.z))))
         kwargs.setdefault("syst_znodes", znodes)
+        if "reference" not in kwargs:
+            kwargs["reference"] = cls._dr1_reference(like, kwargs.get("log", print))
         return cls(samples, out_folder or folder, igm=like.theory.model_igm,
                    contaminants=like.theory.model_cont, **kwargs)
+
+    @staticmethod
+    def _dr1_reference(like, log=print):
+        """DR1 baseline star samples blinded like ``like`` (None if unavailable)."""
+        from cup1d.postprocessing.literature import dr1_chain_directory, dr1_star_reference
+
+        folder = dr1_chain_directory()
+        if not (folder / "blobs.npy").is_file():
+            log(f"star_posterior without the DR1 baseline: no chain at {folder}")
+            return None
+        blinding = like.blind if like.blind.is_blinded else None
+        return dr1_star_reference(blinding)
 
     @property
     def draws(self):
@@ -130,7 +150,8 @@ class PosteriorPlotter:
 
     def star_posterior(self):
         """``star_posterior``: Delta2_star and n_star with 16/50/84 titles."""
-        return self.save(star.plot_star_posterior(self.samples, fontsize=self.fontsize), "star_posterior")
+        return self.save(star.plot_star_posterior(self.samples, fontsize=self.fontsize,
+                                                  reference=self.reference), "star_posterior")
 
     def star_literature(self):
         """``star_literature``: comparison with SDSS/BOSS/eBOSS and DESI DR1 (Gaussian)."""

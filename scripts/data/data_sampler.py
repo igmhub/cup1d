@@ -29,11 +29,13 @@ def parse_arguments():
     )
     parser.add_argument(
         "--stage",
-        choices=("all", "minimize", "sample"),
+        choices=("all", "minimize", "sample", "plot"),
         default="all",
         help="'minimize': only the minimizer (rank 0; run with one task); "
         "'sample': only emcee, starting from the minimizer result given by "
-        "--results and writing to its folder; 'all' (default): both.",
+        "--results and writing to its folder; 'plot': only the chain products "
+        "(contours, traces, posterior figures) of the chain in --results "
+        "(one task, no MPI needed); 'all' (default): both minimizer and sampler.",
     )
     parser.add_argument(
         "--results",
@@ -48,6 +50,22 @@ def parse_arguments():
         "<path_out>/<data_label>/<name_variation or fit_type>/<emulator_label>/chain_N, "
         "ignoring out_folder from the configuration.",
     )
+    # --stage sample: overrides of the configuration recorded in the result
+    parser.add_argument("--n_steps", type=int, default=None,
+                        help="With --stage sample: maximum production steps (mcmc.n_steps; the "
+                        "chain stops earlier once converged). A larger value continues an "
+                        "existing emcee_chain.h5.")
+    parser.add_argument("--n_burn_in", type=int, default=None,
+                        help="With --stage sample: burn-in steps (mcmc.n_burn_in); with "
+                        "mcmc.adaptive_burn_in (default) the minimum discarded.")
+    parser.add_argument("--n_walkers", type=int, default=None,
+                        help="With --stage sample: TOTAL number of walkers (the configuration "
+                        "gives walkers per parameter), rounded to a multiple of 2 x the MPI "
+                        "ranks. An existing emcee_chain.h5 keeps its own walkers.")
+    parser.add_argument("--init_scale", type=float, default=None,
+                        help="With --stage sample: initial walkers drawn from init_scale^2 x "
+                        "the Gauss-Newton covariance of the best fit (mcmc.init_scale). "
+                        "Only used when the chain starts (not when it continues).")
     parser.add_argument(
         "--test",
         action="store_true",
@@ -66,10 +84,18 @@ def main():
 
     arguments = parse_arguments()
 
-    if arguments.test and arguments.stage != "sample":
-        raise ValueError("--test is only available with --stage sample")
+    overrides = {name: getattr(arguments, name)
+                 for name in ("n_steps", "n_burn_in", "n_walkers", "init_scale")
+                 if getattr(arguments, name) is not None}
+    if (arguments.test or overrides) and arguments.stage != "sample":
+        raise ValueError("--test, --n_steps, --n_burn_in, --n_walkers and --init_scale "
+                         "are only available with --stage sample")
     if arguments.stage == "sample":
-        run_sampler_from_results(arguments.results, rank, test=arguments.test)
+        run_sampler_from_results(arguments.results, rank, test=arguments.test,
+                                 overrides=overrides)
+        return
+    if arguments.stage == "plot":
+        plot_from_results(arguments.results)
         return
 
     options = {}
@@ -163,24 +189,63 @@ def latest_saved_fit(save_directory):
     return None
 
 
-def run_sampler_from_results(results, rank, test=False):
+def _result_file(results, name):
+    """``results`` itself, or ``<results>/<name>`` when it is a folder."""
+    if results is None:
+        raise ValueError("this stage needs --results")
+    results = Path(results)
+    if results.is_dir():
+        results = results / name
+    if not results.is_file():
+        raise FileNotFoundError(f"No result at {results}")
+    return results
+
+
+def plot_from_results(results):
+    """Chain products of a finished chain (``sampler_results.npy``)."""
+    analysis = Analysis.from_results(_result_file(results, "sampler_results.npy"))
+    chain_products(analysis)
+
+
+def apply_sampler_overrides(analysis, overrides, rank):
+    """Change the chain settings of a rebuilt analysis (``--n_steps`` ...).
+
+    The settings are changed in the fitter and in the configuration, so the
+    saved ``sampler_results.npy`` records the values the chain was run with.
+    """
+    fitter, mcmc = analysis.fitter, analysis.args.mcmc
+    if "n_steps" in overrides:
+        fitter.nsteps = mcmc["n_steps"] = overrides["n_steps"]
+    if "n_burn_in" in overrides:
+        fitter.nburn = mcmc["n_burn_in"] = overrides["n_burn_in"]
+    if "n_walkers" in overrides:
+        minimum = 2 * fitter.ndim + 1
+        if overrides["n_walkers"] < minimum:
+            raise ValueError(f"--n_walkers must be at least {minimum} for {fitter.ndim} parameters")
+        fitter.nwalkers = overrides["n_walkers"]
+    if "init_scale" in overrides:
+        mcmc["init_scale"] = overrides["init_scale"]
+        like_args = getattr(fitter.like, "args", None)
+        if like_args is not None and like_args is not analysis.args:
+            like_args.mcmc["init_scale"] = overrides["init_scale"]
+    if rank == 0 and overrides:
+        print("Sampler settings from the command line: "
+              + ", ".join(f"{name} = {value}" for name, value in overrides.items()), flush=True)
+
+
+def run_sampler_from_results(results, rank, test=False, overrides=None):
     """Run emcee from a saved minimizer result, writing next to it.
 
     With ``test`` the chain is short and goes to the ``TEST_FOLDER``
     subfolder of the result's folder, so the production chain (and its
     resumable ``emcee_chain.h5``) is not touched.
     """
-    if results is None:
-        raise ValueError("--stage sample needs --results")
-    results = Path(results)
-    if results.is_dir():
-        results = results / "minimizer_results.npy"
-    if not results.is_file():
-        raise FileNotFoundError(f"No minimizer result at {results}")
+    results = _result_file(results, "minimizer_results.npy")
 
     # the configuration is the one recorded in the result; the sampler starts
     # at its best fit and saves to the same chain_N folder
     analysis = Analysis.from_results(results)
+    apply_sampler_overrides(analysis, overrides or {}, rank)
     if test:
         fitter = analysis.fitter
         fitter.nburn, fitter.nsteps = TEST_BURN_IN, TEST_STEPS

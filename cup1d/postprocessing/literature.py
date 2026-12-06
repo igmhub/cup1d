@@ -8,6 +8,8 @@ literature_igm
     Literature IGM measurements (Gaikwad+21, Turner+24).
 dr1_output_root, dr1_chain_directory, load_blinding_dr1, load_dr1_star_samples
     The DESI DR1 baseline chain (Chaves-Montero+26) and its blinding offsets.
+dr1_star_reference
+    That chain's star parameters, blinded like another run, for overlays.
 """
 
 from pathlib import Path
@@ -115,3 +117,40 @@ def load_dr1_star_samples(chain_directory=None, unblind=True):
     offsets = load_blinding_dr1() if unblind else {}
     return {name: np.asarray(get_blob_value(blobs, name)).reshape(-1) - offsets.get(name, 0.0)
             for name in ("Delta2_star", "n_star")}
+
+
+def dr1_star_reference(blinding=None, chain_directory=None, max_samples=200_000, seed=0):
+    """DR1 baseline Delta2_star--n_star samples on the footing of another run.
+
+    The DR1 blobs are stored with the DR1 offsets (:func:`load_blinding_dr1`).
+    They are unblinded and then blinded with ``blinding``, so the overlay is
+    correct whatever offsets the other run uses (for DESI DR1 data they are
+    the DR1 ones, and the stored values are returned unchanged).
+
+    Parameters
+    ----------
+    blinding : mapping, optional
+        Additive offsets of the other run (e.g. ``like.blind``); ``None`` or
+        zero offsets give unblinded samples.
+    chain_directory : str or path-like, optional
+        DR1 chain folder; :func:`dr1_chain_directory` by default.
+    max_samples : int, default=200000
+        Random subset of at most this many samples (contours only).
+    seed : int, default=0
+        Seed of that subset.
+
+    Returns
+    -------
+    dict
+        ``{"Delta2_star": array, "n_star": array, "label": str}`` for
+        :func:`cup1d.postprocessing.posterior.star.plot_star_posterior`.
+    """
+    samples = load_dr1_star_samples(chain_directory, unblind=True)
+    blinding = blinding or {}
+    blinded = any(float(blinding.get(name, 0.0)) != 0.0 for name in samples)
+    n = len(samples["n_star"])
+    keep = (np.random.default_rng(seed).choice(n, max_samples, replace=False)
+            if n > max_samples else slice(None))
+    out = {name: values[keep] + float(blinding.get(name, 0.0)) for name, values in samples.items()}
+    out["label"] = "DESI DR1 baseline" + (" (blinded)" if blinded else "")
+    return out

@@ -105,7 +105,7 @@ def _limited_threads(function=None, default=None):
     return wrapped
 
 
-def sampler_diagnostics(chain, acceptance, ensembles=1, names=None):
+def sampler_diagnostics(chain, acceptance, ensembles=1, names=None, thin=1, burn_in=None):
     """Convergence diagnostics of an emcee chain.
 
     Parameters
@@ -120,11 +120,16 @@ def sampler_diagnostics(chain, acceptance, ensembles=1, names=None):
         ensembles.
     names : sequence of str, optional
         Parameter names.
+    thin : int, default=1
+        Thinning of ``chain``: ``n_steps`` and ``tau`` are given in sampler
+        steps (stored steps times ``thin``).
+    burn_in : int, optional
+        Discarded steps, recorded as ``burn_in``.
 
     Returns
     -------
     dict
-        ``tau`` (integrated autocorrelation time per parameter, in steps),
+        ``tau`` (integrated autocorrelation time per parameter, in sampler steps),
         ``steps_over_tau`` (chain length over the largest tau; emcee advises
         at least 50), ``acceptance_mean``/``acceptance_min`` and, for several
         ensembles, ``r_minus_one`` per parameter.
@@ -140,8 +145,8 @@ def sampler_diagnostics(chain, acceptance, ensembles=1, names=None):
         tau = np.asarray(emcee.autocorr.integrated_time(chain, quiet=True), dtype=float)
     out = {
         "names": names,
-        "n_steps": int(n_steps),
-        "tau": tau,
+        "n_steps": int(n_steps) * int(thin),
+        "tau": tau * thin,
         "steps_over_tau": float(n_steps / np.nanmax(tau)) if np.any(np.isfinite(tau)) else np.nan,
         "acceptance_mean": float(np.mean(acceptance)),
         "acceptance_min": float(np.min(acceptance)),
@@ -155,6 +160,8 @@ def sampler_diagnostics(chain, acceptance, ensembles=1, names=None):
         within = variances.mean(axis=0)
         between = n * means.var(axis=0, ddof=1)
         out["r_minus_one"] = np.sqrt(((n - 1) / n * within + between / n) / within) - 1
+    if burn_in is not None:
+        out["burn_in"] = int(burn_in)
     return out
 
 
@@ -164,7 +171,8 @@ def format_sampler_diagnostics(diagnostics):
     if not np.any(np.isfinite(tau)):
         return f"emcee: {diagnostics['n_steps']} stored steps, too few for diagnostics"
     worst = diagnostics["names"][int(np.nanargmax(tau))]
-    text = (f"emcee: {diagnostics['n_steps']} steps, largest autocorrelation time "
+    burn = (f" after {diagnostics['burn_in']} burn-in" if "burn_in" in diagnostics else "")
+    text = (f"emcee: {diagnostics['n_steps']} steps{burn}, largest autocorrelation time "
             f"{np.nanmax(tau):.0f} steps ({worst}), steps/tau = {diagnostics['steps_over_tau']:.1f} "
             f"(advised > 50); acceptance mean {diagnostics['acceptance_mean']:.2f}, "
             f"min {diagnostics['acceptance_min']:.2f}")
@@ -175,6 +183,81 @@ def format_sampler_diagnostics(diagnostics):
         text += (f"; R-1 between ensembles max {np.nanmax(r):.3f} "
                  f"({diagnostics['names'][int(np.nanargmax(r))]})")
     return text
+
+def burn_in_from_log_prob(log_prob, chunk, nsigma=3.0):
+    """Burn-in of an ensemble chain from the log posterior of chunks.
+
+    The chain is cut in chunks of ``chunk`` steps, and each chunk is
+    summarized by the median log posterior over its steps and all walkers
+    (the median: a few stuck walkers do not pull it). The reference is the
+    median over all chunks, with the scatter of the chunks from their median
+    absolute deviation; both are unaffected by the transient while it covers
+    less than half of the chunks. The burn-in ends at the first chunk within
+    ``nsigma`` times that scatter of the reference: the transient comes
+    first, so later chunks are not tested again (with dozens of chunks, one
+    fluctuates beyond 3 sigma now and then). The transient may go either way
+    (walkers started at the maximum lose log posterior, walkers started too
+    wide gain it).
+
+    Parameters
+    ----------
+    log_prob : ndarray, shape (n_steps, n_walkers)
+        Log posterior of every step (not thinned).
+    chunk : int
+        Steps per chunk.
+    nsigma : float, default=3
+        Tolerance in units of the scatter of the chunks.
+
+    Returns
+    -------
+    int or None
+        Steps to discard (a multiple of ``chunk``), or ``None`` while there
+        are fewer than 4 chunks or the transient covers half of them or more
+        (not equilibrated yet).
+    """
+    log_prob = np.asarray(log_prob, dtype=float)
+    n_chunks = log_prob.shape[0] // chunk
+    if n_chunks < 4:
+        return None
+    summaries = np.median(log_prob[: n_chunks * chunk].reshape(n_chunks, -1), axis=1)
+    reference = np.median(summaries)
+    scatter = 1.4826 * np.median(np.abs(summaries - reference))  # Gaussian sigma
+    first = int(np.flatnonzero(np.abs(summaries - reference) <= nsigma * scatter)[0])
+    if first >= n_chunks // 2:
+        return None
+    return first * chunk
+
+
+def thin_from_tau(tau):
+    """Thinning for the stored chain: half the shortest autocorrelation time.
+
+    Steps closer than that are nearly copies for every parameter, so keeping
+    them only adds size; the effective number of samples (steps x walkers /
+    the largest tau) is the same (emcee's recommendation).
+    """
+    tau = np.asarray(tau, dtype=float)
+    tau = tau[np.isfinite(tau)]
+    return max(1, int(0.5 * tau.min())) if len(tau) else 1
+
+
+def walkers_for_ranks(nwalkers, n_ranks, minimum, log=print):
+    """Number of walkers that keeps every MPI rank busy.
+
+    emcee's stretch move evaluates half of the walkers at a time, shared
+    round robin by the ranks: with ``nwalkers / 2`` a multiple of
+    ``n_ranks`` every rank evaluates the same number of walkers and none
+    waits. Returns the closest such number to ``nwalkers`` that is at least
+    ``minimum`` (the emcee minimum, 2 ndim + 1).
+    """
+    step = 2 * n_ranks
+    rounded = max(int(round(nwalkers / step)), 1) * step
+    while rounded < minimum:
+        rounded += step
+    if rounded != nwalkers:
+        log(f"using {rounded} walkers instead of {nwalkers}: a multiple of "
+            f"2 x {n_ranks} ranks, so every rank evaluates the same number")
+    return rounded
+
 
 class Fitter(object):
     """Manage optimization, sampling, persistence, and derived fit products.
@@ -1218,17 +1301,28 @@ class Fitter(object):
         if backend and self.save_directory is not None:
             name = "emcee_chain.h5" if (single or self.size == 1) else f"emcee_chain_rank{self.rank}.h5"
             storage = emcee.backends.HDFBackend(str(Path(self.save_directory) / name))
-        p0 = self.get_initial_walkers(pini=pini)
         total = self.nburn + self.nsteps
         done = 0
-        if storage is not None:
-            if (resume and storage.initialized and storage.iteration > 0
-                    and storage.shape == (self.nwalkers, self.ndim)):
-                done = storage.iteration
-                p0 = storage.get_last_sample()  # continue from the stored state
-                self.print(f"resuming the chain in {storage.filename} after {done} steps")
-            else:
+        resuming = (storage is not None and resume and storage.initialized
+                    and storage.iteration > 0 and storage.shape[1] == self.ndim)
+        if resuming:
+            # an existing chain always continues, with its own walkers (move
+            # the file aside to start again)
+            if storage.shape[0] != self.nwalkers:
+                self.print(f"continuing with the {storage.shape[0]} walkers of the stored chain "
+                           f"(not {self.nwalkers})")
+                self.nwalkers = storage.shape[0]
+            done = storage.iteration
+            p0 = storage.get_last_sample()  # continue from the stored state
+            self.print(f"resuming the chain in {storage.filename} after {done} steps")
+        else:
+            if single:
+                self.nwalkers = walkers_for_ranks(self.nwalkers, self.size, 2 * self.ndim + 1,
+                                                  log=self.print)
+            p0 = self.get_initial_walkers(pini=pini)
+            if storage is not None:
                 storage.reset(self.nwalkers, self.ndim)
+        convergence = self._convergence_settings(single)
         sampler = emcee.EnsembleSampler(
             self.nwalkers, self.ndim, log_func, blobs_dtype=self.blobs_dtype,
             vectorize=vectorized, backend=storage,
@@ -1236,7 +1330,7 @@ class Fitter(object):
         self._seed_sampler(sampler)
         self.print(
             f"Running MCMC with {self.nwalkers} walkers, {self.ndim} dimensions, "
-            f"{self.nsteps} steps and {self.nburn} burn-in"
+            f"{'at most ' if convergence else ''}{self.nsteps} steps and {self.nburn} burn-in"
             + (f", walkers evaluated by {self.size} ranks" if single else "")
             + (f", {self.size} independent ensembles" if self.parallel and not single and self.size > 1 else "")
         )
@@ -1245,6 +1339,8 @@ class Fitter(object):
                                     skip_initial_state_check=self.parallel):
                 if sampler.iteration % 100 == 0:
                     self.print("Step %d out of %d" % (sampler.iteration, total))
+                if convergence and self._converged(sampler, convergence):
+                    break
         finally:
             if single:
                 self.comm.bcast(("stop", None), root=0)
@@ -1252,6 +1348,24 @@ class Fitter(object):
                     self.comm.gather((MPI.Get_processor_name(), self._n_evaluated), root=0)
                 )
 
+        if convergence is not None and convergence["adaptive"]:
+            burn_in = self._burn_in(sampler, convergence)
+            if burn_in is None:
+                burn_in = max(self.nburn, sampler.iteration // 2)
+                warn_once(f"the mean log posterior of the chain is not stable: discarding "
+                          f"half of it ({burn_in} steps); run it longer", key="burn-in-unstable")
+            self.nburn = burn_in
+        fine_tau = None
+        if convergence is not None and convergence["adaptive_thin"] and sampler.iteration > self.nburn:
+            # tau from a finer thinning than the configured one (memory: the
+            # full chain of hundreds of walkers is GBs)
+            fine = max(1, self.thin // 4)
+            tau = sampler.get_autocorr_time(discard=self.nburn, thin=fine, tol=0)
+            fine_tau = np.asarray(tau, dtype=float)
+            thin = thin_from_tau(tau)
+            self.print(f"thinning the stored chain by {thin} (half the shortest autocorrelation "
+                       f"time, {np.nanmin(tau):.0f} steps; configured {self.thin})")
+            self.thin = thin
         _lnprob = sampler.get_log_prob(flat=False, discard=self.nburn, thin=self.thin)
         _chain = sampler.get_chain(flat=False, discard=self.nburn, thin=self.thin)
         _blobs = sampler.get_blobs(flat=False, discard=self.nburn, thin=self.thin)
@@ -1271,8 +1385,13 @@ class Fitter(object):
 
         self.sampler_diagnostics = sampler_diagnostics(
             self.chain, acceptance, ensembles=ensembles,
-            names=list(self.like.free_params),
+            names=list(self.like.free_params), thin=self.thin, burn_in=self.nburn,
         )
+        if fine_tau is not None:
+            # the stored chain is thinned by ~tau/2: report the finer estimate
+            self.sampler_diagnostics["tau"] = fine_tau
+            self.sampler_diagnostics["steps_over_tau"] = float(
+                self.sampler_diagnostics["n_steps"] / np.nanmax(fine_tau))
         theory = self.like.theory
         checks = getattr(theory, "hull_checks", 0)
         if checks:
@@ -1289,6 +1408,77 @@ class Fitter(object):
         # Blinding affects only derived star-parameter blobs.
         self.blobs = blinding.apply_blinding(self.like.blind, self.blobs)
         return sampler
+
+    def _convergence_settings(self, single):
+        """Early-stopping settings (``mcmc.converged_steps_over_tau`` ...), or None."""
+        args = getattr(self.like, "args", None)
+        target = inference_setting(args, "mcmc", "converged_steps_over_tau")
+        adaptive = bool(inference_setting(args, "mcmc", "adaptive_burn_in"))
+        if not target and not adaptive:
+            return None
+        if self.parallel and self.size > 1 and not single:
+            # independent ensembles would stop (and discard) at different steps
+            self.print("no early stop or adaptive burn-in with independent ensembles: "
+                       "running every step, fixed burn-in")
+            return None
+        return {
+            "target": float(target) if target else None,
+            "adaptive": adaptive,
+            "every": int(inference_setting(args, "mcmc", "convergence_check_every")),
+            "rtol": float(inference_setting(args, "mcmc", "convergence_tau_rtol")),
+            "chunk": int(inference_setting(args, "mcmc", "burn_in_chunk")),
+            "first_check": int(inference_setting(args, "mcmc", "convergence_first_check")),
+            "adaptive_thin": bool(inference_setting(args, "mcmc", "adaptive_thin")),
+            "nsigma": float(inference_setting(args, "mcmc", "burn_in_nsigma")),
+            "previous": None,
+        }
+
+    def _burn_in(self, sampler, settings):
+        """Steps to discard now: adaptive (at least ``n_burn_in``) or fixed.
+
+        ``None`` while the adaptive burn-in cannot be decided yet.
+        """
+        if settings is None or not settings["adaptive"]:
+            return self.nburn
+        found = burn_in_from_log_prob(sampler.get_log_prob(), settings["chunk"], settings["nsigma"])
+        return None if found is None else max(found, self.nburn)
+
+    def _converged(self, sampler, settings):
+        """Whether the steps after the burn-in reach the convergence criterion.
+
+        Every ``every`` steps the burn-in is decided again (:meth:`_burn_in`)
+        and the integrated autocorrelation time tau of each parameter is
+        estimated from the steps after it only, since a transient inflates it
+        (thinned by :attr:`thin`, ample for tau of tens of steps or more). The
+        chain is converged when those steps exceed ``target`` times
+        the largest tau and no tau changed by more than ``rtol`` since the
+        previous check (50 tau as emcee recommends; 5 per cent by default, because checks
+        500 steps apart differ by a few per cent from the estimate noise alone).
+        """
+        if (settings["target"] is None or sampler.iteration < settings["first_check"]
+                or sampler.iteration % settings["every"]):
+            return False
+        burn_in = self._burn_in(sampler, settings)
+        if burn_in is None or sampler.iteration - burn_in < 2 * self.thin:
+            self.print(f"step {sampler.iteration}: mean log posterior not stable yet (burn-in)")
+            settings["previous"] = None
+            return False
+        production = sampler.iteration - burn_in
+        tau = np.asarray(sampler.get_autocorr_time(discard=burn_in, thin=self.thin, tol=0))
+        previous, settings["previous"] = settings["previous"], tau
+        worst = int(np.nanargmax(tau))
+        ratio = production / tau[worst]
+        change = (np.nanmax(np.abs(tau - previous) / tau) if previous is not None else np.inf)
+        converged = ratio > settings["target"] and change < settings["rtol"]
+        self.print(
+            f"step {sampler.iteration}: burn-in {burn_in}, "
+            f"largest autocorrelation time {tau[worst]:.0f} steps "
+            f"({list(self.like.free_params)[worst]}), steps/tau = {ratio:.1f} "
+            f"(target {settings['target']:.0f}), largest change of tau "
+            + (f"{100 * change:.1f}%" if np.isfinite(change) else "n/a")
+            + (" -> converged, stopping" if converged else "")
+        )
+        return converged
 
     def _rows_of_rank(self, n_rows, rank):
         """Walkers evaluated by ``rank`` (round robin, balanced)."""
@@ -1747,7 +1937,7 @@ class Fitter(object):
             Width of the centred uniform ball used without a covariance;
             default ``mcmc.init_rms`` of the configuration (0.01).
         scale : float, optional
-            Default ``mcmc.init_scale`` of the configuration (0.1).
+            Default ``mcmc.init_scale`` of the configuration (1).
             Walkers are drawn from a Gaussian with ``scale**2`` times the
             Gauss--Newton covariance (``mle_covariance_cube``, which includes
             the flat priors, so no direction is wider than the cube), as the
@@ -1771,29 +1961,43 @@ class Fitter(object):
             # symmetric square root: robust for a (nearly) singular matrix
             values, vectors = np.linalg.eigh(0.5 * (covariance + covariance.T))
             root = vectors * np.sqrt(np.clip(values, 0.0, None))
-            p0 = centre + scale * self.rng.standard_normal((self.nwalkers, self.ndim)) @ root.T
+
+            def offsets(n):
+                return scale * self.rng.standard_normal((n, self.ndim)) @ root.T
+
             self.print(f"set {self.nwalkers} walkers around the initial point "
                        f"({scale} x the Gauss-Newton covariance)")
         else:
-            p0 = centre + (self.rng.random((self.nwalkers, self.ndim)) - 0.5) * rms
+            def offsets(n):
+                return (self.rng.random((n, self.ndim)) - 0.5) * rms
+
             self.print(f"set {self.nwalkers} walkers in a ball of width {rms} around the initial point")
-        # reflect at the cube edges (keeps distinct values: identical values
-        # would freeze a coordinate under the stretch move)
-        p0 = np.abs(p0)
-        p0 = np.where(p0 > 1.0, 2.0 - p0, p0)
-        p0 = np.clip(p0, 1e-9, 1 - 1e-9)
+
+        def draw(n):
+            # reflect at the cube edges (keeps distinct values: identical
+            # values would freeze a coordinate under the stretch move)
+            p = np.abs(centre + offsets(n))
+            p = np.where(p > 1.0, 2.0 - p, p)
+            return np.clip(p, 1e-9, 1 - 1e-9)
+
+        p0 = draw(self.nwalkers)
         if pini is not None and getattr(self, "like", None) is not None:
-            p0 = self._admissible_walkers(p0, centre)
+            p0 = self._admissible_walkers(p0, centre, draw=draw)
         return p0
 
-    def _admissible_walkers(self, p0, centre, max_rounds=30):
-        """Move walkers rejected by the posterior towards an accepted centre.
+    def _admissible_walkers(self, p0, centre, draw=None, max_redraws=30, max_rounds=30):
+        """Replace walkers rejected by the posterior with accepted ones.
 
         Walkers drawn around a best fit near the edge of the training hull (or
         of the star priors) can start where the posterior is the floor
-        ``min_log_like``, from which emcee's stretch move cannot recover. Each
-        round pulls the rejected walkers halfway towards ``centre`` (the best
-        fit, which is accepted), keeping them distinct.
+        ``min_log_like``, from which emcee's stretch move cannot recover.
+        Rejected walkers are first drawn again from the initial distribution
+        (``draw``), which keeps the accepted part of that distribution. Pulling
+        them towards the best fit instead piles them up at the mode, where
+        their posterior is far above the typical set of a high-dimensional
+        posterior and the stretch move leaves them stuck for thousands of
+        steps. Walkers still rejected after ``max_redraws`` draws are pulled
+        halfway towards ``centre`` (the best fit, which is accepted) per round.
 
         Parameters
         ----------
@@ -1801,8 +2005,13 @@ class Fitter(object):
             Initial unit-cube positions.
         centre : ndarray, shape (ndim,)
             Accepted point.
+        draw : callable, optional
+            ``draw(n)`` returns ``n`` new initial positions; without it only
+            the halving is done.
+        max_redraws : int, default=30
+            Rounds of new draws for the rejected walkers.
         max_rounds : int, default=30
-            Halving rounds (``2**-30`` of the initial offset at most).
+            Halving rounds afterwards (``2**-30`` of the offset at most).
 
         Returns
         -------
@@ -1811,16 +2020,29 @@ class Fitter(object):
         """
         p0 = np.array(p0, dtype=float)
         floor = self.like.min_log_like
-        for round_ in range(max_rounds):
-            log_post = np.array([row[0] for row in self.log_prob_and_blobs_batch(p0)])
-            rejected = ~(log_post > floor)
-            if not np.any(rejected):
+
+        def rejected_among(rows):
+            log_post = np.array([row[0] for row in self.log_prob_and_blobs_batch(p0[rows])])
+            return rows[~(log_post > floor)]
+
+        rejected = rejected_among(np.arange(len(p0)))
+        n_first = len(rejected)
+        n_redraws = max_redraws if draw is not None else 0
+        for round_ in range(n_redraws + max_rounds):
+            if len(rejected) == 0:
                 if round_:
-                    self.print(f"moved rejected initial walkers towards the best fit "
-                               f"({round_} halving rounds)")
+                    halvings = max(round_ - n_redraws, 0)
+                    self.print(f"replaced {n_first} rejected initial walkers: "
+                               f"{min(round_, n_redraws)} rounds of new draws"
+                               + (f", then {halvings} halving rounds towards the best fit"
+                                  if halvings else ""))
                 return p0
-            p0[rejected] = centre + 0.5 * (p0[rejected] - centre)
-        warn_once(f"{int(rejected.sum())} initial walkers are still rejected by the "
+            if round_ < n_redraws:
+                p0[rejected] = draw(len(rejected))
+            else:
+                p0[rejected] = centre + 0.5 * (p0[rejected] - centre)
+            rejected = rejected_among(rejected)
+        warn_once(f"{len(rejected)} initial walkers are still rejected by the "
                   "posterior after moving them towards the best fit", key="rejected-walkers")
         return p0
 

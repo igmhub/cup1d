@@ -50,10 +50,47 @@ rsync -av $FFMIN perlmutter:'$SCRATCH'/out_DESI_DR1/DESIY1_QMLE3/global_opt/fore
 # on Perlmutter, from the cup1d checkout (after git pull):
 CHAIN=$SCRATCH/out_DESI_DR1/DESIY1_QMLE3/global_opt/forest_mpg_gp/chain_N
 # 1. test on the debug queue (10 burn-in + 20 steps, ~30 min limit)
-sbatch -q debug -t 00:30:00 scripts/data/launch_sampler.sh $CHAIN --test
+sbatch -q debug -t 00:30:00 scripts/data/launch_sampler.sh $CHAIN --test --init_scale 1
 # 2. once the test is fine: the production run (regular queue, 6 h)
-sbatch scripts/data/launch_sampler.sh $CHAIN
+sbatch scripts/data/launch_sampler.sh $CHAIN --init_scale 1 --n_burn_in 500 --n_steps 20000
+# plots again from a finished chain (login node or laptop, no MPI)
+python scripts/data/data_sampler.py --stage plot --results $CHAIN
 ```
+
+The sampler settings come from the configuration saved in
+`minimizer_results.npy`; results saved before the current defaults (below) need
+the options above. Defaults (`mcmc` section of `cm2026_defaults.yaml`):
+- Walkers: `n_walkers` x ndim, rounded to the closest multiple of 2 x the MPI
+  ranks (emcee evaluates half of the walkers at a time, so every rank evaluates
+  the same number): 530 -> 512 for 53 parameters and 128 ranks.
+- `init_scale: 1`: walkers start from the full Gauss-Newton spread of the best
+  fit, already in the typical set (ln P about ndim/2 below the maximum); with
+  0.1 they start at the maximum and take thousands of steps to spread out.
+  Walkers outside the training hull are drawn again.
+- Adaptive burn-in (`adaptive_burn_in`): from step 3000
+  (`convergence_first_check`), every 500 steps the chain is cut in chunks of
+  250 steps (`burn_in_chunk`), each summarized by the median ln P over its
+  steps and all walkers. The burn-in ends at the first chunk within 3 sigma
+  (`burn_in_nsigma`) of the median of all chunks, sigma from their median
+  absolute deviation (both robust while the transient is less than half of the
+  chain), and is at least `n_burn_in` (500).
+- Early stop: tau is estimated on the steps after that burn-in only (a
+  transient inflates it), and the chain stops once those steps exceed 50 tau
+  with tau stable to 5% (`converged_steps_over_tau`, `convergence_check_every`,
+  `convergence_tau_rtol`). The chain runs at most `n_burn_in + n_steps` steps.
+  The log prints the burn-in, tau and steps/tau at every check.
+- Thinning (`adaptive_thin`): the stored chain keeps one step every half of the
+  shortest autocorrelation time (closer steps are nearly copies; the effective
+  number of samples, steps x walkers / largest tau, does not change). `thin` is
+  then only used for the convergence checks. First
+  forest_mpg_gp run: tau >~ 220 steps, 0.5 s per step, so expect >~ 11000
+  steps, ~1.5 h.
+- An existing `chain_N/emcee_chain.h5` always continues (with its own walkers):
+  move it aside to start again.
+
+`star_posterior` overlays the DESI DR1 baseline chain
+(`.../global_opt/CH24_mpgcen_gpr/chain_7`, next to the output folders), blinded
+with the offsets of the run, so blinded and unblinded runs compare correctly.
 
 The test writes everything (chain, `sampler_results.npy`, contours, traces,
 posterior figures) to `chain_N/sampler_test/` and starts from scratch each

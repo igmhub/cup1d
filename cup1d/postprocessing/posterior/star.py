@@ -29,7 +29,7 @@ def _contourf(ax, x, y, weights, cmap="Blues", color="C0", ranges=None, bins=40,
 
 
 @styled
-def plot_star_posterior(samples, fontsize=16, color="C0", truth=None):
+def plot_star_posterior(samples, fontsize=16, color="C0", truth=None, reference=None):
     """Plot the posterior of Delta2_star and n_star with their marginals.
 
     Parameters
@@ -42,6 +42,12 @@ def plot_star_posterior(samples, fontsize=16, color="C0", truth=None):
         Colour of the marginals and contour lines.
     truth : mapping, optional
         ``{"Delta2_star": value, "n_star": value}`` drawn as dotted lines.
+    reference : mapping, optional
+        Another posterior drawn as line contours and marginals:
+        ``{"Delta2_star": array, "n_star": array, "label": str}`` with
+        optional ``"color"`` (default black). It must be on the same footing
+        as ``samples`` (both blinded with the same offsets, or both
+        unblinded); see :func:`cup1d.postprocessing.literature.dr1_star_reference`.
 
     Returns
     -------
@@ -55,10 +61,20 @@ def plot_star_posterior(samples, fontsize=16, color="C0", truth=None):
     x, y = (samples.column(name) for name in STAR_PARAMETERS)
     w = samples.weights
     ranges = [padded_range(x, w), padded_range(y, w)]
+    if reference is not None:
+        ref_values = [np.asarray(reference[name], dtype=float) for name in STAR_PARAMETERS]
+        ref_color = reference.get("color", "k")
+        # both posteriors inside the axes
+        for i, values in enumerate(ref_values):
+            lo, hi = padded_range(values)
+            ranges[i] = (min(ranges[i][0], lo), max(ranges[i][1], hi))
     fig, axes = plt.subplots(2, 2, figsize=(7, 7), gridspec_kw={"hspace": 0.05, "wspace": 0.05})
     axes[0, 1].set_visible(False)
     for i, (values, name) in enumerate(zip((x, y), STAR_PARAMETERS)):
         ax = axes[i, i]
+        if reference is not None:
+            centres, density = marginal_density(ref_values[i], value_range=ranges[i])
+            ax.plot(centres, density, color=ref_color, lw=1.5, ls="--")
         centres, density = marginal_density(values, w, value_range=ranges[i])
         ax.plot(centres, density, color=color, lw=2)
         for q, ls in zip(samples.quantiles(name), ("--", "-", "--")):
@@ -70,6 +86,15 @@ def plot_star_posterior(samples, fontsize=16, color="C0", truth=None):
         ax.set_ylim(0, 1.1)
     joint = axes[1, 0]
     _contourf(joint, x, y, w, color=color, ranges=ranges)
+    if reference is not None:
+        X, Y, H, thresholds = density_contours(*ref_values, ranges=ranges)
+        joint.contour(X, Y, H, levels=thresholds[:-1], colors=ref_color,
+                      linewidths=[1.0, 1.8], linestyles="--")
+        handles = [mlines.Line2D([], [], color=color, lw=2, label=samples.label or "This run"),
+                   mlines.Line2D([], [], color=ref_color, lw=1.5, ls="--",
+                                 label=reference.get("label", "reference"))]
+        fig.legend(handles=handles, loc="upper right", bbox_to_anchor=(0.9, 0.88),
+                   fontsize=fontsize - 3, frameon=False)
     joint.set_xlim(ranges[0])
     joint.set_ylim(ranges[1])
     joint.set_xlabel(samples.label_of("Delta2_star"), fontsize=fontsize)
@@ -87,7 +112,7 @@ def plot_star_posterior(samples, fontsize=16, color="C0", truth=None):
         ax.tick_params(labelsize=fontsize - 4)
         # avoid colliding tick labels where the bottom panels meet
         ax.xaxis.set_major_locator(MaxNLocator(nbins=4, prune="both"))
-    if samples.label:
+    if samples.label and reference is None:
         fig.suptitle(samples.label, fontsize=fontsize)
     return fig
 
