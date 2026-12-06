@@ -25,7 +25,8 @@ python scripts/data/data_sampler.py HCD_linear --stage minimize --path_out $OUT 
 The last lines printed give the chi2, the folder, the parameters near a prior
 bound, and whether the best fit is inside the emulator training hull. The
 minimizer also saves the Gauss-Newton errors (the walkers of step 3 start from
-them) and the frozen configuration: `--stage sample` uses that, not the YAML.
+them) and the frozen configuration: `--stage sample` uses that (except the
+`mcmc` settings), not the YAML.
 
 ## 2. Look at the best fits
 
@@ -43,19 +44,27 @@ python scripts/data/compare_minimizers.py $PAPER $BASE $LIN $FFMIN --unblind
 
 ## 3. emcee with cup1d (NERSC)
 
-Copy a minimizer folder and start the sampler from it (it writes into the same folder):
+Give the launcher the configuration (on Perlmutter, from the cup1d checkout, after `git pull`):
 
 ```bash
-rsync -av $FFMIN perlmutter:'$SCRATCH'/out_DESI_DR1/DESIY1_QMLE3/global_opt/forest_mpg_gp/   # laptop
-# on Perlmutter, from the cup1d checkout (after git pull):
-CHAIN=$SCRATCH/out_DESI_DR1/DESIY1_QMLE3/global_opt/forest_mpg_gp/chain_N
+FF=configs/cm2026/cm2026_base_forestmpggp.yaml
 # 1. test on the debug queue (10 burn-in + 20 steps, ~30 min limit)
-sbatch -q debug -t 00:30:00 scripts/data/launch_sampler.sh $CHAIN --test
+sbatch -q debug -t 00:30:00 scripts/data/launch_sampler.sh $FF --test
 # 2. once the test is fine: the production run (regular queue, 6 h)
-sbatch scripts/data/launch_sampler.sh $CHAIN
+sbatch scripts/data/launch_sampler.sh $FF
 # plots again from a finished chain (login node or laptop, no MPI)
-python scripts/data/data_sampler.py --stage plot --results $CHAIN
+python scripts/data/data_sampler.py --stage plot --results $SCRATCH/out_DESI_DR1/DESIY1_QMLE3/global_opt/forest_mpg_gp/chain_N
 ```
+
+The chain starts from the newest `chain_N` of the configuration with a
+`minimizer_results.npy`, below `$SCRATCH/out_DESI_DR1` (`PATH_OUT=... sbatch ...`
+or `--path_out` to change it), and is written there. If there is none, the
+minimizer runs first in the same job (new `chain_N`, rank 0 only): it may not
+fit in the 30 min debug test, so then either submit the production run directly
+or copy a laptop minimizer folder first
+(`rsync -av $FFMIN perlmutter:'$SCRATCH'/out_DESI_DR1/DESIY1_QMLE3/global_opt/forest_mpg_gp/`).
+A given `chain_N` folder instead of the configuration samples exactly that one
+(`launch_sampler.sh $SCRATCH/.../forest_mpg_gp/chain_N`).
 
 The sampler settings (`mcmc` section) are the current CM2026 defaults with the
 `mcmc` entries of the run's YAML on top, not those frozen in
@@ -103,7 +112,7 @@ time, so the production `chain_N/emcee_chain.h5` is not touched. Check in
 - "Sampler run in ... s" divided by 30 is the time per step, to size the
   walltime of the production run (3500 steps with the defaults).
 
-Same for the LaCE baseline (`.../global_opt/lace_mpg/chain_N`).
+Same for the LaCE baseline (`configs/cm2026/cm2026_base.yaml`, output in `.../global_opt/lace_mpg/chain_N`).
 
 emcee runs one ensemble of `n_walkers` x ndim walkers whose evaluations are
 shared by all MPI ranks (`mcmc.mpi_ensemble: independent` for the former one

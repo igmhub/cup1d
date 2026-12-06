@@ -1,5 +1,6 @@
 import argparse
 import os
+import sys
 from pathlib import Path
 
 # os.environ["CUDA_VISIBLE_DEVICES"] = ""
@@ -33,7 +34,8 @@ def parse_arguments():
         default="all",
         help="'minimize': only the minimizer (rank 0; run with one task); "
         "'sample': only emcee, starting from the minimizer result given by "
-        "--results and writing to its folder; 'plot': only the chain products "
+        "--results (or the newest one of the configuration, minimizing first if "
+        "there is none) and writing to its folder; 'plot': only the chain products "
         "(contours, traces, posterior figures) of the chain in --results "
         "(one task, no MPI needed); 'all' (default): both minimizer and sampler.",
     )
@@ -41,7 +43,9 @@ def parse_arguments():
         "--results",
         default=None,
         help="With --stage sample: minimizer_results.npy, or the chain_N "
-        "folder holding it, written by a --stage minimize run.",
+        "folder holding it, written by a --stage minimize run. Without it, "
+        "--stage sample uses the newest chain_N of the configuration with a "
+        "minimizer result, running the minimizer first if there is none.",
     )
     parser.add_argument(
         "--path_out",
@@ -90,28 +94,66 @@ def main():
     if (arguments.test or overrides) and arguments.stage != "sample":
         raise ValueError("--test, --n_steps, --n_burn_in, --n_walkers and --init_scale "
                          "are only available with --stage sample")
-    if arguments.stage == "sample":
-        run_sampler_from_results(arguments.results, rank, test=arguments.test,
-                                 overrides=overrides)
-        return
+    if arguments.stage == "plot" or (arguments.stage == "sample" and arguments.results):
+        # every rank checks the input, only rank 0 reports it (no 128 tracebacks)
+        name = "minimizer_results.npy" if arguments.stage == "sample" else "sampler_results.npy"
+        try:
+            _result_file(arguments.results, name)
+        except (FileNotFoundError, ValueError) as error:
+            if rank == 0:
+                print(f"ERROR: {error}\n  give the YAML instead of --results to run the "
+                      "minimizer first when there is no result", file=sys.stderr, flush=True)
+            sys.exit(1)
     if arguments.stage == "plot":
         plot_from_results(arguments.results)
         return
+    if arguments.stage == "sample" and arguments.results:
+        run_sampler_from_results(arguments.results, rank, test=arguments.test,
+                                 overrides=overrides)
+        return
 
+    args = load_configuration(arguments.configuration, arguments.path_out, rank)
+    if arguments.stage == "sample":
+        # the newest minimizer result of this configuration, or a new minimization
+        results = latest_minimizer_result(args.out_folder)
+        if results is None:
+            if rank == 0:
+                print(f"No minimizer_results.npy in {args.out_folder}/chain_*: "
+                      "running the minimizer first", flush=True)
+            analysis = minimize(args, rank)
+            results = Path(analysis.fitter.save_directory) / "minimizer_results.npy"
+            del analysis
+            comm.Barrier()  # rank 0 has written the result
+        elif rank == 0:
+            print(f"Newest minimizer result of the configuration: {results}", flush=True)
+        run_sampler_from_results(results, rank, test=arguments.test, overrides=overrides)
+        return
+
+    analysis = minimize(args, rank)
+    if arguments.stage == "minimize":
+        return
+    analysis.run_sampler()
+
+    if rank == 0:
+        chain_products(analysis)
+
+
+def load_configuration(configuration, path_out, rank):
+    """Args of a YAML (absolute or relative to the repository) or variation name."""
     options = {}
-    if arguments.path_out is not None:
+    if path_out is not None:
         # out_folder: null derives the folder structure below path_out
-        options = {"path_out": arguments.path_out, "out_folder": None}
-
-    configuration = arguments.configuration
+        options = {"path_out": path_out, "out_folder": None}
     if configuration is not None and configuration.endswith(".yaml"):
         config_path = Path(configuration)
         if not config_path.is_absolute():
             config_path = Path(get_path_repo("cup1d")) / config_path
-        args = Args.from_yaml(config_path, verbose=(rank == 0), **options)
-    else:
-        args = Args.from_variation(configuration, **options)
+        return Args.from_yaml(config_path, verbose=(rank == 0), **options)
+    return Args.from_variation(configuration, **options)
 
+
+def minimize(args, rank):
+    """Minimizer (rank 0) with Gauss-Newton errors in a new chain_N folder."""
     analysis = Analysis(args, out_folder=args.out_folder)
     # restart from this configuration's own latest fit when there is one
     # (earlier chain_N folder of the same out_folder); the IC file and
@@ -136,18 +178,22 @@ def main():
 
     # Gauss-Newton errors: saved with the fit, and the walkers of the sampler start from them
     analysis.run_minimizer(input_pars, restart=True, estimate_errors=True)
-    if arguments.stage == "minimize":
-        if rank == 0:
-            print(
-                f"Minimizer done: chi2 = {analysis.fitter.mle_chi2:.2f}, "
-                f"results in {analysis.fitter.save_directory}",
-                flush=True,
-            )
-        return
-    analysis.run_sampler()
-
     if rank == 0:
-        chain_products(analysis)
+        print(
+            f"Minimizer done: chi2 = {analysis.fitter.mle_chi2:.2f}, "
+            f"results in {analysis.fitter.save_directory}",
+            flush=True,
+        )
+    return analysis
+
+
+def latest_minimizer_result(out_folder):
+    """``minimizer_results.npy`` of the highest-numbered chain_N of out_folder, or None."""
+    found = [(int(folder.name.removeprefix("chain_")), folder / "minimizer_results.npy")
+             for folder in Path(out_folder).glob("chain_*")
+             if folder.name.removeprefix("chain_").isdigit()
+             and (folder / "minimizer_results.npy").is_file()]
+    return max(found)[1] if found else None
 
 
 def chain_products(analysis):
@@ -197,7 +243,16 @@ def _result_file(results, name):
     if results.is_dir():
         results = results / name
     if not results.is_file():
-        raise FileNotFoundError(f"No result at {results}")
+        message = f"No {name} at {results}"
+        chain = results.parent if results.suffix == ".npy" else results
+        if chain.is_dir():
+            message += f"\n  files in {chain}: {sorted(f.name for f in chain.iterdir()) or 'none'}"
+        else:
+            message += f"\n  {chain} does not exist (copy the minimizer folder there first)"
+        found = sorted(str(f.parent) for f in chain.parent.glob(f"chain_*/{name}"))
+        message += f"\n  folders in {chain.parent} with {name}: " + (
+            "\n    " + "\n    ".join(found) if found else "none")
+        raise FileNotFoundError(message)
     return results
 
 
