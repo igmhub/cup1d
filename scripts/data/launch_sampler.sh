@@ -18,8 +18,12 @@
 #   sbatch -q debug -t 00:30:00 scripts/data/launch_sampler.sh <configuration or chain_N> --test
 #
 #SBATCH -A desi
-#SBATCH -q regular
-#SBATCH -t 06:00:00
+# preempt: 2 h guaranteed, then the job can be stopped and is put back in the
+# queue (--requeue); the chain continues from emcee_chain.h5 when it restarts
+#SBATCH -q preempt
+#SBATCH -t 04:00:00
+#SBATCH --requeue
+#SBATCH --open-mode=append
 #SBATCH --constraint=cpu
 #SBATCH --nodes=1
 #SBATCH -J p1d_sam

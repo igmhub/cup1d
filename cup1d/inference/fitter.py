@@ -1328,6 +1328,15 @@ class Fitter(object):
             vectorize=vectorized, backend=storage,
         )
         self._seed_sampler(sampler)
+        if resuming and convergence and convergence["target"] and done >= convergence["first_check"]:
+            # tau of the stored chain: the first check after the restart can
+            # already compare with it (otherwise it needs a check more)
+            burn_in = self._burn_in(sampler, convergence)
+            if burn_in is not None and done - burn_in >= 2 * self.thin:
+                convergence["previous"] = np.asarray(
+                    sampler.get_autocorr_time(discard=burn_in, thin=self.thin, tol=0))
+                self.print(f"stored chain: burn-in {burn_in}, largest autocorrelation time "
+                           f"{np.nanmax(convergence['previous']):.0f} steps")
         self.print(
             f"Running MCMC with {self.nwalkers} walkers, {self.ndim} dimensions, "
             f"{'at most ' if convergence else ''}{self.nsteps} steps and {self.nburn} burn-in"

@@ -28,6 +28,17 @@ minimizer also saves the Gauss-Newton errors (the walkers of step 3 start from
 them) and the frozen configuration: `--stage sample` uses that (except the
 `mcmc` settings), not the YAML.
 
+Then save the best fits as the package initial conditions (`data/ics/`, the
+files these configurations read), commit and push them: the minimizations on
+NERSC (step 3, when there is no minimizer result there) then start at the
+minimum instead of far from it.
+
+```bash
+python scripts/data/save_ic.py $OUT/DESIY1_QMLE3/global_opt/forest_mpg_gp/chain_N   # DESIY1_QMLE3_forest_mpg_gp_ic_global.npy
+python scripts/data/save_ic.py $OUT/DESIY1_QMLE3/global_opt/lace_mpg/chain_N        # DESIY1_QMLE3_lace_mpg_ic_global.npy
+git add data/ics && git commit -m "ICs from the DR1 QMLE3 baseline best fits"
+```
+
 ## 2. Look at the best fits
 
 ```bash
@@ -50,7 +61,7 @@ Give the launcher the configuration (on Perlmutter, from the cup1d checkout, aft
 FF=configs/cm2026/cm2026_base_forestmpggp.yaml
 # 1. test on the debug queue (10 burn-in + 20 steps, ~30 min limit)
 sbatch -q debug -t 00:30:00 scripts/data/launch_sampler.sh $FF --test
-# 2. once the test is fine: the production run (regular queue, 6 h)
+# 2. once the test is fine: the production run (preempt queue, 4 h)
 sbatch scripts/data/launch_sampler.sh $FF
 # plots again from a finished chain (login node or laptop, no MPI)
 python scripts/data/data_sampler.py --stage plot --results $SCRATCH/out_DESI_DR1/DESIY1_QMLE3/global_opt/forest_mpg_gp/chain_N
@@ -63,6 +74,10 @@ minimizer runs first in the same job (new `chain_N`, rank 0 only): it may not
 fit in the 30 min debug test, so then either submit the production run directly
 or copy a laptop minimizer folder first
 (`rsync -av $FFMIN perlmutter:'$SCRATCH'/out_DESI_DR1/DESIY1_QMLE3/global_opt/forest_mpg_gp/`).
+The production run uses the `preempt` queue: it usually starts sooner than
+`regular`, runs at least 2 h, and can then be stopped; it is put back in the
+queue and continues `emcee_chain.h5` (same log file). Use `-q regular` for the
+regular queue.
 A given `chain_N` folder instead of the configuration samples exactly that one
 (`launch_sampler.sh $SCRATCH/.../forest_mpg_gp/chain_N`).
 
