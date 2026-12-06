@@ -50,16 +50,17 @@ rsync -av $FFMIN perlmutter:'$SCRATCH'/out_DESI_DR1/DESIY1_QMLE3/global_opt/fore
 # on Perlmutter, from the cup1d checkout (after git pull):
 CHAIN=$SCRATCH/out_DESI_DR1/DESIY1_QMLE3/global_opt/forest_mpg_gp/chain_N
 # 1. test on the debug queue (10 burn-in + 20 steps, ~30 min limit)
-sbatch -q debug -t 00:30:00 scripts/data/launch_sampler.sh $CHAIN --test --init_scale 1
+sbatch -q debug -t 00:30:00 scripts/data/launch_sampler.sh $CHAIN --test
 # 2. once the test is fine: the production run (regular queue, 6 h)
-sbatch scripts/data/launch_sampler.sh $CHAIN --init_scale 1 --n_burn_in 500 --n_steps 20000
+sbatch scripts/data/launch_sampler.sh $CHAIN
 # plots again from a finished chain (login node or laptop, no MPI)
 python scripts/data/data_sampler.py --stage plot --results $CHAIN
 ```
 
-The sampler settings come from the configuration saved in
-`minimizer_results.npy`; results saved before the current defaults (below) need
-the options above. Defaults (`mcmc` section of `cm2026_defaults.yaml`):
+The sampler settings (`mcmc` section) are the current CM2026 defaults with the
+`mcmc` entries of the run's YAML on top, not those frozen in
+`minimizer_results.npy` (they do not change the best fit); `--n_steps`,
+`--n_burn_in`, `--n_walkers` and `--init_scale` override them. Defaults:
 - Walkers: `n_walkers` x ndim, rounded to the closest multiple of 2 x the MPI
   ranks (emcee evaluates half of the walkers at a time, so every rank evaluates
   the same number): 530 -> 512 for 53 parameters and 128 ranks.

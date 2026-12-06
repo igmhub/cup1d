@@ -207,6 +207,60 @@ def plot_from_results(results):
     chain_products(analysis)
 
 
+# sampler settings taken from the current configuration when sampling from a
+# saved minimizer result (they do not change the best fit); seed, parallel
+# and explore stay those of the result
+REFRESHED_MCMC = ("n_burn_in", "n_steps", "n_walkers", "thin", "init_scale", "init_rms",
+                  "mpi_ensemble", "backend", "resume", "converged_steps_over_tau",
+                  "convergence_check_every", "convergence_first_check", "convergence_tau_rtol",
+                  "adaptive_burn_in", "burn_in_chunk", "burn_in_nsigma", "adaptive_thin")
+
+
+def _recorded_yaml(args):
+    """The YAML of a result: its recorded path, or the same name under configs/."""
+    recorded = getattr(args, "config_path", None)
+    if recorded is None:
+        return None
+    path = Path(recorded).expanduser()
+    if path.is_file():
+        return path
+    matches = sorted((Path(get_path_repo("cup1d")) / "configs").rglob(path.name))
+    return matches[0] if len(matches) == 1 else None
+
+
+def refresh_sampler_settings(analysis, rank):
+    """Sampler settings of the current defaults and of the run's YAML.
+
+    A minimizer result freezes the whole configuration, sampler settings
+    included; those do not affect the best fit, so the chain uses the current
+    CM2026 defaults with the ``mcmc`` entries of the run's own YAML on top.
+    """
+    import yaml
+    from cup1d.configuration.cm2026 import make_cm2026_defaults, make_cm2026_synth_defaults
+
+    synthetic = bool(getattr(analysis.args, "synthetic", False))
+    defaults = (make_cm2026_synth_defaults() if synthetic else make_cm2026_defaults())["mcmc"]
+    settings = {key: defaults[key] for key in REFRESHED_MCMC if key in defaults}
+    path = _recorded_yaml(analysis.args)
+    if path is not None:
+        own = (yaml.safe_load(path.read_text()) or {}).get("mcmc") or {}
+        settings.update({key: value for key, value in own.items() if key in REFRESHED_MCMC})
+    elif rank == 0:
+        print("Run YAML not found: sampler settings from the current defaults only", flush=True)
+    analysis.args.mcmc.update(settings)
+    fitter = analysis.fitter
+    fitter.nburn, fitter.nsteps, fitter.thin = (settings["n_burn_in"], settings["n_steps"],
+                                                settings["thin"])
+    fitter.nwalkers = max(int(settings["n_walkers"]) * fitter.ndim, 2 * fitter.ndim + 1)
+    fitter.mpi_ensemble = settings.get("mpi_ensemble", fitter.mpi_ensemble)
+    fitter.backend = settings.get("backend", fitter.backend)
+    fitter.resume = settings.get("resume", fitter.resume)
+    if rank == 0:
+        print(f"Sampler settings: current defaults + {path if path else 'no YAML'}: "
+              + ", ".join(f"{key} = {settings[key]}" for key in
+                          ("n_burn_in", "n_steps", "n_walkers", "init_scale", "thin")), flush=True)
+
+
 def apply_sampler_overrides(analysis, overrides, rank):
     """Change the chain settings of a rebuilt analysis (``--n_steps`` ...).
 
@@ -245,6 +299,7 @@ def run_sampler_from_results(results, rank, test=False, overrides=None):
     # the configuration is the one recorded in the result; the sampler starts
     # at its best fit and saves to the same chain_N folder
     analysis = Analysis.from_results(results)
+    refresh_sampler_settings(analysis, rank)
     apply_sampler_overrides(analysis, overrides or {}, rank)
     if test:
         fitter = analysis.fitter
