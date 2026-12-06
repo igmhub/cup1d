@@ -40,7 +40,7 @@ def main():
     output = Path(arguments.output) if arguments.output else get_ic_path(
         args.data_label, args.emulator_label, "global", getattr(args, "name_variation", None))
     if output.exists():
-        print(f"Replacing {output} (the previous version stays in git)")
+        print(f"Replacing {output}")
     analysis.save_global_ic(output)
     print(f"Saved the best fit of {results} (chi2 = {analysis.fitter.mle_chi2:.2f}) "
           f"as initial conditions: {output}")
