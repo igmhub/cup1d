@@ -5,6 +5,84 @@ from cup1d.p1ds.base_p1d_data import BaseDataP1D
 from lace.emulator.smoothing_manager import apply_smoothing
 
 
+def reference_layout(data_cov_label, cov_data=None, add_syst=True, p1d_fname=None):
+    """Observational data set whose grids and covariance a mock copies.
+
+    Parameters
+    ----------
+    data_cov_label : str
+        ``Chabanier2019``, ``PD2013``, ``Karacayli2022`` or a DESI DR1 label.
+    cov_data : BaseDataP1D, optional
+        Already configured reference (e.g. built by
+        :func:`cup1d.p1ds.factory.set_p1d` with the analysis scale cuts); it
+        is returned unchanged. Without it, the reader defaults are used.
+    add_syst : bool, default: True
+        Include systematic errors (Chabanier2019 and PD2013 only).
+    p1d_fname : str or path-like, optional
+        Explicit DESI measurement file.
+
+    Returns
+    -------
+    BaseDataP1D
+    """
+    if cov_data is not None:
+        return cov_data
+    from cup1d.p1ds.observations import (
+        data_PD2013,
+        data_Chabanier2019,
+        data_Karacayli2022,
+        data_DESIY1,
+    )
+
+    if data_cov_label == "Chabanier2019":
+        return data_Chabanier2019.P1D_Chabanier2019(add_syst=add_syst)
+    if data_cov_label == "PD2013":
+        return data_PD2013.P1D_PD2013(add_syst=add_syst)
+    if data_cov_label == "Karacayli2022":
+        return data_Karacayli2022.P1D_Karacayli2022()
+    if data_cov_label.startswith("DESIY1"):
+        return data_DESIY1.P1D_DESIY1(data_label=data_cov_label, p1d_fname=p1d_fname)
+    raise ValueError("Unknown data_cov_label", data_cov_label)
+
+
+def reference_bin_edges(reference, zs, k_ikms):
+    """Bin edges of the reference data set for a mock's redshifts and k.
+
+    Each mock redshift takes the nearest reference redshift and each mock
+    wavenumber must be one of its bin centres (mocks keep a subset of them).
+
+    Parameters
+    ----------
+    reference : BaseDataP1D
+        Reference data set with ``k_ikms_min`` and ``k_ikms_max``.
+    zs : array_like
+        Mock redshifts.
+    k_ikms : sequence of ndarray
+        Mock wavenumbers per redshift, in ``s / km``.
+
+    Returns
+    -------
+    tuple of list of ndarray or (None, None)
+        Lower and upper edges per redshift; ``(None, None)`` when the
+        reference has no edges or a wavenumber is not a reference centre
+        (the edges are then inferred from the k spacing, as before).
+    """
+    ref_min = getattr(reference, "k_ikms_min", None)
+    ref_max = getattr(reference, "k_ikms_max", None)
+    if ref_min is None or ref_max is None or len(ref_min) != len(reference.z):
+        return None, None
+    lower, upper = [], []
+    for z, k in zip(zs, k_ikms):
+        iz = int(np.argmin(np.abs(np.asarray(reference.z) - z)))
+        centres = np.asarray(reference.k_ikms[iz])
+        index = np.array([np.argmin(np.abs(centres - kk)) for kk in np.atleast_1d(k)])
+        if len(index) == 0 or not np.allclose(centres[index], k, rtol=1e-10, atol=0):
+            return None, None
+        lower.append(np.asarray(ref_min[iz])[index])
+        upper.append(np.asarray(ref_max[iz])[index])
+    return lower, upper
+
+
 class BaseMockP1D(BaseDataP1D):
     """Base container for mock one-dimensional power-spectrum measurements."""
 
@@ -24,6 +102,8 @@ class BaseMockP1D(BaseDataP1D):
         z_min=0,
         z_max=10,
         theory=None,
+        k_ikms_min=None,
+        k_ikms_max=None,
     ):
         """Initialize a mock P1D measurement, optionally adding Gaussian noise.
 
@@ -48,6 +128,9 @@ class BaseMockP1D(BaseDataP1D):
             Inclusive redshift range retained by the base container.
         theory : object, optional
             Theory object used to store the cosmological and IGM truth values.
+        k_ikms_min, k_ikms_max : sequence of ndarray, optional
+            Bin edges in ``s / km`` (e.g. of the reference data set); inferred
+            from the k spacing when omitted.
         """
 
         if add_noise:
@@ -57,7 +140,10 @@ class BaseMockP1D(BaseDataP1D):
             Pk_perturb_kms = P1D_kms
 
         if theory is not None:
-            self.set_truth(theory, zs)
+            # truth at the redshifts kept below (Likelihood.set_truth aligns
+            # the truth and fiducial IGM by these redshifts)
+            truth_zs = np.asarray(zs)
+            self.set_truth(theory, truth_zs[(truth_zs >= z_min) & (truth_zs <= z_max)])
 
         super().__init__(
             zs,
@@ -71,6 +157,8 @@ class BaseMockP1D(BaseDataP1D):
             full_cov_kms=full_cov_kms,
             full_cov_stat_kms=full_cov_stat_kms,
             cov_stat=cov_stat,
+            k_ikms_min=k_ikms_min,
+            k_ikms_max=k_ikms_max,
         )
 
     def get_Pk_iz_perturbed(self, P1D_kms, cov_P1D_kms, nsamples=1, seed=0):

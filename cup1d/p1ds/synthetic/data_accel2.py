@@ -4,14 +4,12 @@ import numpy as np
 from scipy.interpolate import interp1d, RegularGridInterpolator
 
 from cup1d.theory import cosmology as cosmologies
-from cup1d.p1ds.synthetic.base_p1d_mock import BaseMockP1D
-from cup1d.models.observation import apply_observation_model
-from cup1d.p1ds.observations import (
-    data_PD2013,
-    data_Chabanier2019,
-    data_Karacayli2022,
-    data_DESIY1,
+from cup1d.p1ds.synthetic.base_p1d_mock import (
+    BaseMockP1D,
+    reference_bin_edges,
+    reference_layout,
 )
+from cup1d.models.observation import apply_observation_model
 
 
 def load_data(folder, sim_label="l160_r25", hh=0.675, kmax=10):
@@ -145,6 +143,7 @@ class Accel2_P1D(BaseMockP1D):
         path_data=None,
         p1d_fname=None,
         interp_to_cov=False,
+        cov_data=None,
     ):
         """Build an ACCEL2 mock on a selected observational covariance layout.
 
@@ -153,9 +152,10 @@ class Accel2_P1D(BaseMockP1D):
         theory : object
             Initialized Cup1D theory, used for coordinate conversion,
             smoothing, contaminants, and truth metadata.
-        testing_data : object, optional
-            Reserved compatibility argument; ACCEL2 products are loaded from
-            ``path_data``.
+        testing_data : sequence of dict, optional
+            Simulation P1D records (``z``, ``k_iMpc``, ``P1D_Mpc``,
+            ``dkms_diMpc``), e.g. ``NyxArchive.get_testing_data("accel2")``.
+            When omitted, the ACCEL2 products are read from ``path_data``.
         apply_smoothing : bool, default: True
             Apply the emulator's calibrated smoothing to simulation P1D.
         input_sim : str, default: "l160_r25"
@@ -176,30 +176,36 @@ class Accel2_P1D(BaseMockP1D):
         interp_to_cov : bool, default: False
             If true, interpolate simulation P1D to covariance grids; otherwise
             interpolate covariance sampling to the native simulation grids.
+        cov_data : BaseDataP1D, optional
+            Configured reference data set (grids, covariance, bin edges);
+            built from ``data_cov_label`` with reader defaults when omitted.
         """
 
         # covariance matrix settings
+        self.cov_data = cov_data
         self.add_syst = add_syst
         self.data_cov_label = data_cov_label
         self.input_sim = input_sim
 
-        # load data from simulations
-        out_dict = load_data(path_data)
-        sim_cosmo = cosmologies.set_cosmo(cosmo_label="accel2")
+        # P1D records of the simulation: given (e.g. the ACCEL2_6144_160 entry
+        # of the LaCE Nyx archive, label accel2) or read from path_data
+        if testing_data is None:
+            out_dict = load_data(path_data)
+            sim_cosmo = cosmologies.set_cosmo(cosmo_label="accel2")
 
-        testing_data = []
-        for ii in range(out_dict["P1D_Mpc"].shape[0]):
-            # flux rescaled to this value in ACCEL2
-            tau_eff = 0.0025 * (1 + out_dict["z"][ii]) ** 3.7
-            testing_data.append(
-                {
-                    "z": out_dict["z"][ii],
-                    "k_iMpc": out_dict["k1d_iMpc"],
-                    "P1D_Mpc": out_dict["P1D_Mpc"][ii],
-                    "dkms_diMpc": sim_cosmo.get_dkms_diMpc(out_dict["z"][ii]),
-                    "mF": np.exp(-tau_eff),
-                }
-            )
+            testing_data = []
+            for ii in range(out_dict["P1D_Mpc"].shape[0]):
+                # flux rescaled to this value in ACCEL2
+                tau_eff = 0.0025 * (1 + out_dict["z"][ii]) ** 3.7
+                testing_data.append(
+                    {
+                        "z": out_dict["z"][ii],
+                        "k_iMpc": out_dict["k1d_iMpc"],
+                        "P1D_Mpc": out_dict["P1D_Mpc"][ii],
+                        "dkms_diMpc": sim_cosmo.get_dkms_diMpc(out_dict["z"][ii]),
+                        "mF": np.exp(-tau_eff),
+                    }
+                )
 
         if apply_smoothing:
             self.testing_data = super().set_smoothing_Mpc(theory.emulator, testing_data)
@@ -243,6 +249,11 @@ class Accel2_P1D(BaseMockP1D):
             theory.model_cont, theory.model_syst, zs, k_ikms, P1D_kms, mF, dkms_diMpc
         )
         full_P1D_kms = np.concatenate(P1D_kms)
+        # bin edges of the reference measurement (rebinning of the model)
+        k_ikms_min, k_ikms_max = reference_bin_edges(self.reference, zs, k_ikms)
+        # do not carry the (observed, possibly blinded) reference P1D along
+        self.cov_data = None
+        self.reference = None
 
         # setup base class
         super().__init__(
@@ -260,6 +271,8 @@ class Accel2_P1D(BaseMockP1D):
             z_min=z_min,
             z_max=z_max,
             theory=theory,
+            k_ikms_min=k_ikms_min,
+            k_ikms_max=k_ikms_max,
         )
 
         return
@@ -339,19 +352,10 @@ class Accel2_P1D(BaseMockP1D):
             and statistical covariance blocks in ``(km / s)**2``, and their
             concatenated representations.
         """
-        # figure out dataset to mimic
-        if self.data_cov_label == "Chabanier2019":
-            data = data_Chabanier2019.P1D_Chabanier2019(add_syst=self.add_syst)
-        elif self.data_cov_label == "PD2013":
-            data = data_PD2013.P1D_PD2013(add_syst=self.add_syst)
-        elif self.data_cov_label == "Karacayli2022":
-            data = data_Karacayli2022.P1D_Karacayli2022()
-        elif self.data_cov_label.startswith("DESIY1"):
-            data = data_DESIY1.P1D_DESIY1(
-                data_label=self.data_cov_label, p1d_fname=p1d_fname
-            )
-        else:
-            raise ValueError("Unknown data_cov_label", self.data_cov_label)
+        data = reference_layout(
+            self.data_cov_label, self.cov_data, self.add_syst, p1d_fname
+        )
+        self.reference = data
 
         # set interpolator
         z_sim = []
@@ -435,19 +439,10 @@ class Accel2_P1D(BaseMockP1D):
             ``s / km``, total and statistical covariance blocks in
             ``(km / s)**2``, and concatenated representations.
         """
-        # figure out dataset to mimic
-        if self.data_cov_label == "Chabanier2019":
-            data = data_Chabanier2019.P1D_Chabanier2019(add_syst=self.add_syst)
-        elif self.data_cov_label == "PD2013":
-            data = data_PD2013.P1D_PD2013(add_syst=self.add_syst)
-        elif self.data_cov_label == "Karacayli2022":
-            data = data_Karacayli2022.P1D_Karacayli2022()
-        elif self.data_cov_label.startswith("DESIY1"):
-            data = data_DESIY1.P1D_DESIY1(
-                data_label=self.data_cov_label, p1d_fname=p1d_fname
-            )
-        else:
-            raise ValueError("Unknown data_cov_label", self.data_cov_label)
+        data = reference_layout(
+            self.data_cov_label, self.cov_data, self.add_syst, p1d_fname
+        )
+        self.reference = data
 
         # get redshifts in testing simulation
         z_sim = np.array([data["z"] for data in self.testing_data])

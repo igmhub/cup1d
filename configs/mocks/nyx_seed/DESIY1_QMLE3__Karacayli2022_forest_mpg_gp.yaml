@@ -1,0 +1,51 @@
+# DR1 + high-resolution simulation mock: recover the true cosmology from the
+# Nyx seed simulation (Nyx_fid_rseed: nyx_central cosmology and
+# astrophysics, other random seed) of the LaCE Nyx archive
+# Sept2025_include_Nyx_fid_rseed.
+# Two noiseless mocks of the simulation P1D, one on the grids, bin edges and
+# covariance of DESI DR1 QMLE3 and one on those of Karacayli et al. (2022),
+# both with the scale cuts of configs/hires (kmax_ikms 0.07). Fitted with
+# forest_mpg_gp and the fiducial Planck18_wonu cosmology, as the data.
+data_label:
+  - nyx_seed@DESIY1_QMLE3
+  - nyx_seed@Karacayli2022
+kmax_ikms: 0.07
+emulator_label: forest_mpg_gp
+# Resolution corrections for the DESI mock only (the truth has none).
+syst_data_labels:
+  - nyx_seed@DESIY1_QMLE3
+# True cosmology: nyx_central. The label nyx_seed of LaCE's default Nyx
+# catalogue (models_Nyx_Mar2025_with_CGAN_val_3axes) is another simulation
+# (H0 = 67.5, ns = 0.96), not the Nyx_fid_rseed run of this mock.
+true_cosmo_label: nyx_central
+# IGM truth: the true_igm labels (synthetic default mpg_central) only feed
+# data.truth["igm"] and like.truth, which are therefore NOT this simulation's
+# IGM. A Nyx history label (e.g. nyx_central) cannot be used yet: the Nyx
+# IGM_histories.npy pads z with 0, so IGM.process_igm does not extrapolate
+# below z = 2.2 and the true theory (evaluated from z = 2.0) fails.
+# The simulation IGM is in analysis.data[<label>].testing_data (mF,
+# sigT_Mpc, gamma; no kF). It agrees with nyx_central to <= 0.25% in mF
+# (1.3% at z = 3.0); the nyx_seed entry of the Nyx IGM_histories.npy is
+# another, older run (1-6% off in mF).
+# No emulator smoothing of the simulation P1D (it calibrates the LaCE GP,
+# not ForestFlow).
+apply_smoothing: false
+# Start from the model defaults, rather than DR1-derived initial conditions.
+file_ic: null
+# Start contaminant coefficients at their null-model values instead of the
+# DR1-informed values used by the observational baseline.
+fid_cont:
+  f_Lya_SiIII: -10.0
+  s_Lya_SiIII: 2.1
+  f_Lya_SiII: -10.0
+  s_Lya_SiII: 2.1
+  f_SiIIa_SiIIb: -10.0
+  s_SiIIa_SiIIb: 0.1
+  f_SiIIa_SiIII: 0.0
+  f_SiIIb_SiIII: 0.0
+  HCD_damp1: -10.0
+  HCD_damp2: -10.0
+  HCD_damp3: -10.0
+  HCD_damp4: -10.0
+  HCD_const: 0.0
+out_folder: ./mock_nyx_seed/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp

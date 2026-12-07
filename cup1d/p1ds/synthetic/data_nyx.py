@@ -1,14 +1,12 @@
 import numpy as np
 from scipy.interpolate import interp1d
 
-from cup1d.p1ds.synthetic.base_p1d_mock import BaseMockP1D
-from cup1d.models.observation import apply_observation_model
-from cup1d.p1ds.observations import (
-    data_PD2013,
-    data_Chabanier2019,
-    data_Karacayli2022,
-    data_DESIY1,
+from cup1d.p1ds.synthetic.base_p1d_mock import (
+    BaseMockP1D,
+    reference_bin_edges,
+    reference_layout,
 )
+from cup1d.models.observation import apply_observation_model
 
 
 class Nyx_P1D(BaseMockP1D):
@@ -28,6 +26,7 @@ class Nyx_P1D(BaseMockP1D):
         z_max=10,
         p1d_fname=None,
         path_data=None,
+        cov_data=None,
     ):
         """Initialize a Nyx P1D mock using simulation P1D records.
 
@@ -56,9 +55,13 @@ class Nyx_P1D(BaseMockP1D):
             Explicit DESI reference P1D file when required.
         path_data : str or path-like, optional
             Reserved compatibility input path.
+        cov_data : BaseDataP1D, optional
+            Configured reference data set (grids, covariance, bin edges);
+            built from ``data_cov_label`` with reader defaults when omitted.
         """
 
         # covariance matrix settings
+        self.cov_data = cov_data
         self.add_syst = add_syst
         self.data_cov_label = data_cov_label
         self.input_sim = input_sim
@@ -103,6 +106,11 @@ class Nyx_P1D(BaseMockP1D):
             theory.model_cont, theory.model_syst, zs, k_ikms, P1D_kms, mF, dkms_diMpc
         )
         full_P1D_kms = np.concatenate(P1D_kms)
+        # bin edges of the reference measurement (rebinning of the model)
+        k_ikms_min, k_ikms_max = reference_bin_edges(self.reference, zs, k_ikms)
+        # do not carry the (observed, possibly blinded) reference P1D along
+        self.cov_data = None
+        self.reference = None
 
         # setup base class
         super().__init__(
@@ -120,6 +128,8 @@ class Nyx_P1D(BaseMockP1D):
             z_min=z_min,
             z_max=z_max,
             theory=theory,
+            k_ikms_min=k_ikms_min,
+            k_ikms_max=k_ikms_max,
         )
 
         return
@@ -189,19 +199,10 @@ class Nyx_P1D(BaseMockP1D):
             ``s / km``, total/statistical covariance blocks in ``(km / s)**2``,
             and concatenated representations.
         """
-        # figure out dataset to mimic
-        if self.data_cov_label == "Chabanier2019":
-            data = data_Chabanier2019.P1D_Chabanier2019(add_syst=self.add_syst)
-        elif self.data_cov_label == "PD2013":
-            data = data_PD2013.P1D_PD2013(add_syst=self.add_syst)
-        elif self.data_cov_label == "Karacayli2022":
-            data = data_Karacayli2022.P1D_Karacayli2022()
-        elif self.data_cov_label.startswith("DESIY1"):
-            data = data_DESIY1.P1D_DESIY1(
-                data_label=self.data_cov_label, p1d_fname=p1d_fname
-            )
-        else:
-            raise ValueError("Unknown data_cov_label", self.data_cov_label)
+        data = reference_layout(
+            self.data_cov_label, self.cov_data, self.add_syst, p1d_fname
+        )
+        self.reference = data
 
         # get redshifts in testing simulation
         z_sim = np.array([data["z"] for data in self.testing_data])

@@ -142,6 +142,23 @@ def _log_det_cov(icov, chol, method):
     sign, logdet = np.linalg.slogdet(icov)
     return -logdet
 
+
+def _tile_rows(value, reps, n):
+    """Repeat the leading batch axis (length ``n``) of every array ``reps`` times.
+
+    Nested dicts, tuples and lists are traversed; ``None`` and arrays without
+    that batch axis (e.g. scalars) are returned unchanged. Row ``i`` of copy
+    ``r`` lands at ``r * n + i``, as ``np.tile`` of a column.
+    """
+    if isinstance(value, dict):
+        return {key: _tile_rows(item, reps, n) for key, item in value.items()}
+    if isinstance(value, (tuple, list)):
+        return type(value)(_tile_rows(item, reps, n) for item in value)
+    if isinstance(value, np.ndarray) and value.ndim >= 1 and value.shape[0] == n:
+        return np.concatenate([value] * reps, axis=0)
+    return value
+
+
 def _at_a_time_value(results, iz, name):
     """Best-fit value of ``name`` in redshift bin ``iz`` of an at-a-time file.
 
@@ -1226,17 +1243,22 @@ class Likelihood(object):
             ``{key: [ndarray (n, n_marg, n_k) per redshift]}``, ``dP/da``.
         """
         n = next(iter(emulator_p1d.values()))[0].shape[0]
-        zero = dict(columns) | {name: np.zeros(n) for name in self.marg_names}
-        base = self._observe(zero, emulator_inputs, emulator_p1d, remove)
-        templates = {key: [np.zeros((n, len(self.marg_names), row.shape[-1])) for row in rows]
-                     for key, rows in base.items()}
+        m = len(self.marg_names)
+        # one observation-model call on (1 + m) stacked copies of the batch:
+        # block 0 at a = 0, block j + 1 at a = unit vector j
+        stacked = {name: np.tile(np.asarray(values, dtype=float), m + 1)
+                   for name, values in columns.items() if name not in self.marg_names}
         for j, name in enumerate(self.marg_names):
-            unit = dict(zero)
-            unit[name] = np.ones(n)
-            shifted = self._observe(unit, emulator_inputs, emulator_p1d, remove)
-            for key, rows in shifted.items():
-                for iz, row in enumerate(rows):
-                    templates[key][iz][:, j, :] = row - base[key][iz]
+            values = np.zeros((m + 1, n))
+            values[j + 1] = 1.0
+            stacked[name] = values.reshape(-1)
+        rows_all = self._observe(stacked, _tile_rows(emulator_inputs, m + 1, n),
+                                 _tile_rows(emulator_p1d, m + 1, n), remove)
+        base, templates = {}, {}
+        for key, rows in rows_all.items():
+            blocks = [row.reshape(m + 1, n, row.shape[-1]) for row in rows]
+            base[key] = [block[0] for block in blocks]
+            templates[key] = [np.swapaxes(block[1:] - block[0][None], 0, 1) for block in blocks]
         return base, templates
 
     def _marg_weights(self, key, zmask=None):

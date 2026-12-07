@@ -38,6 +38,16 @@ def get_training_set(emulator_label):
     )
 
 
+def _has_synthetic_label(data_label):
+    """Whether a ``data_label`` value (str or list) has a mock/forecast label."""
+    from cup1d.p1ds.factory import is_synthetic_data_label
+
+    if data_label is None:
+        return False
+    labels = [data_label] if isinstance(data_label, str) else list(data_label)
+    return any(is_synthetic_data_label(str(label)) for label in labels)
+
+
 class Args:
     """Analysis arguments resolved from CM2026 defaults and YAML overrides.
 
@@ -325,7 +335,7 @@ class Args:
         self.fid_cont["flat_priors"] = priors
 
     @classmethod
-    def from_yaml(cls, filename, verbose=True, synthetic=False, **options):
+    def from_yaml(cls, filename, verbose=True, synthetic=None, **options):
         """Create resolved arguments from a CM2026-compatible YAML file.
 
         Parameters
@@ -335,8 +345,13 @@ class Args:
             ``config_path`` on the returned object.
         verbose : bool, default=True
             Print resolved default and user-provided values.
-        synthetic : bool, default=False
-            Select synthetic-data rather than observational defaults.
+        synthetic : bool, optional
+            Select synthetic-data rather than observational defaults. When
+            omitted, synthetic defaults are used if any ``data_label`` of the
+            YAML (or ``options``) is a mock or forecast label
+            (:func:`cup1d.p1ds.factory.is_synthetic_data_label`), so that
+            callers such as ``scripts/data/data_sampler.py`` load mock YAMLs
+            correctly.
         **options
             Programmatic overrides merged after YAML values.
 
@@ -350,6 +365,8 @@ class Args:
 
         overrides = read_config(filename)
         overrides = _merge_overrides(overrides, options)
+        if synthetic is None:
+            synthetic = _has_synthetic_label(overrides.get("data_label"))
         args = cls._from_overrides(
             overrides, verbose=verbose, synthetic=synthetic
         )

@@ -18,6 +18,31 @@ from cup1d.p1ds.observations import (
 
 from cup1d.emulator.archive import set_archive
 
+# Nyx archive release read for Nyx, ACCEL2 and Sherwood simulation mocks (the
+# training set of lace_nyx); its nyx_seed is the fiducial (nyx_central)
+# cosmology run with another random seed.
+NYX_MOCK_VERSION = "Sept2025_include_Nyx_fid_rseed"
+
+# separator of a simulation mock label and its reference (covariance) data
+# set, e.g. "mpg_central@Karacayli2022"
+MOCK_LAYOUT_SEPARATOR = "@"
+
+# simulation archives loaded for mocks, reused by the mocks of one simulation
+# on several reference data sets (loading the Nyx archive takes ~1 min)
+_MOCK_ARCHIVES = {}
+
+
+def _mock_archive(suite):
+    """LaCE archive of the simulation mocks of ``suite`` ("mpg" or "nyx")."""
+    if suite not in _MOCK_ARCHIVES:
+        if suite == "mpg":
+            _MOCK_ARCHIVES[suite] = set_archive(training_set="Cabayol23")
+        else:
+            from lace.archive.nyx_archive import NyxArchive
+
+            _MOCK_ARCHIVES[suite] = NyxArchive(nyx_version=NYX_MOCK_VERSION)
+    return _MOCK_ARCHIVES[suite]
+
 # scale-cut options of the configuration applied by each observational reader
 # (prefix of the data label); every other reader ignores them and keeps its
 # own scale range. kmax_nyquist_fraction needs a pixel grid (DESI spectra).
@@ -89,6 +114,28 @@ def scale_cut_options(data_label):
     return ()
 
 
+def split_mock_label(data_label):
+    """Split a simulation mock label into simulation and reference data set.
+
+    Parameters
+    ----------
+    data_label : str
+        ``"<sim>"`` (reference data set from ``synth_cov_label``) or
+        ``"<sim>@<reference>"``, e.g. ``"mpg_central@Karacayli2022"``. The
+        second form allows several mocks of one simulation, each on the
+        grids and covariance of another data set (YAML ``data_label`` list).
+
+    Returns
+    -------
+    tuple of (str, str or None)
+        Simulation label and reference label (None without separator).
+    """
+    sim, sep, reference = data_label.partition(MOCK_LAYOUT_SEPARATOR)
+    if sep and not reference:
+        raise ValueError(f"data_label {data_label!r}: missing reference after {sep!r}")
+    return sim, (reference if sep else None)
+
+
 def is_synthetic_data_label(data_label):
     """Return whether a P1D label denotes generated rather than observed data.
 
@@ -104,10 +151,8 @@ def is_synthetic_data_label(data_label):
         require a theory prediction.
     """
 
-    return (
-        data_label.startswith(("mpg", "nyx", "forecast"))
-        or data_label in {"accel2", "sherwood"}
-    )
+    sim = split_mock_label(data_label)[0]
+    return sim.startswith(("mpg", "nyx", "forecast")) or sim in {"accel2", "sherwood"}
 
 
 def set_p1d(args, data_label, archive=None, theory=None):
@@ -120,10 +165,17 @@ def set_p1d(args, data_label, archive=None, theory=None):
         redshift, and input-file options are used by the selected reader.
     data_label : str
         Label of the simulation, forecast, or observational data
-        product to load.
+        product to load. A simulation mock is ``"<sim>"`` (on the
+        ``synth_cov_label`` data set) or ``"<sim>@<reference>"``, e.g.
+        ``"mpg_central@Karacayli2022"`` (:func:`split_mock_label`); a forecast
+        is ``"forecast_<reference>"``. Mocks and forecasts copy the grids,
+        bin edges and covariance of the reference data set as read by
+        :func:`set_p1d` itself (scale cuts of its reader) when it is a reader
+        of :data:`SCALE_CUT_READERS`.
     archive : object, optional
         Already loaded simulation archive.  A compatible archive is reused;
-        otherwise the configured training archive is loaded.
+        otherwise MPG mocks read the Cabayol23 archive and Nyx, ACCEL2 and
+        Sherwood mocks the Nyx archive :data:`NYX_MOCK_VERSION`.
     theory : object, optional
         Theory object required for synthetic labels and used to generate mock
         P1D predictions.
@@ -146,72 +198,53 @@ def set_p1d(args, data_label, archive=None, theory=None):
     # settings of the smooth P1D scaling the emulator covariance
     smooth_settings = getattr(args, "smooth_p1d", None)
 
-    if (
-        data_label.startswith("mpg")
-        | data_label.startswith("nyx")
-        | (data_label == "accel2")
-        | (data_label == "sherwood")
-    ):
+    sim_label, mock_reference = split_mock_label(data_label)
+    if sim_label.startswith(("mpg", "nyx")) or sim_label in ("accel2", "sherwood"):
         if theory is None:
             raise ValueError("Must provide theory to set P1D from simulation")
 
         # set P1D from simulation
 
         ## check if we need to load another archive
-        load_archive = False
-        if archive is not None:
-            if data_label in archive.list_sim:
-                archive_mock = archive
-            else:
-                load_archive = True
+        if archive is not None and sim_label in archive.list_sim:
+            archive_mock = archive
         else:
-            load_archive = True
+            # MPG: Cabayol23 post-processing; Nyx, ACCEL2 and Sherwood: the
+            # LaCE Nyx archive NYX_MOCK_VERSION
+            archive_mock = _mock_archive("mpg" if sim_label.startswith("mpg") else "nyx")
 
-        if load_archive:
-            if data_label.startswith("mpg"):
-                archive_mock = set_archive(training_set=args.training_set)
-            elif data_label.startswith("nyx"):
-                archive_mock = set_archive(training_set=args.training_set)
-            elif data_label == "sherwood":
-                archive_mock = set_archive(training_set=args.training_set)
-            elif data_label == "accel2":
-                archive_mock = None
-            else:
-                raise ValueError("data_label", data_label, "not implemented")
-
-        if data_label != "accel2":
-            if data_label not in archive_mock.list_sim:
-                raise ValueError(
-                    data_label + " not available in archive ",
-                    archive_mock.list_sim,
-                )
-        ##
+        if sim_label not in archive_mock.list_sim:
+            raise ValueError(
+                sim_label + " not available in archive ",
+                archive_mock.list_sim,
+            )
 
         # get P1Ds from archive
-        if data_label != "accel2":
-            p1d_ideal = archive_mock.get_testing_data(data_label)
-            if len(p1d_ideal) == 0:
-                raise ValueError("Could not set P1D data for", data_label)
-            else:
-                archive_mock = None
-        else:
-            p1d_ideal = None
+        p1d_ideal = archive_mock.get_testing_data(sim_label)
+        if len(p1d_ideal) == 0:
+            raise ValueError("Could not set P1D data for", sim_label)
+        archive_mock = None
 
         ## set P1Ds in kms
-        if data_label.startswith("mpg"):
+        if sim_label.startswith("mpg"):
             set_p1d_from_mock = data_gadget.Gadget_P1D
-        elif data_label.startswith("nyx") | (data_label == "sherwood"):
+        elif sim_label.startswith("nyx") | (sim_label == "sherwood"):
             set_p1d_from_mock = data_nyx.Nyx_P1D
-        elif data_label == "accel2":
-            set_p1d_from_mock = data_accel2.Accel2_P1D
         else:
-            raise ValueError("data_label", data_label, "not implemented")
+            set_p1d_from_mock = data_accel2.Accel2_P1D
+
+        # reference data set: grids, bin edges and covariance, with the scale
+        # cuts of its reader (as in an analysis of the measurement itself)
+        cov_label = mock_reference or args.synth_cov_label
+        cov_data = None
+        if scale_cut_options(cov_label):
+            cov_data = set_p1d(args, cov_label)
 
         data = set_p1d_from_mock(
             theory,
             p1d_ideal,
-            input_sim=data_label,
-            data_cov_label=args.synth_cov_label,
+            input_sim=sim_label,
+            data_cov_label=cov_label,
             apply_smoothing=args.apply_smoothing,
             add_noise=args.add_noise,
             seed=args.seed_noise,
@@ -219,9 +252,13 @@ def set_p1d(args, data_label, archive=None, theory=None):
             z_max=args.z_max,
             path_data=args.path_data,
             p1d_fname=args.p1d_fname,
+            cov_data=cov_data,
         )
     elif data_label.startswith("forecast"):
         prefix, rest = data_label.split("_", 1)
+        # reference data set with the scale cuts of its reader; the forecast
+        # is the theory averaged over its bins, as in the likelihood
+        reference = set_p1d(args, rest) if scale_cut_options(rest) else None
         data = forecast.Forecast_P1D(
             theory,
             data_label=rest,
@@ -229,6 +266,10 @@ def set_p1d(args, data_label, archive=None, theory=None):
             seed=args.seed_noise,
             z_min=args.z_min,
             z_max=args.z_max,
+            reference=reference,
+            k_rebin_factor=args.k_rebin_factor,
+            n_k_emu=getattr(args, "n_k_emu", None),
+            k_rebin_margin=getattr(args, "k_rebin_margin", 0.05),
         )
     elif data_label == "Chabanier2019":
         data = data_Chabanier2019.P1D_Chabanier2019(z_min=args.z_min, z_max=args.z_max)
@@ -279,7 +320,13 @@ def set_p1d(args, data_label, archive=None, theory=None):
 
     data.data_label = data_label
 
+    # a mock or forecast applies the cuts of its reference data set
     applied = scale_cut_options(data_label)
+    if is_synthetic_data_label(data_label):
+        sim_label, mock_reference = split_mock_label(data_label)
+        if sim_label.startswith("forecast"):
+            mock_reference = sim_label.split("_", 1)[1]
+        applied = scale_cut_options(mock_reference or args.synth_cov_label)
     for option in ("kmin_ikms", "kmax_ikms", "kmax_nyquist_fraction"):
         value = getattr(args, option, None)
         if value is not None and option not in applied:

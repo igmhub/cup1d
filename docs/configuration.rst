@@ -116,6 +116,23 @@ Synthetic configurations must request the synthetic defaults:
        synthetic=True,
    )
 
+``Args.from_yaml`` selects the synthetic defaults by itself when a
+``data_label`` is a mock or forecast label, so ``synthetic=True`` is only
+needed for programmatic overrides.
+
+A simulation mock on several data sets (e.g. DESI DR1 + high resolution)
+lists one label per reference data set, ``<sim>@<reference>``; each copies
+the grids, bin edges, covariance and scale cuts of its reference. Forecasts
+use ``forecast_<reference>``:
+
+.. code-block:: yaml
+
+   data_label:
+     - mpg_central@DESIY1_QMLE3
+     - mpg_central@Karacayli2022
+   syst_data_labels:
+     - mpg_central@DESIY1_QMLE3
+
 Multiple data sets are selected with a YAML list. For example,
 ``configs/hires/hires.yaml`` combines DESI DR1 with Karacayli et al. (2022):
 

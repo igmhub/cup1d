@@ -84,3 +84,40 @@ def test_igm_prior_options():
     for name in base:
         np.testing.assert_allclose(np.asarray(priors[name][0]), 1.5 * np.asarray(base[name][0]))
     np.testing.assert_allclose(np.asarray(priors["tau_eff"][1]), np.asarray(base["tau_eff"][1]) * 1.1 / 1.05)
+
+
+def test_mock_labels_and_reference_edges(tmp_path):
+    """Mocks of one simulation on several reference data sets (DR1 + hires)."""
+    from types import SimpleNamespace
+
+    from cup1d.p1ds.factory import is_synthetic_data_label, split_mock_label
+    from cup1d.p1ds.synthetic.base_p1d_mock import reference_bin_edges
+
+    assert split_mock_label("mpg_central") == ("mpg_central", None)
+    assert split_mock_label("nyx_seed@Karacayli2022") == ("nyx_seed", "Karacayli2022")
+    with pytest.raises(ValueError):
+        split_mock_label("accel2@")
+    assert is_synthetic_data_label("accel2@DESIY1_QMLE3")
+    assert is_synthetic_data_label("forecast_Karacayli2022")
+    assert not is_synthetic_data_label("Karacayli2022")
+
+    # a mock keeps a subset of the reference centres and takes their (uneven) edges
+    reference = SimpleNamespace(
+        z=np.array([2.2, 2.4]),
+        k_ikms=[np.array([1.0, 2.0, 4.0]), np.array([1.0, 2.0, 4.0, 8.0])],
+        k_ikms_min=[np.array([0.5, 1.5, 3.0]), np.array([0.5, 1.5, 3.0, 6.0])],
+        k_ikms_max=[np.array([1.5, 3.0, 6.0]), np.array([1.5, 3.0, 6.0, 12.0])],
+    )
+    lower, upper = reference_bin_edges(reference, [2.2, 2.4], [np.array([2.0, 4.0]), np.array([1.0, 8.0])])
+    np.testing.assert_array_equal(lower[0], [1.5, 3.0])
+    np.testing.assert_array_equal(upper[1], [1.5, 12.0])
+    # a wavenumber that is not a reference centre: edges inferred as before
+    assert reference_bin_edges(reference, [2.2], [np.array([2.5])]) == (None, None)
+
+    # mock YAMLs select the synthetic defaults without synthetic=True
+    path = tmp_path / "mock.yaml"
+    path.write_text("data_label:\n  - mpg_central@DESIY1_QMLE3\n  - mpg_central@Karacayli2022\n")
+    args = Args.from_yaml(path, verbose=False)
+    assert args.synthetic and args.true_cosmo_label == "Planck18_wonu"
+    assert not Args.from_yaml(path, verbose=False, synthetic=False).synthetic
+    assert not Args.from_baseline().synthetic

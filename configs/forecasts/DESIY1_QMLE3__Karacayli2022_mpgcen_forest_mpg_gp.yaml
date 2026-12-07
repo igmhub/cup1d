@@ -1,0 +1,40 @@
+# Ideal-conditions test of forest_mpg_gp on DESI DR1 QMLE3 + Karacayli et al.
+# (2022): the noiseless data vector is the forest_mpg_gp model itself (true
+# theory averaged over the data bins as in the likelihood) at the centre of
+# parameter space, the mpg_central cosmology and IGM, with null contaminants
+# and resolution corrections, on the grids and covariance of the data
+# (kmax_ikms 0.07, as configs/hires). The likelihood at the truth has chi2 =
+# 6e-5 (each forecast is rebinned on its own fine grid, the likelihood on the
+# grid shared by both data sets). Run the minimizer, then the sampler.
+data_label:
+  - forecast_DESIY1_QMLE3
+  - forecast_Karacayli2022
+kmax_ikms: 0.07
+emulator_label: forest_mpg_gp
+# Resolution corrections for the DESI forecast only (the truth has none).
+syst_data_labels:
+  - forecast_DESIY1_QMLE3
+# Truth and fiducial cosmology both mpg_central, so the truth is reachable by
+# the fit (only As and ns vary around the fiducial cosmology).
+true_cosmo_label: mpg_central
+fid_cosmo_label: mpg_central
+# True and fiducial IGM: mpg_central (synthetic and observational defaults).
+# Start from the synthetic fiducial model, not DR1-derived global ICs.
+file_ic: null
+# Start contaminant coefficients at their null-model values instead of the
+# DR1-informed values used by the observational baseline.
+fid_cont:
+  f_Lya_SiIII: -10.0
+  s_Lya_SiIII: 2.1
+  f_Lya_SiII: -10.0
+  s_Lya_SiII: 2.1
+  f_SiIIa_SiIIb: -10.0
+  s_SiIIa_SiIIb: 0.1
+  f_SiIIa_SiIII: 0.0
+  f_SiIIb_SiIII: 0.0
+  HCD_damp1: -10.0
+  HCD_damp2: -10.0
+  HCD_damp3: -10.0
+  HCD_damp4: -10.0
+  HCD_const: 0.0
+out_folder: ./forecast_DESIY1_QMLE3__forecast_Karacayli2022/global_opt/mpgcen_forest_mpg_gp

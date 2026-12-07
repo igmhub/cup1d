@@ -1,0 +1,46 @@
+# DR1 + high-resolution simulation mock: recover the true cosmology from the
+# MPG central simulation (Cabayol23 post-processing of the LaCE MPG archive).
+# Two noiseless mocks of the simulation P1D, one on the grids, bin edges and
+# covariance of DESI DR1 QMLE3 and one on those of Karacayli et al. (2022),
+# both with the scale cuts of configs/hires (kmax_ikms 0.07). Fitted with
+# forest_mpg_gp and the fiducial Planck18_wonu cosmology, as the data.
+data_label:
+  - mpg_central@DESIY1_QMLE3
+  - mpg_central@Karacayli2022
+kmax_ikms: 0.07
+emulator_label: forest_mpg_gp
+# Resolution corrections for the DESI mock only (the truth has none).
+syst_data_labels:
+  - mpg_central@DESIY1_QMLE3
+# True cosmology: the mpg_central entry of the LaCE MPG catalogue.
+true_cosmo_label: mpg_central
+# True IGM: mpg_central histories of LaCE IGM_histories.npy (Australia20),
+# the same as the fiducial IGM, so like.truth also gives the IGM parameters.
+# The per-snapshot simulation values (mF, sigT_Mpc, gamma, kF_Mpc) are in
+# analysis.data[<label>].testing_data.
+true_igm:
+  label_mF: mpg_central
+  label_T: mpg_central
+  label_kF: mpg_central
+# No emulator smoothing of the simulation P1D (it calibrates the LaCE GP,
+# not ForestFlow).
+apply_smoothing: false
+# Start from the model defaults, rather than DR1-derived initial conditions.
+file_ic: null
+# Start contaminant coefficients at their null-model values instead of the
+# DR1-informed values used by the observational baseline.
+fid_cont:
+  f_Lya_SiIII: -10.0
+  s_Lya_SiIII: 2.1
+  f_Lya_SiII: -10.0
+  s_Lya_SiII: 2.1
+  f_SiIIa_SiIIb: -10.0
+  s_SiIIa_SiIIb: 0.1
+  f_SiIIa_SiIII: 0.0
+  f_SiIIb_SiIII: 0.0
+  HCD_damp1: -10.0
+  HCD_damp2: -10.0
+  HCD_damp3: -10.0
+  HCD_damp4: -10.0
+  HCD_const: 0.0
+out_folder: ./mock_mpg_central/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp
