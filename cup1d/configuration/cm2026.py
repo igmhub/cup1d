@@ -59,7 +59,7 @@ _CONFIG_GROUPS = (
     ("IGM model", ("igm_params", "fid_igm")),
     ("Contamination model", ("fid_cont",)),
     ("Instrumental systematics", ("fid_syst", "syst_data_labels", "ic_correction")),
-    ("Covariance", ("smooth_p1d", "include_logdet", "cov_syst_type", "emu_cov_type", "covariance_method", "cov_factor")),
+    ("Covariance", ("smooth_p1d", "include_logdet", "analytic_marg", "cov_syst_type", "emu_cov_type", "covariance_method", "cov_factor")),
     ("Priors", ("use_star_priors", "prior_Gauss_rms", "cont_log_amp_min", "Gauss_priors", "cosmo_prior_nsigma", "cosmo_prior_expansion", "nrun_prior_half_width", "cosmo_priors", "use_hull", "hull_margin", "hull_reject")),
     (
         "Inference",

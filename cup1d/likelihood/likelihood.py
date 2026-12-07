@@ -286,6 +286,9 @@ class Likelihood(object):
         # setup parameters
         self.free_param_names = free_param_names
         self.set_free_parameters(free_param_names, free_param_limits)
+        # linear coefficients marginalized analytically leave the free
+        # parameters (YAML analytic_marg)
+        self.set_analytic_marg(getattr(args, "analytic_marg", None) if args is not None else None)
         # sampler blobs: Delta2_star, n_star (+ alpha_star if nrun is free)
         self.theory.set_blob_names(self.free_param_names)
         if verbose and (self.rank == 0):
@@ -1096,6 +1099,38 @@ class Likelihood(object):
             columns = {name: values[valid] for name, values in columns.items()}
             emulator_inputs = self._emulator_inputs_per_dataset(columns)
         emulator_p1d = self._emulator_p1d_per_dataset(columns)
+        if self.marg_names and not all(name in columns for name in self.marg_names):
+            # analytically marginalized coefficients not given: the model at
+            # their conditional best fit (posterior mean) for every point
+            base, templates = self._marg_templates(columns, emulator_inputs, emulator_p1d, remove)
+            best = self._marg_solve(base, templates)[2]
+            predictions = self._marg_combine(base, templates, best)
+        else:
+            predictions = self._observe(columns, emulator_inputs, emulator_p1d, remove)
+        emu_params = {key: emulator_inputs[key][0] for key in predictions}
+        if return_emu_params:
+            return predictions, valid, blobs, emu_params
+        return predictions, valid, blobs
+
+    def _observe(self, columns, emulator_inputs, emulator_p1d, remove=None):
+        """Observation model and rebinning of every data set from emulator output.
+
+        Parameters
+        ----------
+        columns : mapping
+            Physical parameter columns of the valid points, ``(n,)`` each.
+        emulator_inputs, emulator_p1d : dict
+            Outputs of :meth:`_emulator_inputs_per_dataset` and
+            :meth:`_emulator_p1d_per_dataset` for ``columns``.
+        remove : mapping, optional
+            Contaminant switches (figures).
+
+        Returns
+        -------
+        dict
+            ``{key: [ndarray (n, n_k_data) per redshift]}``.
+        """
+        predictions = {}
         for keys in self.Rebin_data.groups:
             # data sets of a group share redshifts and the fine grid: one
             # contaminated P1D, then each data set's resolution correction
@@ -1112,10 +1147,238 @@ class Likelihood(object):
             for key in keys:
                 own = self._dataset_fine_p1d(keys, key, fine, columns)
                 predictions[key] = self.Rebin_data.rebinning(key, own)
-                emu_params[key] = emulator_inputs[key][0]
-        if return_emu_params:
-            return predictions, valid, blobs, emu_params
-        return predictions, valid, blobs
+        return predictions
+
+    # ----- analytic marginalization of linear coefficients ---------------------
+
+    def set_analytic_marg(self, prior_sigma=None):
+        """Marginalize linear contaminant coefficients analytically.
+
+        Parameters
+        ----------
+        prior_sigma : mapping, optional
+            Coefficient family (e.g. ``"HCD_damp1"``) to the width of its
+            zero-mean Gaussian prior (YAML ``analytic_marg``). Every free
+            coefficient of a listed family leaves ``free_params``.
+
+        Raises
+        ------
+        ValueError
+            For a family that is not free, does not enter linearly
+            (``otype`` must be ``const``) or has a non-positive width.
+
+        Notes
+        -----
+        The observed P1D is affine in such coefficients ``a``: ``P = b + T a``,
+        with templates ``T`` computed exactly by evaluating the observation
+        model at ``a = 0`` and at unit vectors (one emulator call). With a
+        prior ``N(0, S)``, ``F = T' C^-1 T + S^-1`` and ``g = T' C^-1 (d - b)``,
+        the marginal log likelihood is ``log L(b) + g' F^-1 g / 2 - ln det F / 2``
+        up to a constant. The ``ln det F`` term is required because ``T``
+        depends on the other parameters. The coefficients are not bounded
+        (they may become negative).
+        """
+        self.marg_names, self.marg_params = [], {}
+        self.marg_sigma = np.zeros(0)
+        prior_sigma = dict(prior_sigma or {})
+        if not prior_sigma:
+            return
+        names, sigmas = [], []
+        for family, sigma in sorted(prior_sigma.items()):
+            sigma = float(sigma)
+            members = [name for name in self.free_params if name.rsplit("_", 1)[0] == family]
+            if not members:
+                raise ValueError(f"analytic_marg: {family} has no free coefficients")
+            if sigma <= 0:
+                raise ValueError(f"analytic_marg: the prior width of {family} must be positive")
+            otype = self._coefficient_otype(family)
+            if otype != "const":
+                raise ValueError(
+                    f"analytic_marg: {family} enters the model through otype {otype!r}; "
+                    f"set {family}_otype: const so that it is linear")
+            names += members
+            sigmas += [sigma] * len(members)
+        self.marg_names = names
+        self.marg_sigma = np.asarray(sigmas)
+        self.marg_params = {name: self.free_params.pop(name) for name in names}
+        self.free_param_names = list(self.free_params)
+        if self.verbose and self.rank == 0:
+            print(f"analytic marginalization over {len(names)} coefficients: {', '.join(names)}")
+
+    def _coefficient_otype(self, family):
+        """``otype`` of a contaminant or systematics coefficient family."""
+        models = [self.theory.model_cont.hcd_model, self.theory.model_syst]
+        models += list(getattr(self.theory.model_cont, "metal_models", {}).values())
+        for model in models:
+            prop = getattr(model, "prop_coeffs", None) or {}
+            if family + "_otype" in prop:
+                return prop[family + "_otype"]
+        raise ValueError(f"analytic_marg: no contaminant model has the family {family}")
+
+    def _marg_templates(self, columns, emulator_inputs, emulator_p1d, remove=None):
+        """Model at zero marginalized coefficients and its linear templates.
+
+        Returns
+        -------
+        base : dict
+            ``{key: [ndarray (n, n_k) per redshift]}`` at ``a = 0``.
+        templates : dict
+            ``{key: [ndarray (n, n_marg, n_k) per redshift]}``, ``dP/da``.
+        """
+        n = next(iter(emulator_p1d.values()))[0].shape[0]
+        zero = dict(columns) | {name: np.zeros(n) for name in self.marg_names}
+        base = self._observe(zero, emulator_inputs, emulator_p1d, remove)
+        templates = {key: [np.zeros((n, len(self.marg_names), row.shape[-1])) for row in rows]
+                     for key, rows in base.items()}
+        for j, name in enumerate(self.marg_names):
+            unit = dict(zero)
+            unit[name] = np.ones(n)
+            shifted = self._observe(unit, emulator_inputs, emulator_p1d, remove)
+            for key, rows in shifted.items():
+                for iz, row in enumerate(rows):
+                    templates[key][iz][:, j, :] = row - base[key][iz]
+        return base, templates
+
+    def _marg_weights(self, key, zmask=None):
+        """Inverse covariance of the concatenated data vector of ``key``."""
+        from scipy.linalg import block_diag
+
+        data = self.data[key]
+        full = self.full_icov_P1D_kms.get(key)
+        if full is not None and zmask is None:
+            return full
+        blocks = []
+        for iz, redshift in enumerate(data.z):
+            block = np.asarray(self.icov_P1D_kms[key][iz])
+            if zmask is not None and not np.any(np.abs(zmask - redshift) < 1.0e-3):
+                block = np.zeros_like(block)
+            blocks.append(block)
+        return block_diag(*blocks)
+
+    def _marg_solve(self, base, templates, zmask=None):
+        """Fisher matrix, projection and conditional best fit of the coefficients.
+
+        Returns
+        -------
+        F : ndarray, shape (n, n_marg, n_marg)
+        g : ndarray, shape (n, n_marg)
+        best : ndarray, shape (n, n_marg)
+            Conditional posterior mean ``F^-1 g``.
+        cov : ndarray, shape (n, n_marg, n_marg)
+            Conditional posterior covariance ``F^-1``.
+        """
+        n = len(next(iter(base.values()))[0])
+        m = len(self.marg_names)
+        F = np.broadcast_to(np.diag(1.0 / self.marg_sigma**2), (n, m, m)).copy()
+        g = np.zeros((n, m))
+        for key in self.Rebin_data.zs:
+            weights = self._marg_weights(key, zmask)
+            data = np.concatenate([np.asarray(row) for row in self.data[key].P1D_kms])
+            residual = data[None, :] - np.concatenate(base[key], axis=1)
+            T = np.concatenate(templates[key], axis=2)
+            TW = T @ weights
+            F += TW @ np.swapaxes(T, 1, 2)
+            g += np.einsum("nmk,nk->nm", TW, residual)
+        cov = np.linalg.inv(F)
+        best = np.einsum("nij,nj->ni", cov, g)
+        return F, g, best, cov
+
+    def _marg_combine(self, base, templates, coefficients):
+        """Predictions ``b + T a`` for coefficient rows ``(n, n_marg)``."""
+        return {key: [row + np.einsum("nmk,nm->nk", templates[key][iz], coefficients)
+                      for iz, row in enumerate(rows)]
+                for key, rows in base.items()}
+
+    def _marg_log_like(self, base, templates, zmask=None, ignore_log_det_cov=None):
+        """Marginal log likelihood and conditional best fit of a batch.
+
+        Returns
+        -------
+        log_like : ndarray, shape (n,)
+        best : ndarray, shape (n, n_marg)
+        predictions : dict
+            Model at ``best``.
+        """
+        F, g, best, cov = self._marg_solve(base, templates, zmask)
+        log_like, _ = self.log_like_rows(base, zmask=zmask, ignore_log_det_cov=ignore_log_det_cov)
+        _, logdet = np.linalg.slogdet(F)
+        log_like = log_like + 0.5 * np.einsum("ni,ni->n", g, best) - 0.5 * logdet
+        return log_like, best, self._marg_combine(base, templates, best)
+
+    def marginalized_coefficients(self, parameters):
+        """Conditional posterior of the marginalized coefficients at one point.
+
+        Parameters
+        ----------
+        parameters : mapping
+            Physical values of the free parameters.
+
+        Returns
+        -------
+        dict or None
+            ``names``, ``mean`` and ``cov`` of the coefficients given the other
+            parameters, and ``F`` and ``g``; ``None`` for a rejected point or
+            without analytic marginalization.
+        """
+        if not self.marg_names:
+            return None
+        like_params = parameter_space.values_from_point(self.free_params, parameters)
+        columns = {name: np.array([value], dtype=float) for name, value in like_params.items()}
+        base, templates, valid, _ = self._predict_marg(columns)
+        if not valid[0]:
+            return None
+        F, g, best, cov = self._marg_solve(base, templates)
+        return dict(names=list(self.marg_names), mean=best[0], cov=cov[0], F=F[0], g=g[0])
+
+    def _predict_marg(self, columns, apply_hull=True):
+        """Base predictions and templates of a batch (see :meth:`predict_batch`)."""
+        emulator_inputs = self._emulator_inputs_per_dataset(columns)
+        blobs = np.asarray(next(iter(emulator_inputs.values()))[2])
+        valid = self._admissible_rows(columns, emulator_inputs, apply_hull=apply_hull)
+        if not np.any(valid):
+            return {}, {}, valid, blobs
+        if not np.all(valid):
+            columns = {name: values[valid] for name, values in columns.items()}
+            emulator_inputs = self._emulator_inputs_per_dataset(columns)
+        emulator_p1d = self._emulator_p1d_per_dataset(columns)
+        base, templates = self._marg_templates(columns, emulator_inputs, emulator_p1d)
+        return base, templates, valid, blobs
+
+    def _log_like_batch(self, columns, zmask=None, ignore_log_det_cov=None, per_redshift=False,
+                        profile=False):
+        """Log likelihood of a batch, marginalizing analytically if configured.
+
+        Parameters
+        ----------
+        profile : bool, default=False
+            With analytic marginalization, return the plain Gaussian log
+            likelihood at the conditional best fit of the coefficients
+            (``-chi2/2``) instead of the marginal likelihood.
+
+        Returns
+        -------
+        log_like : ndarray, shape (n_valid,)
+        per_z : dict
+        valid : ndarray of bool, shape (n,)
+        blobs : ndarray, shape (n, n_blob)
+        """
+        if not self.marg_names:
+            predictions, valid, blobs = self.predict_batch(columns)
+            if not np.any(valid):
+                return np.zeros(0), {}, valid, blobs
+            log_like, per_z = self.log_like_rows(
+                predictions, zmask=zmask, ignore_log_det_cov=ignore_log_det_cov,
+                per_redshift=per_redshift)
+            return log_like, per_z, valid, blobs
+        base, templates, valid, blobs = self._predict_marg(columns)
+        if not np.any(valid):
+            return np.zeros(0), {}, valid, blobs
+        log_like, _, predictions = self._marg_log_like(
+            base, templates, zmask=zmask, ignore_log_det_cov=ignore_log_det_cov)
+        profile_like, per_z = self.log_like_rows(
+            predictions, zmask=zmask, ignore_log_det_cov=ignore_log_det_cov,
+            per_redshift=per_redshift)
+        return (profile_like if profile else log_like), per_z, valid, blobs
 
     def get_p1d_kms(
         self,
@@ -1197,8 +1460,9 @@ class Likelihood(object):
         covariance terms. Use ``zmask=None`` for a joint fit.
         """
 
+        # with analytic marginalization: the chi2 of the conditional best fit
         log_like, log_like_all = self.get_log_like(
-            parameters, ignore_log_det_cov=True, zmask=zmask
+            parameters, ignore_log_det_cov=True, zmask=zmask, profile=True
         )
 
         # rejected prediction (out of bounds or non-finite model)
@@ -1288,8 +1552,14 @@ class Likelihood(object):
         ignore_log_det_cov=None,
         return_blob=False,
         zmask=None,
+        profile=False,
     ):
         """Gaussian log likelihood of one point and its per-redshift contributions.
+
+        With analytic marginalization (YAML ``analytic_marg``) this is the
+        marginal likelihood, unless ``profile`` asks for the plain Gaussian
+        log likelihood at the conditional best fit of the marginalized
+        coefficients; the per-redshift contributions are always the latter.
 
         Parameters
         ----------
@@ -1323,11 +1593,11 @@ class Likelihood(object):
             else parameter_space.values_from_point(self.free_params, parameters)
         )
         columns = {name: np.array([value], dtype=float) for name, value in like_params.items()}
-        predictions, valid, blobs = self.predict_batch(columns)
+        log_like, per_z, valid, blobs = self._log_like_batch(
+            columns, zmask=zmask, ignore_log_det_cov=ignore_log_det_cov, per_redshift=True,
+            profile=profile)
         if not valid[0]:
             return null_out
-        log_like, per_z = self.log_like_rows(
-            predictions, zmask=zmask, ignore_log_det_cov=ignore_log_det_cov, per_redshift=True)
         log_like = log_like[0]
         # something went wrong (nan, or +inf from overflow)
         if not np.isfinite(log_like):
@@ -1647,12 +1917,11 @@ class Likelihood(object):
         blobs = np.tile(np.asarray(self.theory.get_blob(), dtype=float), (n_points, 1))
         if np.any(in_bounds):
             inside = {name: column[in_bounds] for name, column in columns.items()}
-            predictions, valid, inside_blobs = self.predict_batch(inside)
+            log_like, _, valid, inside_blobs = self._log_like_batch(
+                inside, zmask=zmask, ignore_log_det_cov=ignore_log_det_cov)
             index = np.flatnonzero(in_bounds)
             blobs[index] = inside_blobs
             if np.any(valid):
-                log_like, _ = self.log_like_rows(
-                    predictions, zmask=zmask, ignore_log_det_cov=ignore_log_det_cov)
                 log_prior = 0.0
                 if self.Gauss_priors is not None:
                     log_prior = -np.sum(

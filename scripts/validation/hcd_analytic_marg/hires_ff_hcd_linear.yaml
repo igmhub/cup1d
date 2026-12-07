@@ -1,0 +1,17 @@
+# HCD analytic-marginalization validation, stage 1: DR1 + high-resolution
+# (as configs/hires/hires_forestflow.yaml) with LINEAR HCD amplitudes
+# (otype const; priors and fiducials from fid_cont.const_otype_defaults),
+# still sampled. Changes only the HCD parametrization and its prior.
+data_label:
+  - DESIY1_QMLE3
+  - Karacayli2022
+kmax_ikms: 0.07
+emulator_label: forest_mpg_gp
+syst_data_labels:
+  - DESIY1_QMLE3
+fid_cont:
+  HCD_damp1_otype: const
+  HCD_damp2_otype: const
+  HCD_damp3_otype: const
+  HCD_damp4_otype: const
+out_folder: ./DESIY1_QMLE3__Karacayli2022/hcd_linear/forest_mpg_gp

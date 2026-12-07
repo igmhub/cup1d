@@ -753,6 +753,14 @@ smooth_p1d:
 # Include ln det C in the log likelihood (both routes; a constant for the
 # fixed covariance, so it does not change the inference).
 include_logdet: false
+# Contaminant coefficient families marginalized analytically, each mapped to
+# the width of its Gaussian prior (centred on zero), e.g.
+# {HCD_damp1: 0.97, HCD_damp2: 0.37, HCD_damp3: 0.37, HCD_damp4: 0.37}. The
+# family must enter the model linearly (HCD_damp* with otype const and ztype
+# interp_lin or pivot without higher orders); its coefficients leave the free
+# parameters and the likelihood includes ln det F of the marginalization.
+# Empty: no analytic marginalization.
+analytic_marg: {}
 # Structure assumed for the observational systematic covariance.
 cov_syst_type: red
 # Emulator covariance representation: full, diagonal, or block.

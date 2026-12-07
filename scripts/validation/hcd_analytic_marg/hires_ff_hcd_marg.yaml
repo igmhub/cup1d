@@ -1,0 +1,22 @@
+# HCD analytic-marginalization validation, stage 2: as hires_ff_hcd_linear.yaml
+# but the 8 linear HCD amplitudes are marginalized analytically (they leave the
+# free parameters) with zero-mean Gaussian priors whose widths are the upper
+# edges of the flat priors of the linear run (const_otype_defaults).
+data_label:
+  - DESIY1_QMLE3
+  - Karacayli2022
+kmax_ikms: 0.07
+emulator_label: forest_mpg_gp
+syst_data_labels:
+  - DESIY1_QMLE3
+fid_cont:
+  HCD_damp1_otype: const
+  HCD_damp2_otype: const
+  HCD_damp3_otype: const
+  HCD_damp4_otype: const
+analytic_marg:
+  HCD_damp1: 0.97
+  HCD_damp2: 0.37
+  HCD_damp3: 0.37
+  HCD_damp4: 0.37
+out_folder: ./DESIY1_QMLE3__Karacayli2022/hcd_marg/forest_mpg_gp
