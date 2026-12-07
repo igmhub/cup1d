@@ -1,6 +1,8 @@
 #!/bin/bash
 # Stages 1-2: minimizer of the linear-HCD and of the analytically marginalized
-# configuration, in parallel on one CPU node. Submit from the cup1d repository:
+# configuration, in parallel on one CPU node (they also run on a login node:
+# python scripts/data/data_sampler.py <yaml> --stage minimize --path_out <root>/<name>).
+# Submit from the cup1d repository:
 #   sbatch scripts/validation/hcd_analytic_marg/run_minimizers.sh
 #SBATCH -A desi
 #SBATCH -q regular

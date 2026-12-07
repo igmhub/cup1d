@@ -20,8 +20,8 @@ Data: DESI DR1 + Karacayli2022, ForestFlow `forest_mpg_gp` (as
 | `hires_ff_hcd_linear.yaml` | stage 1: linear amplitudes, sampled (flat priors `[0, 0.97]`, `[0, 0.37]`) |
 | `hires_ff_hcd_marg.yaml` | stage 2: the same amplitudes marginalized (Gaussian widths 0.97, 0.37) |
 | `stage0_exactness.py` | stage 0: exactness at fixed parameters (no fit) |
-| `run_minimizers.sh` | stages 1-2: both minimizers on one node |
-| `run_chains.sh` | stage 3: both emcee chains (array job) |
+| `run_minimizers.sh` | stages 1-2: both minimizers on one compute node (alternative to the login node) |
+| `run_chains.sh` | stage 3: both emcee chains (array job, debug QOS) |
 | `compare.py` | minimizer and chain comparison (blinded values: only differences matter) |
 
 Tests: `tests/test_analytic_marg.py` (DR1 + `lace_mpg`).
@@ -30,8 +30,11 @@ Tests: `tests/test_analytic_marg.py` (DR1 + `lace_mpg`).
 
 ```bash
 python scripts/validation/hcd_analytic_marg/stage0_exactness.py --chain <DR1+hires chain_N> --n_points 10 --n_minimize 3 --out $SCRATCH/hcd_marg_validation/stage0
-j=$(sbatch --parsable scripts/validation/hcd_analytic_marg/run_minimizers.sh)
-sbatch --dependency=afterok:$j scripts/validation/hcd_analytic_marg/run_chains.sh
+for name in linear marg; do   # login node, about ... min each
+  OMP_NUM_THREADS=8 python scripts/data/data_sampler.py scripts/validation/hcd_analytic_marg/hires_ff_hcd_$name.yaml \
+    --stage minimize --path_out $SCRATCH/hcd_marg_validation/$name > logs/hcd_min_$name.out 2>&1 &
+done; wait
+sbatch scripts/validation/hcd_analytic_marg/run_chains.sh   # debug QOS, N_STEPS=5000 by default
 python scripts/validation/hcd_analytic_marg/compare.py \
   log=$SCRATCH/out_DESI_DR1/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1 \
   linear=$SCRATCH/hcd_marg_validation/linear/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1 \
@@ -64,4 +67,4 @@ test whether that matters for Delta2_star and n_star.
 
 ### Stages 1-3
 
-Pending (minimizer job 62832331, chain array job 62832332).
+Pending: minimizers running on the login node, then the debug chains.
