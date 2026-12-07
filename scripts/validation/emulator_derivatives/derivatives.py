@@ -205,6 +205,78 @@ def extension_summary(label, ext):
               + " ".join(f"{m:.2f}" for m in p84) + ")")
 
 
+FRACTIONS = np.array([0.05, 0.1, 0.2, 0.4])  # steps, fractions of the training std
+
+
+def local_test(evaluator):
+    """Derivatives near the centre: small steps from mpg_central at Z.
+
+    The centre is the emulator input of the fiducial (mpg_central) cosmology
+    and IGM at Z. Each input j is moved by +-FRACTIONS x its training standard
+    deviation; at every moved point all six derivatives d ln P / d input_i are
+    computed and compared with those at the centre. Points outside the
+    training hull (margin 0.05, no extension) are flagged.
+
+    Returns
+    -------
+    dict with ``d0`` (6, n_k), ``d`` (6 moved inputs, 2 signs, n_frac, 6, n_k),
+    ``inside`` (6, 2, n_frac) and ``centre`` (6,).
+    """
+    from cup1d.emulator.hull import TrainingDomain
+    from cup1d.emulator.utils_sims import get_training_hc
+
+    params, points = get_training_hc(evaluator.emulator.suite)[:2]
+    points = np.asarray(points, dtype=float)[:, [list(params).index(n) for n in INPUTS]]
+    std = points.std(0)
+    centre = np.array([float(np.ravel(evaluator.base_call[n])[0]) for n in INPUTS])
+    domain = TrainingDomain(evaluator.emulator.suite, [Z], margin=0.05)
+    steps = 0.01 * std  # finite-difference steps
+    steps[0] = 0.01 * centre[0]  # relative for Delta2_p (log derivative)
+
+    def all_derivatives(base):
+        batch = []
+        for i, name in enumerate(INPUTS):
+            for sign in (-1, 1):
+                point = dict(zip(INPUTS, base))
+                point[name] = base[i] * (1 + sign * 0.01) if i == 0 else base[i] + sign * steps[i]
+                batch.append(point)
+        return batch
+
+    bases = [centre]
+    inside = np.zeros((len(INPUTS), 2, len(FRACTIONS)), dtype=bool)
+    for j in range(len(INPUTS)):
+        for a, sign in enumerate((-1, 1)):
+            for b, frac in enumerate(FRACTIONS):
+                base = centre.copy()
+                base[j] += sign * frac * std[j]
+                bases.append(base)
+                inside[j, a, b] = domain.inside({n: np.array([v]) for n, v in zip(INPUTS, base)},
+                                                count=False)
+    batch = [point for base in bases for point in all_derivatives(base)]
+    lnp = evaluator.ln_p1d(batch).reshape(len(bases), len(INPUTS), 2, -1)
+    deriv = (lnp[:, :, 1] - lnp[:, :, 0])
+    deriv /= np.where(np.arange(len(INPUTS)) == 0, 0.02, 2 * steps)[None, :, None]
+    d0 = deriv[0]
+    d = deriv[1:].reshape(len(INPUTS), 2, len(FRACTIONS), len(INPUTS), -1)
+    return {"d0": d0, "d": d, "inside": inside, "centre": centre, "std": std}
+
+
+def local_summary(label, res):
+    d0, d, inside = res["d0"], res["d"], res["inside"]
+    print(f"\n{label}: derivatives near the centre (mpg_central, z = {Z}).")
+    print("  rows: derivative d ln P / d input_i; columns: step of input_j by +-f x training std;")
+    print("  value: largest over j and sign of mean_k |d - d0| / mean_k |d0|  (* = a step outside the hull)")
+    print("  f:          " + " ".join(f"{f:7.2f}" for f in FRACTIONS))
+    for i, name in enumerate(INPUTS):
+        change = np.mean(np.abs(d[:, :, :, i] - d0[i]), axis=-1) / np.mean(np.abs(d0[i]))
+        worst = change.max(axis=(0, 1))
+        flag = ["*" if not inside[:, :, b].all() else " " for b in range(len(FRACTIONS))]
+        print(f"  {name:10s} " + " ".join(f"{w:6.3f}{f}" for w, f in zip(worst, flag)))
+    print("  steps outside the hull (input j, f): "
+          + ", ".join(f"{INPUTS[j]} {'-' if a == 0 else '+'}{FRACTIONS[b]}"
+                      for j, a, b in zip(*np.where(~inside))) or "none")
+
+
 def summary(label, deriv, positions, low, high):
     print(f"\n{label}: mean |d ln P / d input| over k, relative to the centre "
           "(positions: low end, training min, centre, training max, high end)")
@@ -246,6 +318,8 @@ def main():
     parser.add_argument("--emulators", nargs="+", default=["forest_mpg_gp", "lace_mpg"])
     parser.add_argument("--out", required=True)
     parser.add_argument("--kmax", type=float, default=4.0, help="maximum k in 1/Mpc")
+    parser.add_argument("--mode", choices=["local", "all"], default="local",
+                        help="local: small steps around the centre only; all: also the lines and the hull-extension test")
     options = parser.parse_args()
     out = Path(options.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -254,6 +328,11 @@ def main():
     for label in options.emulators:
         print(f"== {label}", flush=True)
         evaluator = Evaluator(label, k)
+        local = local_test(evaluator)
+        np.savez(out / f"local_{label}.npz", fractions=FRACTIONS, k=k, **local)
+        local_summary(label, local)
+        if options.mode == "local":
+            continue
         centre, low, high = training_box(evaluator.emulator.suite)
         positions = lines(centre, low, high)
         deriv = derivatives(evaluator, centre, low, high, positions)
@@ -265,8 +344,9 @@ def main():
         np.savez(out / f"extension_{label}.npz", shifts=SHIFTS, k=k, **ext)
         extension_summary(label, ext)
         results[label], positions_all[label], boxes[label] = deriv, positions, (centre, low, high)
-    figure(results, positions_all, boxes, out)
-    print(f"\nfigure: {out / 'derivatives.png'}")
+    if results:
+        figure(results, positions_all, boxes, out)
+        print(f"\nfigure: {out / 'derivatives.png'}")
 
 
 if __name__ == "__main__":

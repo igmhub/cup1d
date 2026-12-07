@@ -6,7 +6,7 @@ in particular in the region that `hull_extend: {n_p: 0.08, Delta2_p: 0.2}`
 kernel reverts to its mean far from the training points, so its derivatives
 would shrink there and the emulator would stop responding to the parameters.
 
-`derivatives.py` (login node, ~10 min for both emulators):
+`derivatives.py` (login node, a few minutes; `--mode all` adds tests 2-3):
 
 ```bash
 python scripts/validation/emulator_derivatives/derivatives.py --out $SCRATCH/emulator_derivatives
@@ -18,8 +18,12 @@ the linear power ForestFlow projects; mF, sigT_Mpc, gamma and kF_Mpc are set
 directly. Derivatives by central differences, d ln P / d ln Delta2_p for the
 amplitude, k = 0.1-4 1/Mpc.
 
-Two tests:
+Three tests:
 
+0. **Local test (default)**: start at the centre (the mpg_central inputs at
+   z = 3, inside the hull) and move one input at a time by +-0.05, 0.1, 0.2,
+   0.4 x its training standard deviation (all steps inside the hull); at
+   every point recompute all six derivatives and compare with the centre.
 1. **Lines through the training centre** along each input (figure
    `derivatives.png`). Hard to read: a line along one input leaves the
    training cloud almost at once (the inputs are correlated through z, e.g.
@@ -31,6 +35,29 @@ Two tests:
    vs at the training point itself.
 
 ## Results (2026-12-07)
+
+### Local test
+
+Finite differences are converged (step 0.01 std; 0.0025-0.02 std agree to
+< 0.2%). Change of derivative i when input j moves (mean_k |d - d0| /
+mean_k |d0|), at +0.05 / +0.4 std:
+
+- **forest_mpg_gp: smooth.** The change grows with the step: at 0.05 std
+  <= 8% (mostly <= 2%), at 0.4 std up to 20-55% (largest: d/d n_p and d/d kF
+  when mF or kF move, i.e. physical couplings). Its own-input changes are
+  0.2-2% at 0.05 std.
+- **lace_mpg: rough in n_p (and Delta2_p, kF).** Moving n_p by only +-0.05 std
+  (~0.0013) changes d ln P / d n_p by 42-46%, and d(+0.05) - d(-0.05) is 88%
+  of it; at 0.4 std the change is no larger (26%). The same for Delta2_p
+  (14%), kF (8-11%), gamma (5-10%). The GP is smooth on scales << 0.05 std
+  (the finite differences converge) but wiggles on scales well below the
+  spacing of the training simulations: short GP length scales, likely in n_p
+  (30 simulations, all snapshots of one simulation share n_p).
+- Consequence: the lace_mpg n_p response (hence n_star) has small-scale
+  structure the simulations do not support; ForestFlow's does not.
+  Logged in `docs/problems.md`.
+
+### Hull-extension test
 
 Median over the 30 points; shift -1 / -0.5 / 0 / +0.5 / +1 x hull_extend.
 

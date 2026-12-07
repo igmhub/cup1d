@@ -3,6 +3,14 @@
 Short, dated notes on what was tried, what was measured and what was decided,
 so that the same questions are not reopened. Newest first.
 
+## 2026-12-07 — Emulator derivatives near the centre
+
+Small steps (0.05-0.4 training std) from mpg_central at z = 3, inside the
+hull: forest_mpg_gp derivatives change smoothly with the step (<= 2% for its
+own input at 0.05 std); lace_mpg's d ln P / d n_p changes by ~45% already at
+0.05 std (+0.05 and -0.05 differ by 88%), i.e. the GP wiggles on scales far
+below the simulation spacing. Details: `scripts/validation/emulator_derivatives/`.
+
 ## 2026-12-07 — Emulator derivatives in the extended hull
 
 `scripts/validation/emulator_derivatives/`: at training points shifted by the

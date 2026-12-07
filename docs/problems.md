@@ -21,6 +21,7 @@ planned tests to `remaining_tests.md`.
 | 8 | 2026-12-07 | cup1d | DR1+hires baseline chain_1 | emcee not converged | hope: driven by HCD (log amplitudes); check with the HCD validation |
 | 9 | 2026-12-07 | cup1d | synthetic null contaminants | the fit fiducial of the log metal amplitudes (f_Lya_SiIII, f_Lya_SiII, f_SiIIa_SiIIb) is -10, the true model -20: chi2 at the truth of the noiseless forecasts is 0.097 (1e-11 with -20). Not the HCD: quadratic HCD (s = 0, exact null) leaves it unchanged | quadratic metal amplitudes would give an exact null too |
 | 10 | 2026-12-07 | cup1d | `docs/workflow.rst`; `Fitter.run_sampler` docstring | docs drift: walkers at 0.1 x Gauss-Newton sigma (code: `mcmc.init_scale`, default 1.0); docstring says "labels containing 'forest'" (code uses `emulator.batches`) | |
+| 11 | 2026-12-07 | LaCE | `lace_mpg` (CH24_mpgcen_gpr) GP | d ln P / d n_p changes by ~45% over steps of 0.05 training std in n_p (~0.0013) around mpg_central, and by 5-14% for Delta2_p, kF, gamma: the GP wiggles on scales far below the simulation spacing (short length scales?) | `scripts/validation/emulator_derivatives/`; check the fitted length scales; forest_mpg_gp is smooth |
 
 ## Fixed
 
