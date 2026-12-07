@@ -92,6 +92,7 @@ def set_theory(
         hull_margin=getattr(args, "hull_margin", 0.05),
         # reject points outside the training hull, or only count them
         hull_reject=bool(getattr(args, "hull_reject", True)),
+        hull_extend=getattr(args, "hull_extend", None),
         use_star_priors=args.use_star_priors,
         z_star=args.z_star,
         kp_kms=args.kp_kms,

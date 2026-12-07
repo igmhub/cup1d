@@ -635,6 +635,11 @@ cosmo_priors:
 use_hull: true
 # Fractional expansion of that hull about the training mean (0: strict hull).
 hull_margin: 0.05
+# Extend the training points before building the hull, e.g.
+# {n_p: 0.08, Delta2_p: 0.2}: n_p shifted by +-0.08, Delta2_p scaled by
+# 1 +- 0.2 (all combinations, so correlations are kept). The As/ns priors are
+# widened to cover it. null: no extension.
+hull_extend: null
 # Reject the points outside (true), or keep them and report the fraction
 # (false). The DR1 initial conditions are outside (gamma = 1.94 at z = 2.2;
 # training maximum 1.82): the minimizer then starts at the closest accepted

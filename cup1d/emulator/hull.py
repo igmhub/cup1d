@@ -81,25 +81,7 @@ class Hull(object):
         self.nz = len(zs)
         self.zs = zs
         self.tol = tol
-        if suite == "mpg":
-            self.params = [
-                "Delta2_p",
-                "n_p",
-                "mF",
-                "sigT_Mpc",
-                "gamma",
-                "kF_Mpc",
-            ]
-        elif suite == "nyx":
-            self.params = [
-                "Delta2_p",
-                "n_p",
-                "alpha_p",
-                "mF",
-                "sigT_Mpc",
-                "gamma",
-                "kF_Mpc",
-            ]
+        self.params = self.input_names(suite)
 
         if multi_dim == True:
             self.hull = None
@@ -118,6 +100,15 @@ class Hull(object):
             self.set_in_hull(zs)
         else:
             self.hulls = self.set_hulls(data_hull, extra_factor=extra_factor)
+
+    @staticmethod
+    def input_names(suite):
+        """Emulator inputs of the hull of a training suite, in column order."""
+        if suite == "mpg":
+            return ["Delta2_p", "n_p", "mF", "sigT_Mpc", "gamma", "kF_Mpc"]
+        if suite == "nyx":
+            return ["Delta2_p", "n_p", "alpha_p", "mF", "sigT_Mpc", "gamma", "kF_Mpc"]
+        raise ValueError(f"unknown training suite {suite!r}")
 
     def set_hulls(self, points, extra_factor=1.0):
         """Build expanded pairwise projected hulls for training parameters.
@@ -294,6 +285,58 @@ class Hull(object):
 
 
 
+# inputs extended multiplicatively by hull_extend (fractional shift); every
+# other input is shifted additively
+RELATIVE_EXTEND = ("Delta2_p",)
+
+
+def extend_points(points, params, extend):
+    """Copies of the training points shifted along some inputs (YAML ``hull_extend``).
+
+    Every combination of ``{-1, 0, +1}`` shifts of the extended inputs is
+    added (``3**k`` copies for ``k`` inputs), so the hull of the result
+    contains the original one and keeps its correlations (a Minkowski sum
+    with a box). Scaling one axis of a tilted hull about its mean would not:
+    the training inputs are correlated through redshift.
+
+    Parameters
+    ----------
+    points : ndarray, shape (n_points, n_parameters)
+        Training inputs, columns in the order of ``params``.
+    params : sequence of str
+        Input names of the columns.
+    extend : mapping or None
+        ``{input: shift}``: ``Delta2_p`` is scaled by ``1 +- shift``; any
+        other input is shifted by ``+- shift``.
+
+    Returns
+    -------
+    ndarray
+        ``points`` itself when ``extend`` is empty.
+    """
+    if not extend:
+        return points
+    import itertools
+
+    points = np.asarray(points, dtype=float)
+    unknown = sorted(set(extend) - set(params))
+    if unknown:
+        raise ValueError(f"hull_extend: unknown emulator inputs {unknown} (inputs: {list(params)})")
+    names = sorted(extend)
+    out = []
+    for signs in itertools.product((-1, 0, 1), repeat=len(names)):
+        copy = points.copy()
+        for sign, name in zip(signs, names):
+            col = list(params).index(name)
+            shift = sign * float(extend[name])
+            if name in RELATIVE_EXTEND:
+                copy[:, col] *= 1.0 + shift
+            else:
+                copy[:, col] += shift
+        out.append(copy)
+    return np.vstack(out)
+
+
 class TrainingDomain:
     """Training hull of an emulator at given redshifts, with its policy and counters.
 
@@ -312,6 +355,10 @@ class TrainingDomain:
     points : ndarray, optional
         Training inputs ``(n_points, n_parameters)``; by default those of
         :func:`cup1d.emulator.utils_sims.get_training_hc` for ``suite``.
+    extend : mapping, optional
+        Extension of the training points along some inputs before the hull
+        is built (YAML ``hull_extend``, :func:`extend_points`), e.g.
+        ``{"n_p": 0.08, "Delta2_p": 0.2}``.
 
     Attributes
     ----------
@@ -321,11 +368,14 @@ class TrainingDomain:
         Number of points checked and found outside.
     """
 
-    def __init__(self, suite, zs, margin=0.05, reject=True, points=None):
+    def __init__(self, suite, zs, margin=0.05, reject=True, points=None, extend=None):
         if points is None:
             from cup1d.emulator.utils_sims import get_training_hc
 
             points = get_training_hc(suite)[1]
+        self.extend = dict(extend) if extend else {}
+        params = Hull.input_names(suite)
+        points = extend_points(points, params, self.extend)
         self.suite = suite
         self.zs = np.atleast_1d(np.asarray(zs, dtype=float))
         self.margin = float(margin)
@@ -335,9 +385,9 @@ class TrainingDomain:
         self.outside = 0
 
     @classmethod
-    def for_emulator(cls, emulator, zs, margin=0.05, reject=True):
+    def for_emulator(cls, emulator, zs, margin=0.05, reject=True, extend=None):
         """Training domain of an emulator (its ``suite``) at redshifts ``zs``."""
-        return cls(emulator.suite, zs, margin=margin, reject=reject)
+        return cls(emulator.suite, zs, margin=margin, reject=reject, extend=extend)
 
     @property
     def params(self):

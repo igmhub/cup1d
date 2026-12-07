@@ -80,6 +80,28 @@ def test_training_domain_counts_and_policy():
     assert (domain.checks, domain.outside, domain.outside_fraction) == (3, 2, 2 / 3)
 
 
+def test_training_domain_extension():
+    from cup1d.emulator.hull import TrainingDomain, extend_points
+
+    rng = np.random.default_rng(2)
+    points = rng.uniform(0.5, 1.0, size=(200, 6))
+    names = ["Delta2_p", "n_p", "mF", "sigT_Mpc", "gamma", "kF_Mpc"]
+    extended = extend_points(points, names, {"n_p": 0.3, "Delta2_p": 0.2})
+    assert extended.shape == (9 * 200, 6)
+    np.testing.assert_array_equal(extended[4 * 200:5 * 200], points)  # (0, 0) shifts
+    inside = {name: np.full(2, 0.75) for name in names}
+    low_np = dict(inside, n_p=np.full(2, 0.75 - 0.5))
+    high_d2 = dict(inside, Delta2_p=np.full(2, 1.15))
+    plain = TrainingDomain("mpg", [2.2, 2.4], margin=0.05, points=points)
+    wide = TrainingDomain("mpg", [2.2, 2.4], margin=0.05, points=points,
+                          extend={"n_p": 0.3, "Delta2_p": 0.2})
+    assert plain.admit(inside) and wide.admit(inside)
+    assert not plain.admit(low_np) and wide.admit(low_np)
+    assert not plain.admit(high_d2) and wide.admit(high_d2)
+    with pytest.raises(ValueError):
+        extend_points(points, names, {"alpha_p": 0.1})
+
+
 def test_pivot_redshifts_are_configurable():
     from cup1d.likelihood.parameters import set_free_likelihood_parameters
     from cup1d.models.contaminants.model_contaminants import Contaminants

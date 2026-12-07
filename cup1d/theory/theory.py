@@ -44,6 +44,7 @@ class Theory:
         use_hull=True,
         hull_margin=0.05,
         hull_reject=True,
+        hull_extend=None,
         verbose=False,
         z_star=3.0,
         kp_kms=0.009,
@@ -70,6 +71,12 @@ class Theory:
         hull_reject : bool, default: True
             Reject points outside the training hull; ``False`` keeps them and
             only counts them (:class:`cup1d.emulator.hull.TrainingDomain`).
+        hull_extend : mapping, optional
+            Extension of the training points before the hull is built
+            (:func:`cup1d.emulator.hull.extend_points`): ``n_p`` shifted by
+            ``+-`` its value, ``Delta2_p`` scaled by ``1 +-`` its value. The
+            ``As``/``ns`` priors are then widened to cover the extension
+            (:meth:`set_cosmo_priors`).
         verbose : bool, default: False
             Retained compatibility verbosity flag.
         z_star : float, default: 3.0
@@ -104,6 +111,7 @@ class Theory:
         self.kp_kms = kp_kms
         self.use_hull = use_hull
         self.hull_margin = float(hull_margin)
+        self.hull_extend = dict(hull_extend) if hull_extend else {}
         self.training_domain = None
         self._hull_reject = bool(hull_reject)
         self.use_star_priors = use_star_priors
@@ -170,6 +178,7 @@ class Theory:
             self.training_domain = TrainingDomain(
                 self.emulator.suite, zs, margin=self.hull_margin,
                 reject=self._hull_reject, points=self.hc_points,
+                extend=self.hull_extend,
             )
             self.hull = self.training_domain.hull
             self.hull_hires = self.hull
@@ -252,7 +261,9 @@ class Theory:
         explicitly supplied through ``Args.cosmo_priors``. Background limits
         always come from that Args mapping. With ``cosmo_prior_nsigma`` set,
         the ``As`` and ``ns`` limits are the training mean +- that many
-        standard deviations. ``nrun`` (not varied in the training suites)
+        standard deviations. With ``hull_extend``, they are widened to at
+        least the training range extended as the hull (``ns`` +- the ``n_p``
+        shift, ``As`` x (1 +- the ``Delta2_p`` shift)). ``nrun`` (not varied in the training suites)
         gets ``fiducial +- nrun_prior_half_width``.
         """
         if extra_factor is None:
@@ -348,6 +359,22 @@ class Theory:
                         mean + self.cosmo_prior_nsigma * std,
                     ]
                 )
+
+        if self.hull_extend:
+            # priors at least as wide as the extended hull: n_p - ns and
+            # Delta2_p / As are set by the fixed background, so the hull
+            # extension maps to the training ns range +- the n_p shift and the
+            # As range scaled by 1 +- the Delta2_p shift (the hull rejects the
+            # corners of this box that are outside it)
+            d_ns = float(self.hull_extend.get("n_p", 0.0))
+            f_As = float(self.hull_extend.get("Delta2_p", 0.0))
+            wide = {
+                "ns": [hc_fid["ns"].min() - d_ns, hc_fid["ns"].max() + d_ns],
+                "As": [hc_fid["As"].min() * (1 - f_As), hc_fid["As"].max() * (1 + f_As)],
+            }
+            for par, (low, high) in wide.items():
+                old_low, old_high = self.cosmo_priors[par]
+                self.cosmo_priors[par] = np.array([min(low, old_low), max(high, old_high)])
 
         if self.input_cosmo_priors is not None:
             for name, bounds in self.input_cosmo_priors.items():

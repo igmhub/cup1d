@@ -73,7 +73,7 @@ def ineffective_options(args):
             if changed(name, "fid_cont"):
                 out.append((f"fid_cont.{name}", "used only with metal_model_type: Kaiser"))
     if not getattr(args, "use_hull", True):
-        for name in ("hull_margin", "hull_reject"):
+        for name in ("hull_margin", "hull_reject", "hull_extend"):
             if changed(name):
                 out.append((name, "used only with use_hull: true"))
     if changed("cosmo_prior_expansion") and getattr(args, "cosmo_prior_nsigma", None) is not None:

@@ -322,7 +322,11 @@ the same class serves the Cobaya theory). The
 emulator inputs of the training simulations (``Delta2_p``, ``n_p``, ``mF``,
 ``sigT_Mpc``, ``gamma``, ``kF_Mpc``; ``alpha_p`` too for Nyx) define one
 convex hull in every pair of inputs, expanded about the training mean by
-``1 + hull_margin``. A point is inside when the inputs at every data
+``1 + hull_margin``. ``hull_extend`` (e.g. ``{n_p: 0.08, Delta2_p: 0.2}``)
+first adds copies of the training points shifted along those inputs
+(``Delta2_p`` relatively), which enlarges the hull along them without losing
+its redshift correlations; the ``As``/``ns`` priors are widened to cover it.
+A point is inside when the inputs at every data
 redshift are inside every pairwise hull. Every checked point is counted
 (``Theory.hull_checks``, ``hull_rejections``). ``hull_reject: true`` rejects
 points outside; ``false`` keeps them (the emulator extrapolates), warns once

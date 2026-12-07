@@ -15,3 +15,9 @@ fid_cont:
   HCD_damp3_otype: const
   HCD_damp4_otype: const
 out_folder: ./DESIY1_QMLE3__Karacayli2022/hcd_linear/forest_mpg_gp
+# Training hull extended to hold the 3-sigma (As, ns) region around the DR1 +
+# hires best fit (chain_1, Gauss-Newton errors): n_p +- 0.08, Delta2_p x
+# (1 +- 0.2); the As/ns priors are widened to cover it.
+hull_extend:
+  n_p: 0.08
+  Delta2_p: 0.2
