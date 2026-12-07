@@ -19,8 +19,10 @@ from lace.configuration import get_data_path
 # 508dfcd; -> 683.323912), then the Rogers HCD templates at their own pivot
 # z = 2 (they were evaluated around z = 3), the exponential resolution
 # correction instead of its first-order expansion, and CAMB without the CMB
-# (as Cobaya's CAMB) (-> 685.268296).
-EXPECTED_CHI_SQUARED = np.float64(685.268296)
+# (as Cobaya's CAMB) (-> 685.268296), then the IC file
+# (DESIY1_QMLE3_lace_mpg_ic_global.npy) replaced by the current baseline best
+# fit, which moves the test point (commit a3938e3; -> 676.977107).
+EXPECTED_CHI_SQUARED = np.float64(676.977107)
 
 
 @pytest.mark.external_model
@@ -235,7 +237,7 @@ def test_dr1_baseline_chi_squared(tmp_path):
     assert set(minimizer_payload) == {
         "format_version", "result_type", "config", "code_versions", "config_path",
         "config_loader", "synthetic", "parameter_names", "parameter_bounds",
-        "parameter_otypes", "n_data", "fit",
+        "parameter_otypes", "n_data", "fit", "blinding",
     }
     # the frozen configuration rebuilds the same arguments
     assert minimizer_payload["config"] == arguments.to_config()

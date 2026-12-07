@@ -206,6 +206,69 @@ def plot_star_literature(samples, literature=tuple(LITERATURE), include_dr1=True
     return fig
 
 
+@styled
+def plot_star_comparison(runs, colors=None, fontsize=16, title=None):
+    """Delta2_star--n_star posteriors of several runs, one colour each.
+
+    Parameters
+    ----------
+    runs : sequence of PosteriorSamples
+        With ``Delta2_star`` and ``n_star``, all on the same footing (blinded
+        with the same offsets, or all unblinded); their labels go to the
+        legend.
+    colors : sequence of str, optional
+        One per run (default C0, C1, ...).
+    fontsize : float, default=16
+        Base font size.
+    title : str, optional
+        Figure title.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+
+    Notes
+    -----
+    Line contours enclose 68 (thick) and 95 per cent (thin) of each
+    posterior; the marginals are normalized to peak one.
+    """
+    colors = list(colors) if colors is not None else [f"C{i}" for i in range(len(runs))]
+    ranges = []
+    for name in STAR_PARAMETERS:
+        lows, highs = zip(*(padded_range(run.column(name), run.weights) for run in runs))
+        ranges.append((min(lows), max(highs)))
+    fig, axes = plt.subplots(2, 2, figsize=(7, 7), gridspec_kw={"hspace": 0.05, "wspace": 0.05})
+    axes[0, 1].set_visible(False)
+    joint = axes[1, 0]
+    handles = []
+    for run, color in zip(runs, colors):
+        x, y = (run.column(name) for name in STAR_PARAMETERS)
+        for i, values in enumerate((x, y)):
+            centres, density = marginal_density(values, run.weights, value_range=ranges[i])
+            axes[i, i].plot(centres, density, color=color, lw=2)
+        X, Y, H, thresholds = density_contours(x, y, run.weights, ranges=ranges)
+        joint.contour(X, Y, H, levels=thresholds[:-1], colors=color, linewidths=[1.2, 2.2])
+        handles.append(mlines.Line2D([], [], color=color, lw=2, label=run.label))
+    for i, name in enumerate(STAR_PARAMETERS):
+        axes[i, i].set_yticks([])
+        axes[i, i].set_xlim(ranges[i])
+        axes[i, i].set_ylim(0, 1.1)
+    joint.set_xlim(ranges[0])
+    joint.set_ylim(ranges[1])
+    joint.set_xlabel(runs[0].label_of("Delta2_star"), fontsize=fontsize)
+    joint.set_ylabel(runs[0].label_of("n_star"), fontsize=fontsize)
+    axes[1, 1].set_xlabel(runs[0].label_of("n_star"), fontsize=fontsize)
+    axes[0, 0].tick_params(labelbottom=False)
+    for ax in axes.ravel():
+        ax.tick_params(labelsize=fontsize - 4)
+        ax.xaxis.set_major_locator(MaxNLocator(nbins=4, prune="both"))
+    fig.legend(handles=handles, loc="upper right", bbox_to_anchor=(0.9, 0.88),
+               fontsize=fontsize - 4, frameon=False)
+    if title:
+        fig.suptitle(title, fontsize=fontsize)
+    return fig
+
+
 def overlay_gaussian(fig, mean, covariance, nsigma=1, color="C3", label="MLE Gaussian",
                      error_label=None, posterior_label=None):
     """Overlay a Gaussian (e.g. a minimizer's Gauss--Newton errors) on :func:`plot_star_posterior`.

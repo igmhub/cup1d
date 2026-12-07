@@ -136,6 +136,28 @@ if the job is killed, submit it again and it continues. At the end the log
 prints the autocorrelation time (steps/tau should be > 50), the acceptance and
 the fraction of points outside the training hull.
 
+## 3b. Compare the chains
+
+Delta2_star--n_star of the DR1 paper chain (LaCE), DR1 ForestFlow and
+DR1+hires ForestFlow (copy the finished chain folders to the laptop first):
+
+```bash
+python scripts/data/compare_star.py \
+    $OUT/DESIY1_QMLE3/global_opt/CH24_mpgcen_gpr/chain_7 \
+    $OUT/DESIY1_QMLE3/global_opt/forest_mpg_gp/chain_N \
+    $OUT/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_N \
+    --labels "DR1 LaCE (paper)" "DR1 ForestFlow" "DR1+hires ForestFlow" \
+    --out $OUT/star_comparison            # add --unblind for unblinded values
+```
+
+It writes `star_comparison_blinded.{pdf,png,txt}` (or `_unblinded`): the
+posteriors together, and per run the median and 68% half-width, the shift from
+the first run in units of its half-width, the correlation, the best-fit chi2
+and the number of samples. Each chain is unblinded with its own offsets
+(recorded in `sampler_results.npy`; DR1 offsets for older chains) and, without
+`--unblind`, blinded again with those of the first run, so all are on the same
+footing.
+
 ## 4. Same configuration with Cobaya through lya_interface (NERSC)
 
 The interface YAMLs are generated from the cup1d YAMLs (regenerate after changing them):

@@ -2378,6 +2378,9 @@ class Fitter(object):
                 )
             ),
             "fit": self._fit_result(),
+            # offsets added to the stored star parameters (zero: unblinded)
+            "blinding": {name: float(value)
+                         for name, value in (getattr(self.like, "blind", None) or {}).items()},
         }
 
     def save_minimizer_results(self):

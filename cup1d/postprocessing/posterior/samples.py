@@ -195,6 +195,50 @@ class PosteriorSamples:
         return sorted(rows, key=lambda row: -max(row[1:]))
 
     @classmethod
+    def star_from_cup1d_folder(cls, folder, offsets=None, blinded=False, label=""):
+        """Delta2_star and n_star of a native cup1d (emcee) run, from ``blobs.npy`` only.
+
+        Lighter than :meth:`from_cup1d_folder` (the chain itself is not
+        read), for comparing the compressed parameters of several runs.
+
+        Parameters
+        ----------
+        folder : str or path-like
+            Chain folder with ``blobs.npy`` and ``lnprob.npy`` (new or legacy).
+        offsets : mapping, optional
+            ``{"Delta2_star": offset, "n_star": offset}`` subtracted from the
+            stored values (to unblind them, or to move them to another
+            blinding).
+        blinded : bool, default=False
+            Whether the returned values include blinding offsets.
+        label : str, default=""
+            Legend label.
+
+        Returns
+        -------
+        PosteriorSamples
+        """
+        from cup1d.utils.various_dicts import get_blob_value
+
+        blobs = np.load(os.path.join(folder, "blobs.npy"), mmap_mode="r")
+        lnprob = np.load(os.path.join(folder, "lnprob.npy"), mmap_mode="r")
+        blob_names = None
+        manifest = os.path.join(folder, "sampler_results.npy")
+        if os.path.isfile(manifest) and blobs.dtype.names is None:
+            blob_names = np.load(manifest, allow_pickle=True).item().get("blob_names")
+        offsets = offsets or {}
+        columns = []
+        for name in STAR_PARAMETERS:
+            if blob_names:
+                values = np.asarray(blobs[..., list(blob_names).index(name)])
+            else:
+                values = np.asarray(get_blob_value(blobs, name))
+            columns.append(values.reshape(-1) - float(offsets.get(name, 0.0)))
+        return cls(np.column_stack(columns), list(STAR_PARAMETERS),
+                   minuslogpost=-np.asarray(lnprob).reshape(-1), sampled=[],
+                   label=label, blinded=blinded)
+
+    @classmethod
     def from_cup1d_folder(cls, folder, nburn_extra=0, blinding=None, blinded=False, label="", thin=1):
         """Load the samples of a native cup1d (emcee) run.
 
