@@ -32,14 +32,14 @@ Tests: `tests/test_analytic_marg.py` (DR1 + `lace_mpg`).
 python scripts/validation/hcd_analytic_marg/stage0_exactness.py --chain <DR1+hires chain_N> --n_points 10 --n_minimize 3 --out $SCRATCH/hcd_marg_validation/stage0
 for name in linear marg; do   # login node, about ... min each
   OMP_NUM_THREADS=8 python scripts/data/data_sampler.py scripts/validation/hcd_analytic_marg/hires_ff_hcd_$name.yaml \
-    --stage minimize --path_out $SCRATCH/hcd_marg_validation/$name > logs/hcd_min_$name.out 2>&1 &
+    --stage minimize --path_out $SCRATCH/hcd_marg_validation_ext/$name > logs/hcd_min_$name.out 2>&1 &
 done; wait
 sbatch scripts/validation/hcd_analytic_marg/run_chains.sh   # debug QOS, N_STEPS=5000 by default
 python scripts/validation/hcd_analytic_marg/compare.py \
   log=$SCRATCH/out_DESI_DR1/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1 \
-  linear=$SCRATCH/hcd_marg_validation/linear/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1 \
-  marg=$SCRATCH/hcd_marg_validation/marg/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1 \
-  --figure $SCRATCH/hcd_marg_validation/star_1d.png
+  linear=$SCRATCH/hcd_marg_validation_ext/linear/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1 \
+  marg=$SCRATCH/hcd_marg_validation_ext/marg/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1 \
+  --figure $SCRATCH/hcd_marg_validation_ext/star_1d.png
 ```
 
 `log` is the reference run with log amplitudes (the current default).
@@ -67,4 +67,12 @@ test whether that matters for Delta2_star and n_star.
 
 ### Stages 1-3
 
-Pending: minimizers running on the login node, then the debug chains.
+First minimizers (2026-12-07, without `hull_extend`, `$SCRATCH/hcd_marg_validation`):
+linear amplitudes chi2 = 792.46 (log-amplitude baseline 792.48). The
+marginalized one was stopped: it was 4x slower per evaluation, fixed by
+stacking the templates in one emulator call (now +7%, see
+`docs/lessons_learned.md`).
+
+Rerun with `hull_extend: {n_p: 0.08, Delta2_p: 0.2}` (the 3-sigma (As, ns)
+region of the DR1+hires chain_1 inside the hull) in
+`$SCRATCH/hcd_marg_validation_ext`: pending.

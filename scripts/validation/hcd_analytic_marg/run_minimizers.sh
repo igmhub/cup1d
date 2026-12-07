@@ -14,7 +14,7 @@
 
 source $HOME/miniconda3/bin/activate lace
 here=scripts/validation/hcd_analytic_marg
-root=$SCRATCH/hcd_marg_validation
+root=${ROOT:-$SCRATCH/hcd_marg_validation_ext}  # _ext: with hull_extend (the first runs, without it, are in hcd_marg_validation)
 mkdir -p logs
 
 for name in linear marg; do

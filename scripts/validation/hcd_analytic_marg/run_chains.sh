@@ -16,7 +16,7 @@
 
 source $HOME/miniconda3/bin/activate lace
 here=scripts/validation/hcd_analytic_marg
-root=$SCRATCH/hcd_marg_validation
+root=${ROOT:-$SCRATCH/hcd_marg_validation_ext}  # _ext: with hull_extend (the first runs, without it, are in hcd_marg_validation)
 names=(linear marg)
 N_STEPS=${N_STEPS:-5000}
 name=${names[$SLURM_ARRAY_TASK_ID]}
