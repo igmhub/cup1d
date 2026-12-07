@@ -75,4 +75,17 @@ stacking the templates in one emulator call (now +7%, see
 
 Rerun with `hull_extend: {n_p: 0.08, Delta2_p: 0.2}` (the 3-sigma (As, ns)
 region of the DR1+hires chain_1 inside the hull) in
-`$SCRATCH/hcd_marg_validation_ext`: pending.
+`$SCRATCH/hcd_marg_validation_ext` (2026-12-07, login node), blinded star values:
+
+| run | n_free | chi2 | Delta2_star | n_star |
+|---|---|---|---|---|
+| log (chain_1, old hull) | 53 | 792.48 | 0.3635 | -2.3259 |
+| linear | 53 | 791.94 | 0.3561 | -2.3172 |
+| marg | 45 | 788.83 | 0.3266 | -2.2922 |
+
+Marg: chi2 at the conditional best-fit amplitudes, which may be negative
+(hence the lower chi2); its minimum is of the marginal posterior (with
+ln det F and the Gaussian prior), a different estimator. Its star values move
+by about -1 sigma (Delta2_star) and +1.2 sigma (n_star) from linear (GN
+errors 0.03 / 0.021). The log run used the old hull. Chains (debug array,
+job 62833761) will tell whether the posteriors differ.
