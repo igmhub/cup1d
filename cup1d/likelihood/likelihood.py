@@ -713,9 +713,11 @@ class Likelihood(object):
 
         Notes
         -----
-        IGM truth coefficients are only assigned when the simulation IGM grid
-        matches the fiducial model grid; otherwise their stored values are
-        ``np.inf`` to indicate incompatibility.
+        IGM truth coefficients are only assigned when the simulation IGM
+        history matches the fiducial one; otherwise they are NaN (not
+        comparable). Contaminant and systematic coefficients take the
+        fiducial values of the fit, which must equal the true model (null in
+        mocks and forecasts).
         """
 
         # access true cosmology used in mock data
@@ -749,54 +751,38 @@ class Likelihood(object):
                 continue
             if (
                 np.allclose(
-                    np.array(primary_data.truth["igm"][key])[mask_z],
-                    self.theory.model_igm.fid_igm[key],
+                    np.array(primary_data.truth["igm"][key])[ind],
+                    np.asarray(self.theory.model_igm.fid_igm[key])[mask_z],
                 )
                 == False
             ):
                 equal_IGM = False
                 break
 
+        # truth of every free parameter: the cosmology of the simulation;
+        # the other coefficients are those of the fiducial model of the fit
+        # (the true theory has its own nodes and parametrization, so its
+        # coefficients cannot be matched by name). This is the truth when the
+        # fiducial IGM is the true one (else the IGM coefficients are NaN: not
+        # comparable) and the fiducial contaminants and systematics are the
+        # true ones, e.g. null in both (mocks and forecasts set them so).
         self.truth["like_params"] = {}
         self.truth["like_params_cube"] = {}
         pname2 = {"As": "Delta2_star", "ns": "n_star", "nrun": "alpha_star"}
+        igm_prefixes = ("tau_eff", "sigT_kms", "gamma", "kF_kms")
         for name, parameter in self.free_params.items():
-            if (
-                ("tau" in name)
-                | ("sigT" in name)
-                | ("gamma" in name)
-                | ("kF" in name)
-            ):
-                if equal_IGM:
-                    if "tau" in name:
-                        self.truth["like_params"][name] = 1
-                        self.truth["like_params_cube"][name] = (
-                            parameter_space.value_in_cube(self.free_params, name, self.truth["like_params"][name])
-                        )
-                    else:
-                        self.truth["like_params"][name] = 0
-                        self.truth["like_params_cube"][name] = (
-                            parameter_space.value_in_cube(self.free_params, name, self.truth["like_params"][name])
-                        )
-                else:
-                    self.truth["like_params"][name] = np.infty
-                    self.truth["like_params_cube"][name] = np.infty
-            elif (name == "As") | (name == "ns") | (name == "nrun"):
-                self.truth["like_params"][name] = self.truth["cosmo"][name]
-                self.truth["like_params_cube"][name] = parameter_space.value_in_cube(self.free_params, name, self.truth["like_params"][name])
-                self.truth["like_params"][pname2[name]] = self.truth["linP"][
-                    pname2[name]
-                ]
-            # else:
-            #     if name not in self.truth["cont"]:
-            #         print("could not find {} in truth".format(name))
-            #         continue
-            #     self.truth["like_params"][name] = self.truth["cont"][
-            #         name
-            #     ]
-            #     self.truth["like_params_cube"][
-            #         name
-            #     ] = parameter_space.value_in_cube(self.free_params, name, self.truth["cont"][name])
+            if name in pname2:
+                value = self.truth["cosmo"][name]
+                self.truth["like_params"][pname2[name]] = self.truth["linP"][pname2[name]]
+            elif name.startswith(igm_prefixes):
+                value = parameter["value"] if equal_IGM else np.nan
+            else:
+                value = parameter["value"]
+            self.truth["like_params"][name] = float(value)
+            self.truth["like_params_cube"][name] = (
+                parameter_space.value_in_cube(self.free_params, name, value)
+                if np.isfinite(value) else np.nan
+            )
 
     def set_model(self):
         """Store fiducial cosmology, IGM, free-parameter, and linP metadata.

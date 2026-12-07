@@ -275,7 +275,6 @@ class BaseMockP1D(BaseDataP1D):
             ),
             "kF_kms": theory.model_igm.models["P_model"].get_kF_kms(truth_z),
         }
-        # self.truth["cont"] = theory.model_cont.get_dict_cont()
 
     # def _get_cosmo(self, nyx_version="Jul2024"):
     #     # get cosmology

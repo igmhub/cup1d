@@ -21,6 +21,8 @@ Cosmological inference from the Lyman-alpha 1D flux power spectrum (P1D): DESI D
 - `notebooks/` Jupytext `.py`: `tutorials/` (dr1, forecast, mock, cobaya_likelihood), `validation/`.
 - `docs/roadmap_dr1_hires.md`: plan and status of the DR1 + high-resolution paper; update it as items are done.
 - `docs/lessons_learned.md`: dated notes of what was tried, measured and decided (read before reopening a design question; add to it).
+- `docs/remaining_tests.md`: agreed tests not done yet (move them to lessons_learned when done).
+- `docs/problems.md`: bugs and problems of the 4 packages, open and fixed. Every bug or problem found while reading or running code goes there (even if not fixed now).
 - `docs/` read first for design questions: `architecture.rst`, `workflow.rst`, `configuration.rst`, `likelihood_evaluation.rst`, `conventions.rst`, `plotting.rst`, `external_p1d.rst`.
 
 ## Typical run

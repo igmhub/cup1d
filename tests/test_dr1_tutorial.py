@@ -237,7 +237,7 @@ def test_dr1_baseline_chi_squared(tmp_path):
     assert set(minimizer_payload) == {
         "format_version", "result_type", "config", "code_versions", "config_path",
         "config_loader", "synthetic", "parameter_names", "parameter_bounds",
-        "parameter_otypes", "n_data", "fit", "blinding",
+        "parameter_otypes", "n_data", "fit", "blinding", "truth", "truth_chi2",
     }
     # the frozen configuration rebuilds the same arguments
     assert minimizer_payload["config"] == arguments.to_config()

@@ -1208,6 +1208,14 @@ class Fitter(object):
 
         # Keep persisted truth keyed by canonical parameter names.
         self.truth = dict(like_truth["like_params"])
+        # chi2 at the truth (NaN when a coefficient is not comparable): ~0
+        # for a noiseless forecast, the emulator error budget for a mock
+        point = {name: self.truth[name] for name in self.like.free_param_names}
+        self.truth_chi2 = (
+            float(self.like.get_chi2(parameters=point))
+            if np.all(np.isfinite(list(point.values()))) else np.nan
+        )
+        self.print(f"chi2 at the truth: {self.truth_chi2:.4g}")
 
     def run_sampler(
         self,
@@ -2378,6 +2386,10 @@ class Fitter(object):
                 )
             ),
             "fit": self._fit_result(),
+            # synthetic data: true value of every free parameter (and the
+            # star parameters), None for observations
+            "truth": copy.deepcopy(getattr(self, "truth", None)),
+            "truth_chi2": getattr(self, "truth_chi2", None),
             # offsets added to the stored star parameters (zero: unblinded)
             "blinding": {name: float(value)
                          for name, value in (getattr(self.like, "blind", None) or {}).items()},

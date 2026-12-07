@@ -920,6 +920,9 @@ mcmc:
   burn_in_nsigma: 3.0
   # Thin the stored chain by half the shortest autocorrelation time.
   adaptive_thin: true
+# Optional starting values in unit-cube coordinates, keyed by likelihood
+# parameter name. This is normally empty.
+initial_sampling_values: {}
 # Initial-condition filename, resolved relative to `path_ic`.
 file_ic: DESIY1_QMLE3_lace_mpg_ic_global.npy
 # Directory containing initial-condition corrections.
