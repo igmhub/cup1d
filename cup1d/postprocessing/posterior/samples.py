@@ -239,6 +239,46 @@ class PosteriorSamples:
                    label=label, blinded=blinded)
 
     @classmethod
+    def star_from_gaussian(cls, summary, offsets=None, blinded=False, label="", n_samples=200_000,
+                           seed=0):
+        """Delta2_star and n_star drawn from a two-dimensional Gaussian.
+
+        For comparing chains with a compressed (Gaussian) constraint, e.g. the
+        published DESI DR1 one, without loading its chain.
+
+        Parameters
+        ----------
+        summary : mapping
+            ``Delta2_star``, ``Delta2_star_err``, ``n_star``, ``n_star_err``
+            and the correlation ``r``, as returned by
+            :func:`cup1d.postprocessing.literature.gaussian_constraint`.
+        offsets : mapping, optional
+            ``{"Delta2_star": offset, "n_star": offset}`` subtracted from the
+            means (e.g. minus the blinding offsets, to blind them).
+        blinded : bool, default=False
+            Whether the returned values include blinding offsets.
+        label : str, default=""
+            Legend label.
+        n_samples : int, default=200000
+            Number of draws.
+        seed : int, default=0
+            Seed of the draws.
+
+        Returns
+        -------
+        PosteriorSamples
+            Unit weights; no ``minuslogpost``.
+        """
+        offsets = offsets or {}
+        mean = [float(summary[name]) - float(offsets.get(name, 0.0)) for name in STAR_PARAMETERS]
+        errors = [float(summary[f"{name}_err"]) for name in STAR_PARAMETERS]
+        r = float(summary["r"])
+        covariance = np.array([[errors[0] ** 2, r * errors[0] * errors[1]],
+                               [r * errors[0] * errors[1], errors[1] ** 2]])
+        values = np.random.default_rng(seed).multivariate_normal(mean, covariance, n_samples)
+        return cls(values, list(STAR_PARAMETERS), sampled=[], label=label, blinded=blinded)
+
+    @classmethod
     def from_cup1d_folder(cls, folder, nburn_extra=0, blinding=None, blinded=False, label="", thin=1):
         """Load the samples of a native cup1d (emcee) run.
 

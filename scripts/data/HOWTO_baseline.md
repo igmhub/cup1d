@@ -155,8 +155,23 @@ posteriors together, and per run the median and 68% half-width, the shift from
 the first run in units of its half-width, the correlation, the best-fit chi2
 and the number of samples. Each chain is unblinded with its own offsets
 (recorded in `sampler_results.npy`; DR1 offsets for older chains) and, without
-`--unblind`, blinded again with those of the first run, so all are on the same
-footing.
+`--unblind`, blinded again with those of the first chain folder, so all are on
+the same footing.
+
+Instead of the DR1 paper chain you can give its published Gaussian
+approximation, `gaussian:DESI_DR1` (no chain to copy; no chi2 in the table).
+Copy only the small files of the NERSC chains: `compare_star.py` reads
+`blobs.npy`, `lnprob.npy` and `sampler_results.npy`, not `emcee_chain.h5` or
+`chain.npy`:
+
+```bash
+rsync -avP --exclude='emcee_chain.h5' --exclude='chain.npy' \
+    perlmutter:'$SCRATCH/out_DESI_DR1/DESIY1_QMLE3/global_opt/forest_mpg_gp/chain_N' \
+    $OUT/DESIY1_QMLE3/global_opt/forest_mpg_gp/
+python scripts/data/compare_star.py gaussian:DESI_DR1 \
+    $OUT/DESIY1_QMLE3/global_opt/forest_mpg_gp/chain_N \
+    --labels "DR1 LaCE (paper)" "DR1 ForestFlow" --out $OUT/star_comparison
+```
 
 ## 4. Same configuration with Cobaya through lya_interface (NERSC)
 

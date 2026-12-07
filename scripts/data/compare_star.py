@@ -4,13 +4,21 @@
 Overlays the posteriors (figure) and tabulates the medians, 68 per cent
 errors, their shifts with respect to the first run, the correlation and the
 best-fit chi2 of each chain. Every run is put on the same footing: unblinded
-with --unblind, otherwise blinded with the offsets of the first run (each
-chain is first unblinded with its own offsets, so runs blinded differently
-still compare correctly).
+with --unblind, otherwise blinded with the offsets of the first chain folder
+(each chain is first unblinded with its own offsets, so runs blinded
+differently still compare correctly).
+
+A run can also be a published Gaussian constraint instead of a chain folder,
+``gaussian:<name>``: ``gaussian:DESI_DR1`` is the DR1 paper result (the
+Gaussian approximation of CH24_mpgcen_gpr/chain_7, no chain to copy), and
+``gaussian:<key>`` any key of cup1d.postprocessing.literature.LITERATURE
+(McDonald2005, PalanqueDelabrouille2015, Chabanier2019, Walther2024). Its
+published (unblinded) means are blinded like the chains when needed; it has no
+chi2.
 
     OUT=~/Proyectos/projects/lya/data/out_DESI_DR1
     python scripts/data/compare_star.py \\
-        $OUT/DESIY1_QMLE3/global_opt/CH24_mpgcen_gpr/chain_7 \\
+        gaussian:DESI_DR1 \\
         $OUT/DESIY1_QMLE3/global_opt/forest_mpg_gp/chain_N \\
         $OUT/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_N \\
         --labels "DR1 LaCE (paper)" "DR1 ForestFlow" "DR1+hires ForestFlow" \\
@@ -28,7 +36,7 @@ import numpy as np
 
 from cup1d.postprocessing.chains.products import chain_summary
 from cup1d.postprocessing.io import save_figure
-from cup1d.postprocessing.literature import load_blinding_dr1
+from cup1d.postprocessing.literature import DR1, LITERATURE, gaussian_constraint, load_blinding_dr1
 from cup1d.postprocessing.posterior.samples import STAR_PARAMETERS, PosteriorSamples
 from cup1d.postprocessing.posterior.star import plot_star_comparison
 
@@ -37,7 +45,8 @@ def parse_arguments():
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("runs", nargs="+", help="chain folders (the first one is the reference)")
+    parser.add_argument("runs", nargs="+",
+                        help="chain folders or gaussian:<name> (the first one is the reference)")
     parser.add_argument("--labels", nargs="+", default=None, help="one legend label per run")
     parser.add_argument("--unblind", action="store_true", help="unblind every run")
     parser.add_argument("--out", default="star_comparison", help="output folder")
@@ -60,26 +69,57 @@ def stored_offsets(folder):
     return {name: float(dr1[name]) for name in STAR_PARAMETERS}
 
 
+GAUSSIAN_PREFIX = "gaussian:"
+
+
+def gaussian_function(run):
+    """Function of cup1d.likelihood.marginal for a ``gaussian:<name>`` run, else None."""
+    if not run.startswith(GAUSSIAN_PREFIX):
+        return None
+    name = run[len(GAUSSIAN_PREFIX):]
+    known = {"DESI_DR1": DR1[0], **{key: value[0] for key, value in LITERATURE.items()}}
+    if name not in known:
+        raise ValueError(f"unknown Gaussian constraint {name!r}; options: {', '.join(known)}")
+    return known[name]
+
+
+def gaussian_label(run):
+    """Legend label of a ``gaussian:<name>`` run."""
+    name = run[len(GAUSSIAN_PREFIX):]
+    return (DR1[1] if name == "DESI_DR1" else LITERATURE[name][1]) + " Gaussian"
+
+
 def main():
     """Load the runs, plot them together and write the table."""
     arguments = parse_arguments()
-    labels = arguments.labels or [Path(run).parent.name + "/" + Path(run).name for run in arguments.runs]
+    functions = [gaussian_function(run) for run in arguments.runs]
+    labels = arguments.labels or [gaussian_label(run) if function else
+                                  Path(run).parent.name + "/" + Path(run).name
+                                  for run, function in zip(arguments.runs, functions)]
     if len(labels) != len(arguments.runs):
         raise ValueError("give one label per run")
-    missing = [run for run in arguments.runs if not (Path(run) / "blobs.npy").is_file()]
+    missing = [run for run, function in zip(arguments.runs, functions)
+               if function is None and not (Path(run) / "blobs.npy").is_file()]
     if missing:
         raise FileNotFoundError("no chain (blobs.npy) in: " + ", ".join(missing)
                                 + " (finished emcee runs only)")
 
-    own = [stored_offsets(run) for run in arguments.runs]
-    frame = ({name: 0.0 for name in STAR_PARAMETERS} if arguments.unblind else own[0])
+    zero = {name: 0.0 for name in STAR_PARAMETERS}
+    # published Gaussians are unblinded
+    own = [zero if function else stored_offsets(run) for run, function in zip(arguments.runs, functions)]
+    chains = [offsets for offsets, function in zip(own, functions) if function is None]
+    frame = zero if arguments.unblind or not chains else chains[0]
     blinded = any(value != 0.0 for value in frame.values())
     runs = []
-    for folder, offsets, label in zip(arguments.runs, own, labels):
+    for folder, function, offsets, label in zip(arguments.runs, functions, own, labels):
         # stored - own offsets = unblinded; + frame offsets = common footing
         shift = {name: offsets[name] - frame[name] for name in STAR_PARAMETERS}
-        runs.append(PosteriorSamples.star_from_cup1d_folder(folder, offsets=shift, blinded=blinded,
-                                                            label=label))
+        if function:
+            runs.append(PosteriorSamples.star_from_gaussian(gaussian_constraint(function), offsets=shift,
+                                                            blinded=blinded, label=label))
+        else:
+            runs.append(PosteriorSamples.star_from_cup1d_folder(folder, offsets=shift,
+                                                                blinded=blinded, label=label))
 
     out = Path(arguments.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -95,17 +135,21 @@ def main():
     lines = [("Blinded" if blinded else "Unblinded")
              + " star parameters: median and 68% half-width; shift = (median - first run) / "
              "68% half-width of the first run", header]
-    for folder, run in zip(arguments.runs, runs):
+    for folder, function, run in zip(arguments.runs, functions, runs):
         cells = []
         for name in STAR_PARAMETERS:
             q = run.quantiles(name)
             median, error = q[1], 0.5 * (q[2] - q[0])
             shift = (median - reference[name][0]) / reference[name][1]
             cells.append(f"{median:9.4f} +- {error:6.4f} {shift:+7.2f}")
-        summary = chain_summary(folder, run, lnprob_max=-float(np.min(run.minuslogpost)))
         r = run.correlation(list(STAR_PARAMETERS))[0, 1]
-        lines.append(f"{run.label[:28]:28s} {cells[0]} {cells[1]} {r:6.2f} {summary['chi2']:8.2f} "
-                     f"{summary['ndeg']:5d} {summary['prob_chi2']:7.3f} {len(run.weights):9d}")
+        if function:
+            fit = f"{'-':>8s} {'-':>5s} {'-':>7s} {'Gaussian':>9s}"
+        else:
+            summary = chain_summary(folder, run, lnprob_max=-float(np.min(run.minuslogpost)))
+            fit = (f"{summary['chi2']:8.2f} {summary['ndeg']:5d} {summary['prob_chi2']:7.3f} "
+                   f"{len(run.weights):9d}")
+        lines.append(f"{run.label[:28]:28s} {cells[0]} {cells[1]} {r:6.2f} {fit}")
     table = "\n".join(lines)
     print(table)
     (out / f"{stem}.txt").write_text(table + "\n")
