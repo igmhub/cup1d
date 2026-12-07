@@ -9,6 +9,18 @@ ForestFlow GP (`forest_mpg_gp`); LaCE GP (`lace_mpg`) as the DR1 reference.
 Keep this file current: tick items, add the run folder (`$SCRATCH/out_DESI_DR1/...`)
 and a one-line result. Validation studies live in `scripts/validation/<topic>/`.
 
+## Validation targets (forecasts and mocks)
+
+What a forecast or mock must recover, in this order of importance:
+
+1. **Delta2_star and n_star**: required. A bias here is a failure to fix.
+2. **Mean flux, T0 and gamma** (IGM histories vs z): checked and reported,
+   but a failure is acceptable for now.
+
+Other parameters (kF, contaminants, resolution, HCD) are nuisances: they are
+not validated individually. Check a minimizer result with
+`python scripts/validation/recovery_targets.py <chain_N>/minimizer_results.npy`.
+
 ## 1. Forecasts (data vector from the emulator, centre of parameter space)
 
 Truth: mpg_central cosmology and IGM, no noise. Minimizer first (must recover
@@ -16,10 +28,14 @@ the truth with chi2 ~ 0), then sampler. Compares the constraining power of
 each setup in ideal conditions.
 
 - [ ] DR1 covariance, `lace_mpg`
-- [ ] DR1 covariance, `forest_mpg_gp`
+- [x] DR1 covariance, `forest_mpg_gp` (minimizer, 2026-12-07,
+  `$SCRATCH/forecasts/forecast_DESIY1_QMLE3/global_opt/forest_mpg_gp/chain_2`):
+  chi2 0.08 (0.098 at the truth, 681 points); Delta2_star +0.01 sigma,
+  n_star +0.02 sigma; mean flux, T0, gamma within 0.01 sigma at every z.
+  Sampler pending.
 - [ ] DR1 + hires covariance, `forest_mpg_gp`
 
-Configs: `configs/forecasts/` (DR1+hires and ForestFlow versions in preparation).
+Configs: `configs/forecasts/`.
 
 ## 2. Mocks from simulations
 
@@ -32,9 +48,8 @@ available the IGM histories, with DR1+hires covariances.
 - [ ] nyx_seed
 - [ ] accel2
 
-Configs: `configs/mocks/<sim>/` (in preparation). Note: run them with the
-synthetic defaults (`Args.from_yaml(..., synthetic=True)`); check that
-`scripts/data/data_sampler.py` does so.
+Configs: `configs/mocks/<sim>/DESIY1_QMLE3__Karacayli2022_forest_mpg_gp.yaml`
+(`data_sampler.py` picks the synthetic defaults from the mock labels).
 
 ## 3. Baseline fit to the data (blinded)
 
