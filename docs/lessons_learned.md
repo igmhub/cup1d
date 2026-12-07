@@ -3,6 +3,22 @@
 Short, dated notes on what was tried, what was measured and what was decided,
 so that the same questions are not reopened. Newest first.
 
+## 2026-12-07 — Emulator derivatives in the extended hull
+
+`scripts/validation/emulator_derivatives/`: at training points shifted by the
+DR1 + hires `hull_extend` (n_p +- 0.08, Delta2_p x (1 +- 0.2)), d ln P / d n_p
+and d ln P / d ln Delta2_p keep their k shape (corr >= 0.92) and size (-20% /
++35%) for forest_mpg_gp and lace_mpg: no reversion to the GP mean. The n_p
+derivative is the least stable (k-independent offset changes by 30-100%).
+
+## 2026-12-07 — Null contaminants in forecasts
+
+The noiseless forecasts have chi2 = 0.097 at the truth because the fit's
+null metal amplitudes (log, -10) differ from the truth's (-20); -20 gives
+1e-11. Quadratic HCD amplitudes (A = s^2, exact null at s = 0) do not change
+it: the HCD was not the source. Forecast recovery is the same with log or
+quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
+
 ## 2026-12-07 — Cost of analytic marginalization of the HCD amplitudes
 
 - First implementation (`Likelihood._marg_templates`): one observation-model
@@ -17,11 +33,6 @@ so that the same questions are not reopened. Newest first.
 - Rule: an "extra" evaluation of the observation model that only changes
   linear contaminants must reuse the emulator call; always time it against
   the sampled version before adopting it.
-- Decision rule set by the user: if marginalization is really ~4x slower per
-  evaluation, drop it and keep sampling and minimizing every parameter.
-  At +7% it stays as an option; whether it is adopted depends on the
-  validation in `scripts/validation/hcd_analytic_marg/` (posteriors of
-  Delta2_star / n_star, chain convergence).
 - Caveat: the Gaussian marginalization has no positivity bound. Most HCD
   amplitudes other than `HCD_damp1` have large P(a < 0) under it, so it is a
   different prior from the flat positive one of the sampled runs.

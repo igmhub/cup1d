@@ -681,7 +681,8 @@ fid_cont:
     f_SiIIxSiII: 0.0
     sig_SiIIxSiII: -20.0
   # Prior, fiducial and null values replacing the tables above for families
-  # set to otype: const (HCD amplitudes: linear, lower bound 0, upper bounds
+  # set to otype: const, and their square roots for otype: square (amplitude =
+  # coefficient^2) (HCD amplitudes: linear, lower bound 0, upper bounds
   # and fiducials the exponentials of the exp ones).
   const_otype_defaults:
     HCD_damp1:

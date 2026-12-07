@@ -19,7 +19,7 @@ planned tests to `remaining_tests.md`.
 | 6 | 2026-12-07 | lya_interface | example YAMLs | stale (old keys) | Cobaya route parked for now |
 | 7 | 2026-12-07 | cup1d | `configs/hires/hires.yaml` (lace_mpg) | Karacayli2022 bins up to kmax_ikms 0.07 reach 4.37-5.43/Mpc, above the lace_mpg limit 4.25/Mpc: the config fails | lower kmax for lace_mpg, or no lace_mpg with hires |
 | 8 | 2026-12-07 | cup1d | DR1+hires baseline chain_1 | emcee not converged | hope: driven by HCD (log amplitudes); check with the HCD validation |
-| 9 | 2026-12-07 | cup1d | synthetic null contaminants | fit fiducial uses amplitude -10 (exp otype), the true model -20: chi2 at the truth of the noiseless DR1 forecast is 0.098, not 0 | harmless; could use the same null in both |
+| 9 | 2026-12-07 | cup1d | synthetic null contaminants | the fit fiducial of the log metal amplitudes (f_Lya_SiIII, f_Lya_SiII, f_SiIIa_SiIIb) is -10, the true model -20: chi2 at the truth of the noiseless forecasts is 0.097 (1e-11 with -20). Not the HCD: quadratic HCD (s = 0, exact null) leaves it unchanged | quadratic metal amplitudes would give an exact null too |
 | 10 | 2026-12-07 | cup1d | `docs/workflow.rst`; `Fitter.run_sampler` docstring | docs drift: walkers at 0.1 x Gauss-Newton sigma (code: `mcmc.init_scale`, default 1.0); docstring says "labels containing 'forest'" (code uses `emulator.batches`) | |
 
 ## Fixed

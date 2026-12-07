@@ -22,23 +22,14 @@ error used today?
 
 Related: ForestFlow's l1O loader bug (reported by an agent, not fixed).
 
-## Robustness of the emulator derivatives across parameter space
+## GP extrapolation with a linear mean
 
-Question: is dP1D/d(emulator input) (Delta2_p, n_p, mF, sigT_Mpc, gamma,
-kF_Mpc) similar across the training domain, and still sensible near and
-beyond its edges?
-
-- Expected: smooth and similar inside the hull (P1D depends smoothly on the
-  inputs). A GP with a stationary kernel reverts to its mean far from the
-  training points, so its derivatives shrink there: an emulator that
-  extrapolates becomes insensitive to the parameters, which flattens the
-  likelihood and can create walls or spurious minima. This matters for
-  `hull_extend` (n_p +- 0.08 is ~1.7 times the training spread in n_p).
-- Test: finite-difference derivatives of the emulated P1D (per input, per z,
-  as a function of k) at the centre, at the training points, on the hull
-  edge and in the extended region; compare between emulators (forest_mpg_gp
-  vs lace_mpg) and with simulation differences where pairs exist.
-- Decide from it how far `hull_extend` can go.
+The derivative test (`scripts/validation/emulator_derivatives/`) shows the
+emulators keep responding smoothly across `hull_extend`. To keep the
+derivatives near-constant further out, train the GPs with a linear mean
+function (or a linear kernel term), so that far from the training points the
+prediction follows the linear trend instead of the mean. Then: l1O of the
+extreme simulations to see whether it extrapolates better than today.
 
 ## Mocks and forecasts (DR1 + hires paper, step 2 of the roadmap)
 

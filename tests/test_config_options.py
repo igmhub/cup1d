@@ -121,3 +121,26 @@ def test_mock_labels_and_reference_edges(tmp_path):
     assert args.synthetic and args.true_cosmo_label == "Planck18_wonu"
     assert not Args.from_yaml(path, verbose=False, synthetic=False).synthetic
     assert not Args.from_baseline().synthetic
+
+
+def test_square_otype_hcd():
+    """otype square: amplitude = coefficient^2, defaults are square roots."""
+    from cup1d.utils.otypes import convert_otype
+
+    np.testing.assert_allclose(convert_otype([0.0, 0.5], "square", "const"), [0.0, 0.25])
+    np.testing.assert_allclose(convert_otype([0.25, -1.0], "const", "square"), [0.5, 0.0])
+    np.testing.assert_allclose(convert_otype(np.log(0.25), "exp", "square"), 0.5)
+    np.testing.assert_allclose(convert_otype(0.5, "square", "exp"), np.log(0.25))
+    args = Args.from_baseline(fid_cont={f"HCD_damp{i}_otype": "square" for i in range(1, 5)})
+    priors = args.fid_cont["flat_priors"]
+    np.testing.assert_allclose(priors["HCD_damp1"][-1], [0.0, np.sqrt(0.97)])
+    np.testing.assert_allclose(priors["HCD_damp2"][-1], [0.0, np.sqrt(0.37)])
+    from cup1d.models.contaminants.model_contaminants import Contaminants
+    from cup1d.likelihood.parameters import set_free_likelihood_parameters
+
+    free = set_free_likelihood_parameters(args, emulator_label=args.emulator_label)
+    cont = Contaminants(free_param_names=free, pars_cont=args.fid_cont)
+    hcd = cont.hcd_model
+    z = np.array([2.4, 3.0])
+    values = {name: 0.5 for name in hcd.params if name.startswith("HCD_damp1")}
+    np.testing.assert_allclose(hcd.get_value("HCD_damp1", z, like_params=values).ravel(), 0.25)

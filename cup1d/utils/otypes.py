@@ -20,7 +20,7 @@ import numpy as np
 
 from cup1d.utils.utils import split_string
 
-OTYPES = ("exp", "const")
+OTYPES = ("exp", "const", "square")
 
 # Value assigned when a non-positive linear coefficient is converted to a
 # logarithmic one and the caller gives no better floor (e.g. a prior bound).
@@ -57,7 +57,7 @@ def history_otype(args, family):
     Returns
     -------
     str or None
-        ``"exp"`` or ``"const"``; ``None`` for names that are not coefficient
+        ``"exp"``, ``"const"`` or ``"square"``; ``None`` for names that are not coefficient
         histories (e.g. ``As``, ``ns``).
     """
     for section in _sections(args):
@@ -125,7 +125,7 @@ def convert_otype(values, from_otype, to_otype, floor=None):
     ----------
     values : float or array_like
         Coefficients in the space of ``from_otype``.
-    from_otype, to_otype : {"exp", "const"} or None
+    from_otype, to_otype : {"exp", "const", "square"} or None
         Source and target output types. ``None`` on either side, or equal
         types, return the values unchanged.
     floor : float, optional
@@ -141,7 +141,7 @@ def convert_otype(values, from_otype, to_otype, floor=None):
     Raises
     ------
     ValueError
-        If an otype is not ``"exp"`` or ``"const"``.
+        If an otype is not ``"exp"``, ``"const"`` or ``"square"``.
     """
     scalar = np.ndim(values) == 0
     values = np.array(values, dtype=float)
@@ -151,13 +151,22 @@ def convert_otype(values, from_otype, to_otype, floor=None):
         for otype in (from_otype, to_otype):
             if otype not in OTYPES:
                 raise ValueError(f"Unknown otype {otype!r}; expected one of {OTYPES}")
+        # through the linear amplitude
         if from_otype == "exp":
-            out = np.exp(values)
+            amplitude = np.exp(values)
+        elif from_otype == "square":
+            amplitude = values**2
+        else:
+            amplitude = values
+        if to_otype == "const":
+            out = amplitude
+        elif to_otype == "square":
+            out = np.sqrt(np.maximum(amplitude, 0.0))
         else:
             floor = DEFAULT_LOG_FLOOR if floor is None else float(floor)
-            positive = values > 0
-            out = np.full_like(values, floor)
-            out[positive] = np.log(values[positive])
+            positive = amplitude > 0
+            out = np.full_like(amplitude, floor)
+            out[positive] = np.log(amplitude[positive])
             out = np.maximum(out, floor)
     return float(out) if scalar else out
 

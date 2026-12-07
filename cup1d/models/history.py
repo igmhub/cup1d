@@ -4,7 +4,7 @@ Shared by the IGM models (:mod:`cup1d.models.igm`) and the contaminant
 models (:mod:`cup1d.models.contaminants`): each family (``tau_eff``,
 ``f_Lya_SiIII``, ...) is a polynomial in ``ln((1+z)/(1+z_0))`` (``pivot``) or
 an interpolation between redshift nodes (``interp_lin``, ``interp_spl``,
-``interp_smspl``), optionally exponentiated (``otype: exp``). Histories are
+``interp_smspl``), optionally exponentiated (``otype: exp``) or squared (``otype: square``). Histories are
 evaluated for a batch of parameter points; one point is a batch of one.
 """
 
@@ -159,7 +159,11 @@ class CoefficientHistories:
             return ln_out
         if otype == "exp":
             return np.exp(ln_out)
-        raise ValueError(f"otype must be const or exp for {name}")
+        if otype == "square":
+            # amplitude = coefficient^2: positive, ~linear away from 0, and an
+            # exact null at 0 (a flat prior in the coefficient is ~A^-1/2)
+            return ln_out**2
+        raise ValueError(f"otype must be const, exp or square for {name}")
 
     def set_params(self):
         """Build canonical likelihood parameter definitions for coefficients.

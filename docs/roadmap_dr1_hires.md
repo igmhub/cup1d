@@ -27,13 +27,21 @@ Truth: mpg_central cosmology and IGM, no noise. Minimizer first (must recover
 the truth with chi2 ~ 0), then sampler. Compares the constraining power of
 each setup in ideal conditions.
 
-- [ ] DR1 covariance, `lace_mpg`
+- [x] DR1 covariance, `lace_mpg` (minimizer, quadratic HCD, 2026-12-07,
+  `$SCRATCH/forecasts_hcdsq/forecast_DESIY1_QMLE3/global_opt/lace_mpg/chain_1`):
+  chi2 0.085; Delta2_star, n_star, mF, T0, gamma within 0.01 sigma;
+  sigma(Delta2_star) 0.0245, sigma(n_star) 0.0103. Sampler pending.
 - [x] DR1 covariance, `forest_mpg_gp` (minimizer, 2026-12-07,
   `$SCRATCH/forecasts/forecast_DESIY1_QMLE3/global_opt/forest_mpg_gp/chain_2`):
   chi2 0.08 (0.098 at the truth, 681 points); Delta2_star +0.01 sigma,
-  n_star +0.02 sigma; mean flux, T0, gamma within 0.01 sigma at every z.
+  n_star +0.02 sigma; mean flux, T0, gamma within 0.01 sigma at every z;
+  sigma(Delta2_star) 0.0292, sigma(n_star) 0.0093. Same with quadratic HCD
+  (`$SCRATCH/forecasts_hcdsq/...`). Sampler pending.
+- [x] DR1 + hires covariance, `forest_mpg_gp` (minimizer, quadratic HCD,
+  2026-12-07, `$SCRATCH/forecasts_hcdsq/forecast_DESIY1_QMLE3__forecast_Karacayli2022/global_opt/forest_mpg_gp/chain_1`):
+  chi2 0.084 (802 points); all targets within 0.02 sigma;
+  sigma(Delta2_star) 0.0268 (-8% vs DR1), sigma(n_star) 0.0090 (-3%).
   Sampler pending.
-- [ ] DR1 + hires covariance, `forest_mpg_gp`
 
 Configs: `configs/forecasts/`.
 

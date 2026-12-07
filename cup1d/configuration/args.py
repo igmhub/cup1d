@@ -260,11 +260,22 @@ class Args:
         dict or None
             Entry of the section's ``const_otype_defaults`` (``prior``,
             ``fiducial``, ``null``) when the family is configured with
-            ``otype: const`` and has linear defaults, else ``None``.
+            ``otype: const`` and has linear defaults (their square roots for
+            ``otype: square``), else ``None``.
         """
-        if section.get(f"{name}_otype") == "const":
-            return section.get("const_otype_defaults", {}).get(name)
-        return None
+        otype = section.get(f"{name}_otype")
+        if otype not in ("const", "square"):
+            return None
+        defaults = section.get("const_otype_defaults", {}).get(name)
+        if defaults is None or otype == "const":
+            return defaults
+        # square: the coefficient is the square root of the linear amplitude
+        root = lambda x: float(np.sign(x) * np.sqrt(abs(x)))
+        return {
+            "prior": [[root(low), root(high)] for low, high in defaults["prior"]],
+            "fiducial": root(defaults["fiducial"]),
+            "fixed": root(defaults["fixed"]),
+        }
 
     @staticmethod
     def _preserve_configured_fiducial_values(values, name, n_nodes):
