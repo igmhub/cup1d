@@ -158,6 +158,10 @@ and the number of samples. Each chain is unblinded with its own offsets
 `--unblind`, blinded again with those of the first chain folder, so all are on
 the same footing.
 
+With `--unblind` the plot also shows, dotted, the flat As--ns prior of each
+chain mapped to Delta2_star--n_star (and `use_star_priors` if set), and the
+table lists its extent; `--no_priors` turns it off.
+
 Instead of the DR1 paper chain you can give its published Gaussian
 approximation, `gaussian:DESI_DR1` (no chain to copy; no chi2 in the table).
 Copy only the small files of the NERSC chains: `compare_star.py` reads

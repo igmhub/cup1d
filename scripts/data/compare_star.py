@@ -16,6 +16,11 @@ Gaussian approximation of CH24_mpgcen_gpr/chain_7, no chain to copy), and
 published (unblinded) means are blinded like the chains when needed; it has no
 chi2.
 
+Unblinded (--unblind), the flat As--ns prior of every chain, mapped to the
+Delta2_star--n_star plane through its fiducial cosmology, is drawn as dotted
+outlines (and use_star_priors, if set); --no_priors turns this off. Blinded
+plots never show it: the prior edges would reveal the blinding offsets.
+
     OUT=~/Proyectos/projects/lya/data/out_DESI_DR1
     python scripts/data/compare_star.py \\
         gaussian:DESI_DR1 \\
@@ -38,7 +43,7 @@ from cup1d.postprocessing.chains.products import chain_summary
 from cup1d.postprocessing.io import save_figure
 from cup1d.postprocessing.literature import DR1, LITERATURE, gaussian_constraint, load_blinding_dr1
 from cup1d.postprocessing.posterior.samples import STAR_PARAMETERS, PosteriorSamples
-from cup1d.postprocessing.posterior.star import plot_star_comparison
+from cup1d.postprocessing.posterior.star import plot_star_comparison, star_prior_regions
 
 
 def parse_arguments():
@@ -49,6 +54,8 @@ def parse_arguments():
                         help="chain folders or gaussian:<name> (the first one is the reference)")
     parser.add_argument("--labels", nargs="+", default=None, help="one legend label per run")
     parser.add_argument("--unblind", action="store_true", help="unblind every run")
+    parser.add_argument("--no_priors", action="store_true",
+                        help="do not draw the prior edges of the chains (only drawn unblinded)")
     parser.add_argument("--out", default="star_comparison", help="output folder")
     return parser.parse_args()
 
@@ -89,6 +96,15 @@ def gaussian_label(run):
     return (DR1[1] if name == "DESI_DR1" else LITERATURE[name][1]) + " Gaussian"
 
 
+def chain_priors(folder):
+    """Prior regions of a chain (unblinded), or None when its manifest has no bounds."""
+    try:
+        return star_prior_regions(folder)
+    except (KeyError, FileNotFoundError) as error:
+        print(f"{folder}: prior edges not drawn ({error})")
+        return None
+
+
 def main():
     """Load the runs, plot them together and write the table."""
     arguments = parse_arguments()
@@ -124,7 +140,11 @@ def main():
     out = Path(arguments.out)
     out.mkdir(parents=True, exist_ok=True)
     stem = "star_comparison" + ("_unblinded" if not blinded else "_blinded")
-    fig = plot_star_comparison(runs, title="blinded" if blinded else None)
+    priors = None
+    if not blinded and not arguments.no_priors:
+        priors = [None if function else chain_priors(folder)
+                  for folder, function in zip(arguments.runs, functions)]
+    fig = plot_star_comparison(runs, title="blinded" if blinded else None, priors=priors)
     save_figure(fig, os.fspath(out / stem), close=True)
 
     reference = {name: (runs[0].quantiles(name)[1],
@@ -150,6 +170,12 @@ def main():
             fit = (f"{summary['chi2']:8.2f} {summary['ndeg']:5d} {summary['prob_chi2']:7.3f} "
                    f"{len(run.weights):9d}")
         lines.append(f"{run.label[:28]:28s} {cells[0]} {cells[1]} {r:6.2f} {fit}")
+    for run, regions in zip(runs, priors or []):
+        for region in regions or []:
+            polygon = region["polygon"]
+            lines.append(f"{run.label[:28]:28s} {region['label']}: "
+                         f"Delta2_star [{polygon[:, 0].min():.4f}, {polygon[:, 0].max():.4f}], "
+                         f"n_star [{polygon[:, 1].min():.4f}, {polygon[:, 1].max():.4f}]")
     table = "\n".join(lines)
     print(table)
     (out / f"{stem}.txt").write_text(table + "\n")

@@ -1,5 +1,8 @@
 """Posterior of the compressed linear-power parameters Delta2_star and n_star."""
 
+from functools import lru_cache
+import os
+
 import matplotlib.lines as mlines
 import matplotlib.pyplot as plt
 import numpy as np
@@ -206,8 +209,92 @@ def plot_star_literature(samples, literature=tuple(LITERATURE), include_dr1=True
     return fig
 
 
+@lru_cache(maxsize=None)
+def _fiducial_star_mapping(cosmo_label, z_star, kp_kms):
+    """Fiducial As, ns, Delta2_star, n_star and ln(kp/ks) of a cosmology label (one CAMB call)."""
+    from lace.cosmo.cosmology import Cosmology
+
+    cosmo = Cosmology(cosmo_label=cosmo_label)
+    primordial = cosmo.get_primordial_params()
+    star = cosmo.get_linP_kms_params(z_star, kp_kms)
+    kp_Mpc = kp_kms * float(np.atleast_1d(cosmo.get_dkms_dMpc(z_star))[0])
+    return (float(primordial["As"]), float(primordial["ns"]), float(star["Delta2_star"]),
+            float(star["n_star"]), float(np.log(kp_Mpc / cosmo.ks_Mpc)))
+
+
+def star_prior_regions(folder, n_points=200):
+    """Flat priors of a chain in the (unblinded) Delta2_star--n_star plane.
+
+    The flat ``As``--``ns`` prior box of the run (``parameter_bounds`` of
+    ``sampler_results.npy``) is mapped through its fiducial cosmology, at fixed
+    background and running, the inverse of
+    :meth:`cup1d.theory.theory.Theory.set_cosmo_priors`::
+
+        n_star      = n_star_fid + (ns - ns_fid)
+        Delta2_star = Delta2_star_fid (As / As_fid) exp[(ns - ns_fid) ln(kp / ks)]
+
+    ``use_star_priors`` bounds, when set, are added as a rectangle.
+
+    Parameters
+    ----------
+    folder : str or path-like
+        Chain folder with ``sampler_results.npy``.
+    n_points : int, default=200
+        Points per edge of the mapped box.
+
+    Returns
+    -------
+    list of dict
+        ``{"label": str, "polygon": array (n, 2)}`` closed outlines in
+        unblinded (Delta2_star, n_star); empty when ``As`` and ``ns`` are not
+        both free.
+
+    Notes
+    -----
+    The fiducial label, ``z_star`` and ``kp_kms`` come from the configuration
+    stored in the manifest; manifests written before it was stored use the
+    CM2026 defaults. A free ``nrun`` is ignored (fixed at its fiducial value).
+    The emulator training hull is not included.
+    """
+    from cup1d.postprocessing.chains.products import load_parameter_bounds
+
+    _, bounds = load_parameter_bounds(folder)
+    if "As" not in bounds or "ns" not in bounds:
+        return []
+    manifest = os.path.join(folder, "sampler_results.npy")
+    config = (np.load(manifest, allow_pickle=True).item().get("config")
+              if os.path.isfile(manifest) else None)
+    if not config:
+        from cup1d.configuration.cm2026 import make_cm2026_defaults
+
+        print(f"{folder}: no configuration stored, prior mapping with the CM2026 defaults")
+        config = make_cm2026_defaults()
+    As_fid, ns_fid, D2_fid, nstar_fid, ln_kp_ks = _fiducial_star_mapping(
+        str(config["fid_cosmo_label"]), float(config["z_star"]), float(config["kp_kms"]))
+
+    (As_lo, As_hi), (ns_lo, ns_hi) = bounds["As"], bounds["ns"]
+    t = np.linspace(0, 1, n_points)
+    As = np.concatenate([As_lo + (As_hi - As_lo) * t, np.full(n_points, As_hi),
+                         As_hi - (As_hi - As_lo) * t, np.full(n_points, As_lo)])
+    ns = np.concatenate([np.full(n_points, ns_lo), ns_lo + (ns_hi - ns_lo) * t,
+                         np.full(n_points, ns_hi), ns_hi - (ns_hi - ns_lo) * t])
+    delta2 = D2_fid * As / As_fid * np.exp((ns - ns_fid) * ln_kp_ks)
+    regions = [{"label": "As-ns prior", "polygon": np.column_stack([delta2, nstar_fid + ns - ns_fid])}]
+
+    star_priors = config.get("use_star_priors") or {}
+    if any(name in star_priors for name in STAR_PARAMETERS):
+        (x_lo, x_hi), (y_lo, y_hi) = (star_priors.get(name, (-np.inf, np.inf)) for name in STAR_PARAMETERS)
+        # unbounded sides: the edges of the As-ns box
+        x_lo, x_hi = max(x_lo, delta2.min()), min(x_hi, delta2.max())
+        y_lo = max(y_lo, regions[0]["polygon"][:, 1].min())
+        y_hi = min(y_hi, regions[0]["polygon"][:, 1].max())
+        regions.append({"label": "star prior", "polygon": np.array(
+            [[x_lo, y_lo], [x_hi, y_lo], [x_hi, y_hi], [x_lo, y_hi], [x_lo, y_lo]])})
+    return regions
+
+
 @styled
-def plot_star_comparison(runs, colors=None, fontsize=16, title=None):
+def plot_star_comparison(runs, colors=None, fontsize=16, title=None, priors=None):
     """Delta2_star--n_star posteriors of several runs, one colour each.
 
     Parameters
@@ -222,6 +309,12 @@ def plot_star_comparison(runs, colors=None, fontsize=16, title=None):
         Base font size.
     title : str, optional
         Figure title.
+    priors : sequence, optional
+        One entry per run: a list of prior regions
+        (:func:`star_prior_regions`, same footing as the samples) or None.
+        Drawn as dotted outlines in the run's colour, with their extent as
+        dotted lines in the marginals; the axes stay set by the posteriors,
+        so far-away edges are off the plot.
 
     Returns
     -------
@@ -249,6 +342,20 @@ def plot_star_comparison(runs, colors=None, fontsize=16, title=None):
         X, Y, H, thresholds = density_contours(x, y, run.weights, ranges=ranges)
         joint.contour(X, Y, H, levels=thresholds[:-1], colors=color, linewidths=[1.2, 2.2])
         handles.append(mlines.Line2D([], [], color=color, lw=2, label=run.label))
+    drawn = []
+    for regions, color in zip(priors or [], colors):
+        for region, ls in zip(regions or [], (":", "-.")):
+            polygon = np.asarray(region["polygon"])
+            # runs sharing a prior: draw it once
+            if any(p.shape == polygon.shape and np.allclose(p, polygon) for p in drawn):
+                continue
+            drawn.append(polygon)
+            joint.plot(polygon[:, 0], polygon[:, 1], color=color, ls=ls, lw=1.5)
+            for i in range(2):
+                for edge in (polygon[:, i].min(), polygon[:, i].max()):
+                    axes[i, i].axvline(edge, color=color, ls=ls, lw=1.2)
+    if drawn:
+        handles.append(mlines.Line2D([], [], color="0.4", ls=":", lw=1.5, label="prior edges"))
     for i, name in enumerate(STAR_PARAMETERS):
         axes[i, i].set_yticks([])
         axes[i, i].set_xlim(ranges[i])
