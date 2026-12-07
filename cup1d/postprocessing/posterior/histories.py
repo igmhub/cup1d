@@ -1,5 +1,7 @@
 """Redshift histories: IGM parameters and systematics against redshift."""
 
+import os
+
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.ticker import MaxNLocator
@@ -48,29 +50,40 @@ def igm_histories(igm, columns, z):
 
 
 def load_dr1_igm(dkms_diMpc=None):
-    """Return the DESI DR1 P1D IGM posterior packaged with ForestFlow.
+    """Return the DESI DR1 P1D IGM posterior (Chaves-Montero+26).
+
+    Read from ``<cup1d>/data/dr1_igm.npz`` (written by
+    ``scripts/data/save_dr1_igm.py``), in velocity units, with every quantity.
+    Without that file, taken from ForestFlow and converted with ``dkms_diMpc``.
 
     Parameters
     ----------
     dkms_diMpc : callable, optional
-        ``H(z)/(1+z)`` in km/s/Mpc, used to convert the stored comoving
-        ``sigT_Mpc`` and ``kF_Mpc`` to velocity units. Without it only the
-        mean flux and gamma are returned.
+        ``H(z)/(1+z)`` in km/s/Mpc; only used without the stored file, to
+        convert ForestFlow's comoving ``sigT_Mpc`` and ``kF_Mpc`` (without it
+        only the mean flux and gamma are returned).
 
     Returns
     -------
     dict
         ``z`` (shape ``(nz,)``) and samples of shape ``(1000, nz)`` of ``mF``,
-        ``gamma`` and, with ``dkms_diMpc``, ``sigT_kms``, ``T0`` (10^4 K) and
-        ``kF_kms``.
+        ``gamma`` and (stored file, or with ``dkms_diMpc``) ``tau_eff``,
+        ``sigT_kms``, ``T0`` (10^4 K) and ``kF_kms``.
 
     Notes
     -----
-    These are the Chaves-Montero+26 (DESI DR1 P1D) samples behind ForestFlow's
-    IGM priors (``forestflow.priors.get_IGM_priors``). The conversion uses the
-    supplied ``dkms_diMpc`` (e.g. the fiducial cosmology of the analysis), not the
-    cosmology of every DR1 sample, an approximation well below the errors.
+    These are the samples behind ForestFlow's IGM priors
+    (``forestflow.priors.get_IGM_priors``). The conversion to velocity units
+    uses one fiducial cosmology (stored as ``cosmo_label`` in the file), not
+    the cosmology of every DR1 sample, an approximation well below the errors.
     """
+    from cup1d.utils.utils import get_path_repo
+
+    path = os.path.join(get_path_repo("cup1d"), "data", "dr1_igm.npz")
+    if os.path.isfile(path):
+        with np.load(path) as stored:
+            return {name: stored[name] for name in stored.files if name != "cosmo_label"}
+
     from forestflow.priors import get_IGM_priors
     from lace.cosmo import thermal_broadening
 
@@ -78,6 +91,7 @@ def load_dr1_igm(dkms_diMpc=None):
     out = {"z": np.asarray(raw["zs"], dtype=float), "mF": raw["mF"], "gamma": raw["gamma"]}
     if dkms_diMpc is not None:
         M = np.array([dkms_diMpc(z) for z in out["z"]])
+        out["tau_eff"] = -np.log(np.asarray(raw["mF"]))
         out["sigT_kms"] = raw["sigT_Mpc"] * M[None, :]
         out["T0"] = thermal_broadening.T0_from_broadening_kms(out["sigT_kms"]) / 1e4
         out["kF_kms"] = raw["kF_Mpc"] / M[None, :]

@@ -18,6 +18,8 @@ docs/generated/
 !/data/
 /data/*
 !/data/blinding_dr1.npy
+# DESI DR1 IGM posterior in velocity units (scripts/data/save_dr1_igm.py).
+!/data/dr1_igm.npz
 
 # Planck linear-power chains (~66 MB): kept on disk, not tracked.
 /data/planck_linP_chains/COM_CosmoParams_fullGrid_*/
