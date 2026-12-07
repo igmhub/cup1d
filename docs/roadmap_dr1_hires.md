@@ -1,0 +1,108 @@
+# Roadmap: DESI DR1 + high-resolution P1D paper
+
+Data: DESI DR1 QMLE3 P1D + Karacayli et al. (2022) high-resolution P1D
+(`configs/hires/`: `kmax_ikms: 0.07`, resolution nuisance on DESI only). The
+path mirrors the DESI DR1 P1D cosmology analysis (Chaves-Montero+26, CM2026;
+`configs/cm2026/`, recipe in `scripts/data/HOWTO_baseline.md`). Main emulator:
+ForestFlow GP (`forest_mpg_gp`); LaCE GP (`lace_mpg`) as the DR1 reference.
+
+Keep this file current: tick items, add the run folder (`$SCRATCH/out_DESI_DR1/...`)
+and a one-line result. Validation studies live in `scripts/validation/<topic>/`.
+
+## 1. Forecasts (data vector from the emulator, centre of parameter space)
+
+Truth: mpg_central cosmology and IGM, no noise. Minimizer first (must recover
+the truth with chi2 ~ 0), then sampler. Compares the constraining power of
+each setup in ideal conditions.
+
+- [ ] DR1 covariance, `lace_mpg`
+- [ ] DR1 covariance, `forest_mpg_gp`
+- [ ] DR1 + hires covariance, `forest_mpg_gp`
+
+Configs: `configs/forecasts/` (DR1+hires and ForestFlow versions in preparation).
+
+## 2. Mocks from simulations
+
+Recover the true cosmology (Delta2_star, n_star), and where the truth is
+available the IGM histories, with DR1+hires covariances.
+
+- [ ] mpg_central
+- [ ] mpg_seed
+- [ ] nyx_central
+- [ ] nyx_seed
+- [ ] accel2
+
+Configs: `configs/mocks/<sim>/` (in preparation). Note: run them with the
+synthetic defaults (`Args.from_yaml(..., synthetic=True)`); check that
+`scripts/data/data_sampler.py` does so.
+
+## 3. Baseline fit to the data (blinded)
+
+- [x] `forest_mpg_gp` sampler run: `DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1`
+  (job 62776413). Best-fit chi2 792.5.
+- [ ] Check the baseline chi2 (number of data points, probability to exceed,
+  per-redshift and per-data-set contributions, residuals at high k). If good,
+  launch the production sampler.
+- [ ] Converge the chain: chain_1 reached only 10.5 autocorrelation times
+  (target 50); the slowest parameters are the HCD log amplitudes (`HCD_damp4_1`).
+
+Open issues found in chain_1:
+- n_star hits the training hull of the emulator in n_p (training range
+  [-2.348, -2.252] plus a 5% margin); 25.8% of proposals fall outside the hull.
+  Options: validate extrapolation in n_p (leave-extreme-sims-out, emulator
+  behaviour below the edge), a per-parameter hull margin, or more training sims.
+- `As` touches its upper prior bound (high Delta2_star tail).
+- The resolution nuisance is significantly non-zero (`R_coeff` about 0.02, 6 sigma
+  at z = 3): understand it.
+- HCD amplitudes: linear parametrization + analytic marginalization being
+  validated in `scripts/validation/hcd_analytic_marg/` (stage 0 exact; minimizer and
+  chain comparison pending). Decide the baseline HCD treatment from it.
+
+## 4. Robustness: variations
+
+At least the DR1 set (`configs/cm2026/variations/`): data (`DESIY1_FFT3_dir`,
+`DESIY1_QMLE`, `zmin`, `zmax`, `data_syst_diag`, `bias_eBOSS`), emulator
+(`nyx`, `no_emu_cov`, `emu_diag`, `emu_block`, `infl_emu_cov`, `no_inflate`),
+cosmology (`cosmo`, `cosmo_74`, `cosmo_mnu_varh`, `cosmo_low_3sig`,
+`cosmo_high_3sig`), IGM (`more_igm`, `IGM_priors`), contaminants (`HCD0`,
+`HCD_BOSS`, `HCD_linear`, `DLAs`, `LLS_nz4`, `metal_thin`, `metal_deco`,
+`metal_si2`, `metal_trad`, `Metals_Ma2025`). Hires-specific additions: kmax of
+the high-resolution data, hires alone vs DESI alone, resolution nuisance on/off
+and its node count.
+
+- [ ] Variations are defined on top of `cm2026_base.yaml` (DR1). Add a way to
+  apply them on top of the hires baseline (e.g. a base-YAML option in
+  `Args.from_variation` / `data_sampler.py`), then generate the hires set.
+- [ ] Run all variations (minimizer, then sampler).
+
+## 5. Unblinding criteria
+
+- [ ] Check that Delta2_star and n_star do not move much for the variations that
+  should not move them (compare shifts with the expected statistical scatter,
+  as in CM2026). Investigate any that do.
+- [ ] Unblind.
+
+## 6. Comparisons
+
+- [ ] Planck (and Planck + ACT/SPT) predictions for Delta2_star, n_star.
+- [ ] Literature: SDSS/BOSS/eBOSS P1D, high-resolution-only analyses.
+- [ ] DESI DR1 P1D (CM2026): `PosteriorPlotter` `star_literature`, `reference`.
+
+## 7. Combination with external data
+
+Importance sampling of external chains (Planck, DESI BAO, ...) with the P1D
+constraint (`cup1d/postprocessing/importance_sampling.py`,
+`scripts/importance/`), as for DR1:
+
+- [ ] sum of neutrino masses (`mnu`)
+- [ ] running of the spectral index (`nrun`)
+- [ ] effective number of relativistic species (`Neff`)
+
+## Side studies (not blocking)
+
+- [ ] Emulator error: ForestFlow GP predictive error across parameter space vs
+  the leave-one-out (l1O) error used in the covariance. If position-dependent
+  errors are added to the likelihood, `include_logdet` must be on and the
+  covariance recomputed per point.
+- [ ] Analytic marginalization of the resolution nuisance (`R_coeff`, 11
+  parameters; needs the linear form or linearization of the exponential correction).

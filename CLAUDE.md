@@ -19,6 +19,7 @@ Cosmological inference from the Lyman-alpha 1D flux power spectrum (P1D): DESI D
 - `scripts/data/data_sampler.py` CLI run; `scripts/create_{global,at_a_time}_initial_conditions.py`; `scripts/configs/generate_cm2026.py`; `scripts/nersc/` Slurm launchers.
 - `scripts/validation/<topic>/` self-contained validation studies (configs, scripts, Slurm jobs, README with results).
 - `notebooks/` Jupytext `.py`: `tutorials/` (dr1, forecast, mock, cobaya_likelihood), `validation/`.
+- `docs/roadmap_dr1_hires.md`: plan and status of the DR1 + high-resolution paper; update it as items are done.
 - `docs/` read first for design questions: `architecture.rst`, `workflow.rst`, `configuration.rst`, `likelihood_evaluation.rst`, `conventions.rst`, `plotting.rst`, `external_p1d.rst`.
 
 ## Typical run
