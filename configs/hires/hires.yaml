@@ -9,7 +9,7 @@ kmax_ikms: 0.07
 # applied to DESI only; the high-resolution P1D receives no correction.
 syst_data_labels:
   - DESIY1_QMLE3
-# IGM priors and HCD model (log amplitudes) as in the DR1 baseline.
+# IGM priors as in the DR1 baseline.
 # Output folder.
 out_folder: ./DESIY1_QMLE3__Karacayli2022/global_opt/lace_mpg
 # Training hull extended to hold the 3-sigma (As, ns) region around the DR1 +
@@ -18,3 +18,14 @@ out_folder: ./DESIY1_QMLE3__Karacayli2022/global_opt/lace_mpg
 hull_extend:
   n_p: 0.08
   Delta2_p: 0.2
+# Quadratic amplitudes (A = s^2, s >= 0) for the HCD and metal amplitudes:
+# positive, exact null at s = 0 (validated in scripts/validation/quadratic_amplitudes:
+# Delta2_star, n_star within 0.1 sigma of the log amplitudes on DR1 + hires).
+fid_cont:
+  HCD_damp1_otype: square
+  HCD_damp2_otype: square
+  HCD_damp3_otype: square
+  HCD_damp4_otype: square
+  f_Lya_SiIII_otype: square
+  f_Lya_SiII_otype: square
+  f_SiIIa_SiIIb_otype: square

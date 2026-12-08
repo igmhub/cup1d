@@ -19,7 +19,6 @@ planned tests to `remaining_tests.md`.
 | 6 | 2026-12-07 | lya_interface | example YAMLs | stale (old keys) | Cobaya route parked for now |
 | 7 | 2026-12-07 | cup1d | `configs/hires/hires.yaml` (lace_mpg) | Karacayli2022 bins up to kmax_ikms 0.07 reach 4.37-5.43/Mpc, above the lace_mpg limit 4.25/Mpc: the config fails | lower kmax for lace_mpg, or no lace_mpg with hires |
 | 8 | 2026-12-07 | cup1d | DR1+hires baseline chain_1 | emcee not converged | hope: driven by HCD (log amplitudes); check with the HCD validation |
-| 9 | 2026-12-07 | cup1d | synthetic null contaminants | the fit fiducial of the log metal amplitudes (f_Lya_SiIII, f_Lya_SiII, f_SiIIa_SiIIb) is -10, the true model -20: chi2 at the truth of the noiseless forecasts is 0.097 (1e-11 with -20). Not the HCD: quadratic HCD (s = 0, exact null) leaves it unchanged | quadratic metal amplitudes would give an exact null too |
 | 10 | 2026-12-07 | cup1d | `docs/workflow.rst`; `Fitter.run_sampler` docstring | docs drift: walkers at 0.1 x Gauss-Newton sigma (code: `mcmc.init_scale`, default 1.0); docstring says "labels containing 'forest'" (code uses `emulator.batches`) | |
 | 11 | 2026-12-07 | LaCE | `lace_mpg` (CH24_mpgcen_gpr) GP | d ln P / d n_p changes by ~45% over steps of 0.05 training std in n_p (~0.0013) around mpg_central, and by 5-14% for Delta2_p, kF, gamma: the GP wiggles on scales far below the simulation spacing (short length scales?) | `scripts/validation/emulator_derivatives/`; check the fitted length scales; forest_mpg_gp is smooth |
 
@@ -27,6 +26,7 @@ planned tests to `remaining_tests.md`.
 
 | found | repo | problem | fix |
 |---|---|---|---|
+| 2026-12-07 | cup1d | noiseless forecasts had chi2 0.097 at the truth (log metal nulls -10 in the fit vs -20 in the truth) | quadratic amplitudes: null s = 0 in both (2e-10) |
 | 2026-12-07 | cup1d | `Likelihood.set_truth`: IGM truth inverted (tau 1, others 0), `np.infty` (gone in NumPy 2), truth indexed with fiducial indices, contaminants missing | truth = fiducial coefficients with the true cosmology (IGM NaN when histories differ); see commit "truth" |
 | 2026-12-07 | cup1d | results files did not store the truth of mocks/forecasts | `truth` and `truth_chi2` in `minimizer_results.npy` / `sampler_results.npy` |
 | 2026-12-07 | cup1d | `cm2026_synth_defaults.yaml` lacked `initial_sampling_values`: `data_sampler.py --stage minimize` crashed on every mock/forecast | key added |

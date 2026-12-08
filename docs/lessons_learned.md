@@ -3,6 +3,14 @@
 Short, dated notes on what was tried, what was measured and what was decided,
 so that the same questions are not reopened. Newest first.
 
+## 2026-12-07 — Quadratic amplitudes adopted for DR1 + hires
+
+HCD and metal amplitudes A = s^2 (`otype: square`): on DR1 + hires
+(ForestFlow, minimizer) Delta2_star and n_star move by +0.03 / +0.08 sigma vs
+log amplitudes (chi2 791.70 vs 791.48), within the agreed 0.1 sigma, so they
+are the DR1 + hires baseline. Noiseless forecasts then have chi2 = 2e-10 at
+the truth. `scripts/validation/quadratic_amplitudes/`.
+
 ## 2026-12-07 — Emulator derivatives near the centre
 
 Small steps (0.05-0.4 training std) from mpg_central at z = 3, inside the
