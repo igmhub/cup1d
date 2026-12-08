@@ -134,6 +134,9 @@ class CoefficientHistories:
             ln_out = np.zeros((n_batch, len(z)))
             for coefficient in coeff.T:  # Horner, as numpy.polyval
                 ln_out = ln_out * xz[None, :] + coefficient[:, None]
+        elif ztype.startswith("interp") and coeff.shape[1] == 1:
+            # fixed history (no free node) with one stored value: constant in z
+            ln_out = np.repeat(coeff, len(z), axis=1)
         elif ztype.startswith("interp"):
             nodes = self.prop_coeffs[name + "_znodes"]
             if ztype.endswith("_lin"):

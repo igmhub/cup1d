@@ -1,3 +1,7 @@
+import copy
+
+import numpy as np
+
 from cup1d.utils.warn_once import warn_once
 from cup1d.p1ds.synthetic import (
     data_gadget,
@@ -30,6 +34,118 @@ MOCK_LAYOUT_SEPARATOR = "@"
 # simulation archives loaded for mocks, reused by the mocks of one simulation
 # on several reference data sets (loading the Nyx archive takes ~1 min)
 _MOCK_ARCHIVES = {}
+
+# snapshot quantities interpolated linearly in z by replace_snapshots (P1D and
+# mean flux are interpolated in log)
+_SNAPSHOT_LINEAR = ("T0", "gamma", "sigT_Mpc", "kF_Mpc")
+
+
+def replace_snapshots(records, zs, fprint=print):
+    """Replace broken simulation snapshots by interpolation of their neighbours.
+
+    Each snapshot at a redshift in ``zs`` is rebuilt from the nearest valid
+    snapshots below and above it (snapshots in ``zs`` are never used as
+    neighbours): ``P1D_Mpc`` (at fixed ``k_iMpc``) and ``mF`` interpolated
+    linearly in z in log, and ``T0``, ``gamma``, ``sigT_Mpc`` and ``kF_Mpc``
+    linearly in z (NaN if a neighbour lacks it). The other fields (``z``,
+    ``dkms_diMpc``, linear-power parameters) are those of the replaced
+    snapshot, set by the cosmology rather than the simulation output.
+
+    Parameters
+    ----------
+    records : list of dict
+        ``get_testing_data`` output, one entry per snapshot (modified in place).
+    zs : sequence of float
+        Redshifts of the snapshots to replace.
+
+    Returns
+    -------
+    list of dict
+        ``records`` with the replaced snapshots.
+    """
+    zsnap = np.array([r["z"] for r in records], dtype=float)
+    bad = np.zeros(len(records), dtype=bool)
+    for z in zs:
+        match = np.isclose(zsnap, z, atol=1e-3)
+        if not match.any():
+            raise ValueError(f"mock_replace_z: no snapshot at z = {z} (snapshots {zsnap})")
+        bad |= match
+    for i in np.flatnonzero(bad):
+        below = [j for j in range(len(records)) if not bad[j] and zsnap[j] < zsnap[i]]
+        above = [j for j in range(len(records)) if not bad[j] and zsnap[j] > zsnap[i]]
+        if not below or not above:
+            raise ValueError(f"mock_replace_z: z = {zsnap[i]} has no valid neighbour on both sides")
+        lo = max(below, key=lambda j: zsnap[j])
+        hi = min(above, key=lambda j: zsnap[j])
+        w = (zsnap[i] - zsnap[lo]) / (zsnap[hi] - zsnap[lo])
+        rlo, rhi, rec = records[lo], records[hi], records[i]
+        if not np.allclose(rlo["k_iMpc"], rhi["k_iMpc"]) or not np.allclose(rlo["k_iMpc"], rec["k_iMpc"]):
+            raise ValueError("mock_replace_z: snapshots on different k grids")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            logp = (1 - w) * np.log(rlo["P1D_Mpc"]) + w * np.log(rhi["P1D_Mpc"])
+        rec["P1D_Mpc"] = np.where(np.isfinite(logp), np.exp(logp),
+                                  (1 - w) * rlo["P1D_Mpc"] + w * rhi["P1D_Mpc"])
+        rec["mF"] = float(np.exp((1 - w) * np.log(rlo["mF"]) + w * np.log(rhi["mF"])))
+        for key in _SNAPSHOT_LINEAR:
+            if key in rec:
+                vlo, vhi = rlo.get(key), rhi.get(key)
+                ok = vlo is not None and vhi is not None and np.isfinite(vlo) and np.isfinite(vhi)
+                rec[key] = float((1 - w) * vlo + w * vhi) if ok else np.nan
+        for key in ("P3D_Mpc", "P1D_Mpc_smooth"):
+            rec.pop(key, None)
+        fprint(f"mock_replace_z: snapshot z = {zsnap[i]:g} interpolated from z = {zsnap[lo]:g} "
+               f"and {zsnap[hi]:g}")
+    return records
+
+
+def average_snapshots(simulations, fprint=print):
+    """Average the snapshots of several simulations of one cosmology.
+
+    Only redshifts present in every simulation are kept. ``P1D_Mpc`` and
+    ``mF`` are averaged in log, ``T0``, ``gamma``, ``sigT_Mpc`` and ``kF_Mpc``
+    linearly (ignoring NaN); the other fields are those of the first
+    simulation (``z``, ``dkms_diMpc`` and the linear power are set by the
+    shared cosmology).
+
+    Parameters
+    ----------
+    simulations : list of list of dict
+        ``get_testing_data`` outputs, the first one setting the other fields.
+
+    Returns
+    -------
+    list of dict
+        Averaged snapshots of the first simulation.
+    """
+    first = simulations[0]
+    out = []
+    for rec in first:
+        group = [rec]
+        for other in simulations[1:]:
+            match = [r for r in other if abs(r["z"] - rec["z"]) < 1e-3]
+            if not match:
+                break
+            group.append(match[0])
+        if len(group) < len(simulations):
+            fprint(f"mock_average_sims: z = {rec['z']:g} dropped (not in every simulation)")
+            continue
+        for r in group[1:]:
+            if not np.allclose(r["k_iMpc"], rec["k_iMpc"]):
+                raise ValueError("mock_average_sims: snapshots on different k grids")
+        new = dict(rec)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            logp = np.mean([np.log(r["P1D_Mpc"]) for r in group], axis=0)
+        new["P1D_Mpc"] = np.where(np.isfinite(logp), np.exp(logp),
+                                  np.mean([r["P1D_Mpc"] for r in group], axis=0))
+        new["mF"] = float(np.exp(np.mean([np.log(r["mF"]) for r in group])))
+        for key in _SNAPSHOT_LINEAR:
+            if key in rec:
+                values = np.array([np.nan if r.get(key) is None else r[key] for r in group], dtype=float)
+                new[key] = float(np.nanmean(values)) if np.isfinite(values).any() else np.nan
+        for key in ("P3D_Mpc", "P1D_Mpc_smooth"):
+            new.pop(key, None)
+        out.append(new)
+    return out
 
 
 def _mock_archive(suite):
@@ -219,10 +335,23 @@ def set_p1d(args, data_label, archive=None, theory=None):
                 archive_mock.list_sim,
             )
 
-        # get P1Ds from archive
-        p1d_ideal = archive_mock.get_testing_data(sim_label)
+        # get P1Ds from archive (copies: smoothing modifies them in place and
+        # the archive is cached across data sets)
+        p1d_ideal = copy.deepcopy(archive_mock.get_testing_data(sim_label))
         if len(p1d_ideal) == 0:
             raise ValueError("Could not set P1D data for", sim_label)
+        replace_z = getattr(args, "mock_replace_z", None)
+        if replace_z:
+            p1d_ideal = replace_snapshots(p1d_ideal, replace_z)
+        average = getattr(args, "mock_average_sims", None)
+        if average:
+            others = []
+            for other_label, other_replace in average.items():
+                records = copy.deepcopy(archive_mock.get_testing_data(other_label))
+                if other_replace:
+                    records = replace_snapshots(records, other_replace)
+                others.append(records)
+            p1d_ideal = average_snapshots([p1d_ideal] + others)
         archive_mock = None
 
         ## set P1Ds in kms
@@ -240,6 +369,12 @@ def set_p1d(args, data_label, archive=None, theory=None):
         if scale_cut_options(cov_label):
             cov_data = set_p1d(args, cov_label)
 
+        mock_options = {}
+        if set_p1d_from_mock is data_accel2.Accel2_P1D:
+            # ACCEL2 snapshots are 0.4-1.0 apart in z: smooth them, then
+            # interpolate the P1D to the data redshifts, each with its own
+            # data covariance
+            mock_options["interp_to_cov"] = True
         data = set_p1d_from_mock(
             theory,
             p1d_ideal,
@@ -253,6 +388,7 @@ def set_p1d(args, data_label, archive=None, theory=None):
             path_data=args.path_data,
             p1d_fname=args.p1d_fname,
             cov_data=cov_data,
+            **mock_options,
         )
     elif data_label.startswith("forecast"):
         prefix, rest = data_label.split("_", 1)

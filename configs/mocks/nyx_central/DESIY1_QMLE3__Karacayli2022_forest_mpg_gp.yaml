@@ -23,9 +23,9 @@ true_cosmo_label: nyx_central
 # The simulation IGM is in analysis.data[<label>].testing_data (per
 # snapshot: mF, sigT_Mpc, gamma, kF_Mpc with NaN at some z, dkms_diMpc); it
 # equals the nyx_central entry of the Nyx IGM_histories.npy.
-# No emulator smoothing of the simulation P1D (it calibrates the LaCE GP,
-# not ForestFlow).
-apply_smoothing: false
+# Smooth the simulation P1D (LaCE CH24_mpgcen_gpr smoothing) to remove its
+# noise, as for every mock.
+apply_smoothing: true
 # Start from the model defaults, rather than DR1-derived initial conditions.
 file_ic: null
 # Start contaminant coefficients at their null-model values instead of the

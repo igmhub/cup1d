@@ -190,12 +190,12 @@ def burn_in_from_log_prob(log_prob, chunk, nsigma=3.0):
     The chain is cut in chunks of ``chunk`` steps, and each chunk is
     summarized by the median log posterior over its steps and all walkers
     (the median: a few stuck walkers do not pull it). The reference is the
-    median over all chunks, with the scatter of the chunks from their median
-    absolute deviation; both are unaffected by the transient while it covers
-    less than half of the chunks. The burn-in ends at the first chunk within
-    ``nsigma`` times that scatter of the reference: the transient comes
-    first, so later chunks are not tested again (with dozens of chunks, one
-    fluctuates beyond 3 sigma now and then). The transient may go either way
+    median over the second half of the chunks, with their scatter from the
+    median absolute deviation; both are unaffected by the transient while it
+    covers less than half of the chunks. The burn-in ends after the last
+    chunk of the first half beyond ``nsigma`` times that scatter of the
+    reference (chunks of the second half are not tested: with dozens of
+    chunks, one fluctuates beyond 3 sigma now and then). The transient may go either way
     (walkers started at the maximum lose log posterior, walkers started too
     wide gain it).
 
@@ -220,9 +220,18 @@ def burn_in_from_log_prob(log_prob, chunk, nsigma=3.0):
     if n_chunks < 4:
         return None
     summaries = np.median(log_prob[: n_chunks * chunk].reshape(n_chunks, -1), axis=1)
-    reference = np.median(summaries)
-    scatter = 1.4826 * np.median(np.abs(summaries - reference))  # Gaussian sigma
-    first = int(np.flatnonzero(np.abs(summaries - reference) <= nsigma * scatter)[0])
+    # reference and scatter from the second half only: a slow transient that
+    # covers most of the chain inflates the scatter of all chunks, and early
+    # chunks then pass (forecast chains of 2026-12: cut at 5250 steps of a
+    # transient of ~15000)
+    tail = summaries[n_chunks // 2:]
+    reference = np.median(tail)
+    scatter = 1.4826 * np.median(np.abs(tail - reference))  # Gaussian sigma
+    outside = np.flatnonzero(np.abs(summaries - reference) > nsigma * scatter)
+    # the burn-in ends after the last chunk of the first half outside the
+    # tolerance (later chunks fluctuate beyond nsigma now and then)
+    outside = outside[outside < n_chunks // 2]
+    first = int(outside[-1]) + 1 if len(outside) else 0
     if first >= n_chunks // 2:
         return None
     return first * chunk
@@ -1365,7 +1374,17 @@ class Fitter(object):
                     self.comm.gather((MPI.Get_processor_name(), self._n_evaluated), root=0)
                 )
 
-        if convergence is not None and convergence["adaptive"]:
+        return self._finish_chain(sampler, convergence, zmask=zmask, single=single)
+
+    def _finish_chain(self, sampler, convergence, zmask=None, burn_in=None, single=False):
+        """Burn-in, thinning, stored chain, diagnostics and MAP of a sampler.
+
+        ``burn_in`` (steps) replaces the adaptive or configured burn-in;
+        ``single``: one ensemble evaluated by all MPI ranks (no gather).
+        """
+        if burn_in is not None:
+            self.nburn = int(burn_in)
+        elif convergence is not None and convergence["adaptive"]:
             burn_in = self._burn_in(sampler, convergence)
             if burn_in is None:
                 burn_in = max(self.nburn, sampler.iteration // 2)
@@ -1425,6 +1444,45 @@ class Fitter(object):
         # Blinding affects only derived star-parameter blobs.
         self.blobs = blinding.apply_blinding(self.like.blind, self.blobs)
         return sampler
+
+    def reload_chain(self, burn_in=None):
+        """Stored chain again from ``emcee_chain.h5``, with another burn-in.
+
+        Parameters
+        ----------
+        burn_in : int or None
+            Steps to discard; ``None`` applies the adaptive rule
+            (:func:`burn_in_from_log_prob`) to the stored chain.
+
+        Re-derives the thinning, the stored ``chain`` / ``lnprob`` / ``blobs``,
+        the diagnostics and the MAP exactly as at the end of
+        :meth:`run_sampler` (one process; save with
+        :meth:`save_sampler_results`).
+        """
+        import emcee
+
+        path = Path(self.save_directory) / "emcee_chain.h5"
+        if not path.is_file():
+            raise FileNotFoundError(f"no stored chain {path}")
+        storage = emcee.backends.HDFBackend(str(path), read_only=True)
+        sampler = emcee.EnsembleSampler(storage.shape[0], storage.shape[1], lambda x: 0.0,
+                                        blobs_dtype=self.blobs_dtype, backend=storage)
+        self.nwalkers = storage.shape[0]
+        # configured thinning (the restored one is the adaptive thinning of the
+        # previous extraction, too coarse to estimate tau again)
+        args = getattr(self.like, "args", None)
+        self.thin = int((getattr(args, "mcmc", None) or {}).get("thin", 20) or 1)
+        parallel, self.parallel = self.parallel, False
+        try:
+            convergence = self._convergence_settings(single=False)
+            if burn_in is None and (convergence is None or not convergence["adaptive"]):
+                convergence = dict(convergence or {}, adaptive=True, adaptive_thin=True,
+                                   chunk=int(inference_setting(self.like.args, "mcmc", "burn_in_chunk")),
+                                   nsigma=float(inference_setting(self.like.args, "mcmc", "burn_in_nsigma")))
+            self.print(f"stored chain {path}: {storage.iteration} steps, {self.nwalkers} walkers")
+            return self._finish_chain(sampler, convergence, burn_in=burn_in, single=True)
+        finally:
+            self.parallel = parallel
 
     def _convergence_settings(self, single):
         """Early-stopping settings (``mcmc.converged_steps_over_tau`` ...), or None."""
@@ -1958,7 +2016,8 @@ class Fitter(object):
             Walkers are drawn from a Gaussian with ``scale**2`` times the
             Gauss--Newton covariance (``mle_covariance_cube``, which includes
             the flat priors, so no direction is wider than the cube), as the
-            lya_interface Cobaya chains.
+            lya_interface Cobaya chains, with the spread of every parameter
+            capped at ``mcmc.init_max_sigma`` (0.05).
 
         Returns
         -------
@@ -1975,6 +2034,20 @@ class Fitter(object):
         covariance = getattr(self, "mle_covariance_cube", None)
         if covariance is not None and pini is not None:
             covariance = np.asarray(covariance, dtype=float)
+            max_sigma = inference_setting(args, "mcmc", "init_max_sigma")
+            if max_sigma:
+                # cap the spread of each parameter, keeping the correlations:
+                # where the Gauss-Newton curvature vanishes (a null on the prior
+                # edge, otype square at s = 0) the walkers would otherwise
+                # start over the whole prior
+                sigma = np.sqrt(np.clip(np.diag(covariance), 0.0, None))
+                shrink = np.minimum(1.0, float(max_sigma) / np.where(sigma > 0, sigma, np.inf))
+                capped = [self.like.free_param_names[i] if hasattr(self, "like") else str(i)
+                          for i in np.flatnonzero(shrink < 1.0)]
+                if capped:
+                    self.print(f"initial spread capped at {max_sigma} (unit cube) for {len(capped)} "
+                               f"parameters: {', '.join(capped)}")
+                covariance = covariance * np.outer(shrink, shrink)
             # symmetric square root: robust for a (nearly) singular matrix
             values, vectors = np.linalg.eigh(0.5 * (covariance + covariance.T))
             root = vectors * np.sqrt(np.clip(values, 0.0, None))
@@ -2008,6 +2081,9 @@ class Fitter(object):
         Walkers drawn around a best fit near the edge of the training hull (or
         of the star priors) can start where the posterior is the floor
         ``min_log_like``, from which emcee's stretch move cannot recover.
+        Walkers outside the region of probability ``mcmc.init_region_prob``
+        (0.68) of the posterior about the best fit (chi2 with ndim degrees of
+        freedom) are rejected as well.
         Rejected walkers are first drawn again from the initial distribution
         (``draw``), which keeps the accepted part of that distribution. Pulling
         them towards the best fit instead piles them up at the mode, where
@@ -2037,6 +2113,21 @@ class Fitter(object):
         """
         p0 = np.array(p0, dtype=float)
         floor = self.like.min_log_like
+        # walkers must also start inside the region of probability
+        # mcmc.init_region_prob of the posterior about the best fit,
+        # 2 (lnP_best - lnP) <= chi2_ndim quantile (0.68: the "1 sigma" region
+        # in ndim dimensions, ~ndim + 0.5 sqrt(2 ndim)); robust to a noisy or
+        # degenerate Gauss-Newton covariance. Not 2 Delta lnP <= 1: walkers
+        # piled at the mode leave the stretch move stuck (see above).
+        region = inference_setting(getattr(self.like, "args", None), "mcmc", "init_region_prob")
+        if region:
+            from scipy.stats import chi2 as chi2_dist
+
+            best = float(self.log_prob_and_blobs_batch(np.asarray(centre)[None, :])[0][0])
+            if np.isfinite(best) and best > floor:
+                floor = max(floor, best - 0.5 * chi2_dist.ppf(float(region), self.ndim))
+                self.print(f"initial walkers within the {region:.0%} region of the posterior: "
+                           f"ln P > {floor:.1f} (best fit {best:.1f})")
 
         def rejected_among(rows):
             log_post = np.array([row[0] for row in self.log_prob_and_blobs_batch(p0[rows])])

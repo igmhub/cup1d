@@ -44,7 +44,8 @@ def plot_star_posterior(samples, fontsize=16, color="C0", truth=None, reference=
     color : str, default="C0"
         Colour of the marginals and contour lines.
     truth : mapping, optional
-        ``{"Delta2_star": value, "n_star": value}`` drawn as dotted lines.
+        ``{"Delta2_star": value, "n_star": value}`` (mocks and forecasts)
+        drawn as a red star and dotted lines.
     reference : mapping, optional
         Another posterior drawn as line contours and marginals:
         ``{"Delta2_star": array, "n_star": array, "label": str}`` with
@@ -71,6 +72,12 @@ def plot_star_posterior(samples, fontsize=16, color="C0", truth=None, reference=
         for i, values in enumerate(ref_values):
             lo, hi = padded_range(values)
             ranges[i] = (min(ranges[i][0], lo), max(ranges[i][1], hi))
+    if truth is not None:
+        # the truth inside the axes
+        for i, name in enumerate(STAR_PARAMETERS):
+            lo, hi = ranges[i]
+            pad = 0.05 * (hi - lo)
+            ranges[i] = (min(lo, truth[name] - pad), max(hi, truth[name] + pad))
     fig, axes = plt.subplots(2, 2, figsize=(7, 7), gridspec_kw={"hspace": 0.05, "wspace": 0.05})
     axes[0, 1].set_visible(False)
     for i, (values, name) in enumerate(zip((x, y), STAR_PARAMETERS)):
@@ -107,10 +114,13 @@ def plot_star_posterior(samples, fontsize=16, color="C0", truth=None, reference=
     r = samples.correlation(STAR_PARAMETERS)[0, 1]
     joint.text(0.05, 0.95, rf"$r={r:.2f}$", transform=joint.transAxes, va="top", fontsize=fontsize - 2)
     if truth is not None:
-        joint.axvline(truth["Delta2_star"], color="k", ls=":")
-        joint.axhline(truth["n_star"], color="k", ls=":")
-        axes[0, 0].axvline(truth["Delta2_star"], color="k", ls=":")
-        axes[1, 1].axvline(truth["n_star"], color="k", ls=":")
+        style = dict(color="C3", ls=":", lw=1.5)
+        joint.axvline(truth["Delta2_star"], **style)
+        joint.axhline(truth["n_star"], **style)
+        joint.plot(truth["Delta2_star"], truth["n_star"], "*", color="C3", ms=12, label="truth")
+        axes[0, 0].axvline(truth["Delta2_star"], **style)
+        axes[1, 1].axvline(truth["n_star"], **style)
+        joint.legend(loc="lower right", fontsize=fontsize - 4, frameon=False)
     for ax in axes.ravel():
         ax.tick_params(labelsize=fontsize - 4)
         # avoid colliding tick labels where the bottom panels meet

@@ -654,6 +654,75 @@ class Likelihood(object):
                 self.full_cov_P1D_kms[key] = cov
                 self.emu_full_cov_P1D_kms[key] = full_emu_cov
 
+        self._add_extra_covariance(getattr(self.args, "extra_cov_file", None))
+
+    def _add_extra_covariance(self, path):
+        """Add an extra covariance of the data vectors (YAML ``extra_cov_file``).
+
+        The file (``.npz``, e.g. the cosmic-variance covariance of a simulation
+        mock from ``scripts/validation/cosmic_variance/cv_covariance.py``)
+        holds ``cov`` over the concatenated full data vectors of the data sets
+        ``data_labels`` (``sizes`` entries each, ordered as ``full_zs`` and
+        ``full_k_ikms``). Each diagonal block is added to the per-redshift and
+        full covariances of its data set (after the ``cov_factor`` inflation).
+        With several data sets, the cross-covariance between them is kept: the
+        log likelihood of those data sets is then one chi2 over the joint data
+        vector (``joint_keys``, ``joint_icov_P1D_kms``, ``joint_chol_P1D_kms``).
+        """
+        from scipy.linalg import block_diag
+
+        self.extra_cov_P1D_kms = {}
+        self.joint_keys = None
+        if not path:
+            return
+        extra = np.load(os.path.expandvars(os.path.expanduser(str(path))), allow_pickle=False)
+        labels = [str(label) for label in extra["data_labels"]]
+        missing = [label for label in labels if label not in self.data]
+        if missing:
+            raise ValueError(f"extra_cov_file {path}: data sets {missing} are not in the likelihood")
+        edges = np.concatenate([[0], np.cumsum(extra["sizes"])])
+        if edges[-1] != extra["cov"].shape[0]:
+            raise ValueError(f"extra_cov_file {path}: sizes do not match cov")
+        for ii, key in enumerate(labels):
+            data = self.data[key]
+            sl = slice(edges[ii], edges[ii + 1])
+            if (
+                data.full_P1D_kms is None
+                or len(data.full_P1D_kms) != edges[ii + 1] - edges[ii]
+                or not np.allclose(extra["full_zs"][sl], data.full_zs)
+                or not np.allclose(extra["full_k_ikms"][sl], data.full_k_ikms, rtol=1e-6)
+            ):
+                raise ValueError(
+                    f"extra_cov_file {path}: data vector of {key!r} differs from the file (z, k grids)"
+                )
+            block = np.asarray(extra["cov"][sl, sl], dtype=float)
+            self.extra_cov_P1D_kms[key] = block
+            start = 0
+            for iz in range(len(data.z)):
+                n_k = len(data.P1D_kms[iz])
+                sub = block[start:start + n_k, start:start + n_k]
+                start += n_k
+                cov = self.cov_P1D_kms[key][iz] + sub
+                self.cov_P1D_kms[key][iz] = cov
+                self.chol_P1D_kms[key][iz] = cho_factor(cov, lower=True, check_finite=False)
+                self.icov_P1D_kms[key][iz] = np.linalg.inv(cov)
+            cov = self.full_cov_P1D_kms[key] + block
+            self.full_cov_P1D_kms[key] = cov
+            self.full_chol_P1D_kms[key] = cho_factor(cov, lower=True, check_finite=False)
+            self.full_icov_P1D_kms[key] = np.linalg.inv(cov)
+        if len(labels) > 1:
+            # cross-covariance between data sets of the same simulation
+            joint = block_diag(*[self.full_cov_P1D_kms[key] for key in labels])
+            for i0, k0 in enumerate(labels):
+                for i1, k1 in enumerate(labels):
+                    if i0 != i1:
+                        joint[edges[i0]:edges[i0 + 1], edges[i1]:edges[i1 + 1]] = (
+                            extra["cov"][edges[i0]:edges[i0 + 1], edges[i1]:edges[i1 + 1]])
+            self.joint_keys = labels
+            self.joint_cov_P1D_kms = joint
+            self.joint_chol_P1D_kms = cho_factor(joint, lower=True, check_finite=False)
+            self.joint_icov_P1D_kms = np.linalg.inv(joint)
+
     def set_free_parameters(self, free_param_names, free_param_limits):
         """Select and optionally limit theory parameters for likelihood fitting.
 
@@ -1251,6 +1320,10 @@ class Likelihood(object):
         """Inverse covariance of the concatenated data vector of ``key``."""
         from scipy.linalg import block_diag
 
+        if getattr(self, "joint_keys", None) and key in self.joint_keys and zmask is None:
+            raise NotImplementedError(
+                "analytic_marg with an extra_cov_file correlating several data sets")
+
         data = self.data[key]
         full = self.full_icov_P1D_kms.get(key)
         if full is not None and zmask is None:
@@ -1518,10 +1591,26 @@ class Likelihood(object):
         n = len(next(iter(predictions.values()))[0])
         log_like = np.zeros(n)
         per_z = {}
+        joint_keys = getattr(self, "joint_keys", None) if zmask is None else None
+        if joint_keys:
+            # data sets correlated through extra_cov_file: one joint chi2
+            residual = np.concatenate([
+                self.data[key].full_P1D_kms[None, :] - np.concatenate(predictions[key], axis=1)
+                for key in joint_keys], axis=1)
+            log_like -= 0.5 * self._chi2_rows(
+                residual, self.joint_icov_P1D_kms, self.joint_chol_P1D_kms, ignore_log_det_cov)
         for key in self.Rebin_data.zs:
             data = self.data[key]
             full_icov = self.full_icov_P1D_kms.get(key)
             use_full = full_icov is not None and zmask is None
+            if joint_keys and key in joint_keys:
+                if per_redshift:
+                    per_z[key] = np.stack([
+                        -0.5 * self._chi2_rows(
+                            np.asarray(data.P1D_kms[iz])[None, :] - predictions[key][iz],
+                            self.icov_P1D_kms[key][iz], self.chol_P1D_kms[key][iz], ignore_log_det_cov)
+                        for iz in range(len(data.z))], axis=1)
+                continue
             if per_redshift or not use_full:
                 blocks = np.zeros((n, len(data.z)))
                 for iz, redshift in enumerate(data.z):

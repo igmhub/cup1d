@@ -320,7 +320,9 @@ class Args:
                 )
             values[name] = [0, configured.item()]
         elif configured.size == 1:
-            values[name] = np.full(n_nodes, configured.item())
+            # a fixed interp history (n_nodes = 0) stores one value (its
+            # single node at z_star, cm2026.update_cm2026_derived)
+            values[name] = np.full(max(n_nodes, 1), configured.item())
         elif configured.size == n_nodes:
             values[name] = configured
         else:

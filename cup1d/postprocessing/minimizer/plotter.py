@@ -156,8 +156,13 @@ class MinimizerPlotter:
         data = next(iter(like.data.values()))
         z = np.linspace(min(data.z), max(data.z), n_z)
         best = igm_at_point(like.theory.model_igm, self.point, z)
-        mock_truth = getattr(like, "truth", None) or {}
-        truth_igm = mock_truth.get("igm") if truth else None
+        truth_igm = None
+        if truth:
+            from cup1d.postprocessing.posterior.histories import mock_igm_truth
+
+            truth_igm, notes = mock_igm_truth(data)
+            for note in notes:
+                print(note)
         if literature is None:
             literature = truth_igm is None
         return plot_igm_histories(

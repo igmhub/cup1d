@@ -250,8 +250,17 @@ true_syst:
   R_coeff_ztype: pivot
   # Coefficient parameterization for Spectrograph-resolution correction coefficient.
   R_coeff_otype: const
-# Whether smoothing is applied when constructing mock P1D data.
-apply_smoothing: false
+# Whether smoothing is applied when constructing mock P1D data (LaCE's
+# CH24_mpgcen_gpr smoothing, also for ForestFlow; removes the simulation noise).
+apply_smoothing: true
+# Redshifts of simulation snapshots replaced by z interpolation of their
+# neighbours (P1D and mean flux in log, T0, gamma, sigT, kF linearly), before
+# the smoothing; null keeps all snapshots.
+mock_replace_z: null
+# Other simulations of the same cosmology averaged with the mock simulation
+# (snapshot P1D and mean flux in log, IGM linearly, common redshifts only):
+# {label: redshifts to replace as in mock_replace_z, or null}; null: no average.
+mock_average_sims: null
 # Dataset used to construct synthetic-data covariance.
 synth_cov_label: Chabanier2019
 # Whether random noise is added to synthetic data.
@@ -768,6 +777,12 @@ cov_syst_type: red
 emu_cov_type: full
 # Numerical representation used for the likelihood covariance quadratic form.
 covariance_method: inverse
+# Extra covariance added to the data covariance (.npz with cov, data_labels,
+# sizes, full_zs, full_k_ikms over the full data vectors of those data sets),
+# e.g. the cosmic variance of a simulation mock from
+# scripts/validation/cosmic_variance/cv_covariance.py. With several data sets
+# their cross-covariance is kept (one joint chi2). Null: none.
+extra_cov_file: null
 # Redshift-dependent covariance rescaling factors.
 cov_factor:
   # Multiplicative factors for statistical errors.
@@ -902,6 +917,17 @@ mcmc:
   init_scale: 1.0
   # ... or, without that covariance, a uniform ball of this width.
   init_rms: 0.01
+  # Largest initial spread of any parameter (unit cube; the correlations of the
+  # Gauss-Newton covariance are kept). At a null on the prior edge (otype
+  # square amplitudes at s = 0) the Gauss-Newton curvature vanishes and the
+  # walkers would start over the whole prior, far from the posterior: the
+  # chain then needs ~15000 steps to come back. Null or 0: no cap.
+  init_max_sigma: 0.05
+  # Initial walkers must lie in the region of this probability of the
+  # posterior about the best fit: 2 (lnP_best - lnP) below the quantile of a
+  # chi2 with n_params degrees of freedom (0.68: the 1 sigma region); others
+  # are drawn again. Null: only walkers at the posterior floor are redrawn.
+  init_region_prob: 0.68
   # Stop once the steps after the burn-in exceed this many times the largest
   # autocorrelation time and no autocorrelation time changed by more than
   # convergence_tau_rtol since the previous check (every

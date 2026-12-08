@@ -62,3 +62,21 @@ quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
   well and reach chi2 792.46 (log baseline 792.48), but put a hard wall at 0.
 - Candidate under discussion: A = s^2 with s >= 0 (flat in s, i.e. prior
   ~A^(-1/2) on A: integrable, positive, nearly linear away from 0).
+
+## Chains with square amplitudes: initialization and burn-in (2026-12-08)
+
+- At the null s = 0 of `otype: square` amplitudes the Gauss-Newton curvature
+  vanishes (dP/ds = 2 s template), so walkers drawn from the Gauss-Newton
+  covariance start over the whole prior of those amplitudes: forecast chains
+  started at median ln P -4500 and needed ~15000 steps to relax.
+  `mcmc.init_max_sigma` (0.05, cube) and `mcmc.init_region_prob` (0.68:
+  walkers inside 2 Delta ln P < chi2_ndim quantile) fix the start.
+- The adaptive burn-in must take its reference from the end of the chain: a
+  transient covering most of the chain inflates an all-chunk scatter (cut at
+  5250 instead of ~15000). Check `lnprob_full.png`.
+- Forecast chains with the corrected burn-in: n_star +1.0 sigma (DR1), +1.5
+  sigma (DR1+hires), steps/tau ~ 9: not converged, rerun with the new start.
+- Nyx cosmic variance (Gaussian, 1000 realizations through the mock
+  pipeline): sigma_CV / sigma_DR1 up to 1.2-1.6 at k = 0.0013 s/km, z <= 3;
+  median 0.09. The smoothed seed - central difference is ~1.5x the prediction
+  in the leading eigenmodes (problems.md #16).

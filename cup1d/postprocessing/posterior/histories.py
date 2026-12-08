@@ -49,7 +49,12 @@ def igm_histories(igm, columns, z):
     return out
 
 
-def load_dr1_igm(dkms_diMpc=None):
+# DESI DR1 IGM redshifts that are not P1D measurements: z = 2.33 is the
+# effective redshift of the 3D analysis, unrelated to the P1D histories.
+DR1_IGM_DROP_Z = (2.33,)
+
+
+def load_dr1_igm(dkms_diMpc=None, drop_z=DR1_IGM_DROP_Z):
     """Return the DESI DR1 P1D IGM posterior (Chaves-Montero+26).
 
     Read from ``<cup1d>/data/dr1_igm.npz`` (written by
@@ -62,6 +67,8 @@ def load_dr1_igm(dkms_diMpc=None):
         ``H(z)/(1+z)`` in km/s/Mpc; only used without the stored file, to
         convert ForestFlow's comoving ``sigT_Mpc`` and ``kF_Mpc`` (without it
         only the mean flux and gamma are returned).
+    drop_z : sequence of float, default=(2.33,)
+        Redshifts removed (the 3D-analysis point is not a P1D measurement).
 
     Returns
     -------
@@ -82,7 +89,8 @@ def load_dr1_igm(dkms_diMpc=None):
     path = os.path.join(get_path_repo("cup1d"), "data", "dr1_igm.npz")
     if os.path.isfile(path):
         with np.load(path) as stored:
-            return {name: stored[name] for name in stored.files if name != "cosmo_label"}
+            out = {name: stored[name] for name in stored.files if name != "cosmo_label"}
+        return _drop_redshifts(out, drop_z)
 
     from forestflow.priors import get_IGM_priors
     from lace.cosmo import thermal_broadening
@@ -95,7 +103,71 @@ def load_dr1_igm(dkms_diMpc=None):
         out["sigT_kms"] = raw["sigT_Mpc"] * M[None, :]
         out["T0"] = thermal_broadening.T0_from_broadening_kms(out["sigT_kms"]) / 1e4
         out["kF_kms"] = raw["kF_Mpc"] / M[None, :]
-    return out
+    return _drop_redshifts(out, drop_z)
+
+
+def _drop_redshifts(dr1, drop_z):
+    """Remove the columns of ``dr1`` (``z`` and ``(n, nz)`` samples) at ``drop_z``."""
+    keep = ~np.isin(np.round(dr1["z"], 3), np.round(np.asarray(drop_z, dtype=float), 3))
+    return {name: (values[keep] if name == "z" else values[:, keep]) for name, values in dr1.items()}
+
+
+def mock_igm_truth(data):
+    """IGM truth of a synthetic data set, for :func:`draw_truth`.
+
+    Simulation mocks: the per-snapshot simulation values of
+    ``data.testing_data`` at every available redshift (``mF``, ``gamma``,
+    ``sigT_Mpc`` and ``kF_Mpc``, converted to km/s with the snapshot's
+    ``dkms_diMpc``; ``T0`` from ``sigT_kms``). Forecasts (no simulation
+    snapshots): the true IGM histories ``data.truth["igm"]`` at the data
+    redshifts.
+
+    Returns
+    -------
+    (dict or None, list of str)
+        ``{"z": ..., quantity: ...}`` with NaN where a value is missing, and
+        the messages about missing quantities; ``(None, [])`` for
+        observational data.
+    """
+    from lace.cosmo import thermal_broadening
+
+    notes = []
+    snapshots = getattr(data, "testing_data", None)
+    if snapshots:
+        def column(key):
+            return np.array([float(s.get(key, np.nan)) if s.get(key) is not None else np.nan
+                             for s in snapshots])
+
+        z = column("z")
+        M = column("dkms_diMpc")
+        truth = {"z": z, "mF": column("mF"), "gamma": column("gamma"),
+                 "sigT_kms": column("sigT_Mpc") * M, "kF_kms": column("kF_Mpc") / M}
+        source = "simulation snapshots"
+    else:
+        igm = (getattr(data, "truth", None) or {}).get("igm")
+        if not igm:
+            return None, []
+        truth = {"z": np.asarray(igm["z"], dtype=float)}
+        if "tau_eff" in igm:
+            truth["mF"] = np.exp(-np.asarray(igm["tau_eff"], dtype=float))
+        for key in ("gamma", "sigT_kms", "kF_kms"):
+            if key in igm:
+                truth[key] = np.asarray(igm[key], dtype=float)
+        source = "true IGM histories"
+    if "mF" in truth:
+        truth["tau_eff"] = -np.log(truth["mF"])
+    if "sigT_kms" in truth:
+        with np.errstate(invalid="ignore"):
+            truth["T0"] = thermal_broadening.T0_from_broadening_kms(truth["sigT_kms"]) / 1e4
+    for key in ("mF", "T0", "gamma", "kF_kms"):
+        values = np.asarray(truth.get(key, np.full(len(truth["z"]), np.nan)), dtype=float)
+        bad = ~np.isfinite(values) | (values == 0)
+        if bad.all():
+            notes.append(f"IGM truth ({source}): {key} not available")
+        elif bad.any():
+            notes.append(f"IGM truth ({source}): {key} missing at z = "
+                         + ", ".join(f"{zz:g}" for zz in truth["z"][bad]))
+    return truth, notes
 
 
 LITERATURE_STYLES = {"Gaikwad+21": ("C1", "--"), "Turner+24": ("C2", "-.")}
@@ -148,9 +220,10 @@ def draw_prior_envelope(ax, quantity, envelope, label="Fiducial"):
 def draw_truth(ax, quantity, truth, label="Truth"):
     """IGM history of a mock's truth (``{"z": ..., quantity: ...}``)."""
     if quantity in truth:
-        values = np.asarray(truth[quantity])
-        keep = values != 0
-        ax.plot(np.asarray(truth["z"])[keep], values[keep], "C3:o", alpha=0.8, label=label)
+        values = np.asarray(truth[quantity], dtype=float)
+        keep = np.isfinite(values) & (values != 0)
+        if keep.any():
+            ax.plot(np.asarray(truth["z"])[keep], values[keep], "C3:o", alpha=0.8, label=label)
 
 
 def plot_igm_histories(histories, z, weights=None, best_fit=None, dr1=None,
@@ -267,7 +340,10 @@ def plot_igm_histories(histories, z, weights=None, best_fit=None, dr1=None,
         else:
             ax.yaxis.set_major_locator(MaxNLocator(nbins=4 if layout == "grid" else 3))
         ax.tick_params(labelsize=fontsize - 4)
-        ax.set_xlim(z.min() - 0.05, z.max() + 0.05)
+        z_lo, z_hi = z.min(), z.max()
+        if truth is not None:
+            z_lo, z_hi = min(z_lo, np.min(truth["z"])), max(z_hi, np.max(truth["z"]))
+        ax.set_xlim(z_lo - 0.05, z_hi + 0.05)
         if ylims is not None and quantity in ylims:
             ax.set_ylim(ylims[quantity])
     for ax in axes[max(len(quantities) - ncols, 0):len(quantities)]:

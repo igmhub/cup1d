@@ -1,0 +1,232 @@
+"""IGM truth of a non-MPG simulation mock from fits at the true cosmology.
+
+T0, gamma and kF measured in a simulation run with another code (Nyx,
+ACCEL2) need not mean the same as in the MPG training suite of ForestFlow.
+The IGM "truth" of such a mock is instead the best fit of the mock with the
+cosmology fixed to the simulation's, contaminants and systematics fixed to
+their null values, the mean flux fixed to the simulation's at every data
+redshift (``--fit_mean_flux`` frees it), and only the thermal and pressure
+histories (sigT_kms, gamma, kF_kms) free. This script runs that fit
+for several numbers of IGM redshift nodes (the same for tau_eff, sigT_kms,
+gamma and kF_kms) and stores chi2, dof, probability and the best-fit
+histories, to choose the node count that fits the mock without fitting noise
+(see igm_truth_nodes.py (notebook)).
+
+Usage (from the cup1d repository, login node is fine)::
+
+    python scripts/validation/cosmic_variance/igm_truth.py \\
+        configs/mocks/nyx_central/DESIY1_QMLE3_forest_mpg_gp.yaml \\
+        --nodes 2 3 4 5 6 8 11 --path_out $SCRATCH/cv_igm_truth/nyx_central
+
+Each fit starts from the lowest-chi2 fit with fewer nodes (its IGM histories
+matched at the new nodes), so the minimizer cannot stop above a solution it
+already found (cold starts gave chi2 20.9 with 4 nodes vs 17.9 with 3).
+"""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+from scipy.stats import chi2 as chi2_dist
+
+REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO / "scripts" / "data"))
+
+IGM_FAMILIES = ("tau_eff", "sigT_kms", "gamma", "kF_kms")
+
+
+def igm_only_options(config, n_nodes, mean_flux_z=None):
+    """Overrides: fixed cosmology, n nodes for every IGM history, and no free
+    node for contaminants and systematics (fixed at their null values).
+
+    ``mean_flux_z``: tau_eff gets one node per redshift (set to the mean flux
+    of the simulation and held fixed by :func:`fix_mean_flux`).
+    """
+    from cup1d.configuration import Args
+
+    base = Args.from_yaml(config, verbose=False)
+    fid_igm = {f"n_{family}": n_nodes for family in IGM_FAMILIES}
+    if mean_flux_z is not None:
+        fid_igm["n_tau_eff"] = len(mean_flux_z)
+        fid_igm["tau_eff_znodes"] = np.asarray(mean_flux_z, dtype=float)
+    return dict(
+        fix_cosmo=True,
+        fid_igm=fid_igm,
+        fid_cont={f"n_{name}": 0 for name in base.cont_params},
+        fid_syst={f"n_{name}": 0 for name in base.syst_params},
+    )
+
+
+MATCHED = (("mF", "tau_eff"), ("sigT_kms", "sigT_kms"), ("gamma", "gamma"), ("kF_kms", "kF_kms"))
+
+
+def match_histories(fitter, start, pars):
+    """Set the IGM coefficients of ``pars`` so that the histories reproduce those
+    of an earlier fit (``start``: a summary of :func:`fit`, other node count).
+
+    Bounded least squares on ln(history / target) at the redshifts of the
+    earlier fit, in unit-cube coordinates (no emulator call).
+    """
+    from scipy.optimize import least_squares
+
+    from cup1d.postprocessing.fit.igm import igm_at_point
+
+    igm = fitter.like.theory.model_igm
+    z = np.asarray(start["z"], dtype=float)
+    target = {q: np.asarray(start["best_fit"][q], dtype=float) for q, _ in MATCHED}
+    names = [n for n in pars if n.rsplit("_", 1)[0] in IGM_FAMILIES]
+    point = {n: pars[n]["value"] for n in pars}
+
+    def to_value(name, u):
+        par = pars[name]
+        return par["min_value"] + u * (par["max_value"] - par["min_value"])
+
+    def residuals(u):
+        trial = dict(point, **{n: to_value(n, ui) for n, ui in zip(names, u)})
+        hist = igm_at_point(igm, trial, z)
+        out = []
+        for q, _ in MATCHED:
+            ok = np.isfinite(target[q]) & (target[q] > 0)
+            out.append(np.log(np.asarray(hist[q])[0][ok] / target[q][ok]))
+        return np.concatenate(out)
+
+    u0 = np.array([(pars[n]["value"] - pars[n]["min_value"])
+                   / (pars[n]["max_value"] - pars[n]["min_value"]) for n in names])
+    sol = least_squares(residuals, np.clip(u0, 1e-6, 1 - 1e-6), bounds=(0, 1))
+    for n, ui in zip(names, sol.x):
+        pars[n]["value"] = to_value(n, ui)
+    print(f"start from the {start['n_nodes']}-node fit: histories matched to "
+          f"rms {np.sqrt(np.mean(sol.fun ** 2)):.2e} (ln)", flush=True)
+    return pars
+
+
+def fix_mean_flux(fitter, pars, truth):
+    """tau_eff nodes such that the mean flux is the simulation's, held fixed."""
+    from scipy.optimize import least_squares
+
+    from cup1d.postprocessing.fit.igm import igm_at_point
+
+    igm = fitter.like.theory.model_igm
+    names = [n for n in pars if n.rsplit("_", 1)[0] == "tau_eff"]
+    z, target = np.asarray(truth["z"], dtype=float), np.asarray(truth["mF"], dtype=float)
+    point = {n: pars[n]["value"] for n in pars}
+
+    def value(name, u):
+        return pars[name]["min_value"] + u * (pars[name]["max_value"] - pars[name]["min_value"])
+
+    def residuals(u):
+        trial = dict(point, **{n: value(n, ui) for n, ui in zip(names, u)})
+        return np.log(np.asarray(igm_at_point(igm, trial, z)["mF"])[0] / target)
+
+    u0 = np.array([(pars[n]["value"] - pars[n]["min_value"]) / (pars[n]["max_value"] - pars[n]["min_value"])
+                   for n in names])
+    sol = least_squares(residuals, np.clip(u0, 1e-6, 1 - 1e-6), bounds=(0, 1))
+    for n, ui in zip(names, sol.x):
+        pars[n]["value"] = value(n, ui)
+        fitter.like.free_params[n]["fixed"] = True
+    print(f"mean flux fixed to the simulation at {len(z)} redshifts: max |ln mF / mF_sim| "
+          f"{np.max(np.abs(sol.fun)):.1e}", flush=True)
+    return pars
+
+
+def fit(config, n_nodes, path_out, start=None, sim_mean_flux=None):
+    """Run one IGM-only minimization; return its summary (JSON-serialisable).
+
+    ``start``: summary of an earlier fit (another node count) whose IGM
+    histories give the starting point (otherwise the fiducial IGM).
+    ``sim_mean_flux``: ``{"z", "mF"}`` of the simulation at the data redshifts;
+    the mean flux is then held at it and only sigT, gamma and kF are fitted.
+    """
+    from cup1d.configuration import Args
+    from cup1d.inference import Analysis
+    from cup1d.postprocessing.fit.igm import igm_at_point
+    from cup1d.postprocessing.p1d.bins import P1DPlotter
+
+    options = igm_only_options(config, n_nodes,
+                               None if sim_mean_flux is None else sim_mean_flux["z"])
+    args = Args.from_yaml(config, verbose=False, path_out=str(path_out), out_folder=None, **options)
+    analysis = Analysis(args, out_folder=args.out_folder)
+    pars = analysis.fitter.initial_parameters()
+    if start is not None:
+        pars = match_histories(analysis.fitter, start, pars)
+    if sim_mean_flux is not None:
+        pars = fix_mean_flux(analysis.fitter, pars, sim_mean_flux)
+    analysis.run_minimizer(pars, mask_pars=sim_mean_flux is not None, restart=True,
+                           estimate_errors=False)
+    fitter = analysis.fitter
+    like = fitter.like
+    point = fitter.parameters_from_sampling_point(fitter.mle_cube)
+    _, chi2, dof = P1DPlotter(like).prepare(point)
+    data = next(iter(like.data.values()))
+    z = np.unique(np.asarray(data.z, dtype=float))
+    best = igm_at_point(like.theory.model_igm, point, z)
+    return {
+        "n_nodes": n_nodes,
+        "n_free": len(like.free_param_names) - sum(bool(p.get("fixed")) for p in like.free_params.values()),
+        "mean_flux": "simulation (fixed)" if sim_mean_flux is not None else "fitted",
+        "free_params": list(like.free_param_names),
+        "chi2": float(chi2),
+        "dof": int(dof),
+        "prob": float(chi2_dist.sf(chi2, dof)),
+        "z": z.tolist(),
+        "best_fit": {q: np.asarray(best[q])[0].tolist() for q in ("mF", "T0", "gamma", "kF_kms", "sigT_kms")},
+        "folder": str(fitter.save_directory),
+        "start_nodes": None if start is None else start["n_nodes"],
+    }
+
+
+def simulation_igm(config):
+    """IGM measured in the simulation (``mock_igm_truth`` of the mock data), and
+    its mean flux at the data redshifts (log-interpolated between snapshots)."""
+    from cup1d.inference import Analysis
+    from cup1d.configuration import Args
+    from cup1d.postprocessing.posterior.histories import mock_igm_truth
+
+    analysis = Analysis(Args.from_yaml(config, verbose=False))
+    data = next(iter(analysis.like.data.values()))
+    truth, notes = mock_igm_truth(data)
+    zsim, mf = np.asarray(truth["z"], dtype=float), np.asarray(truth["mF"], dtype=float)
+    order = np.argsort(zsim)
+    zdata = np.unique(np.asarray(data.z, dtype=float))
+    mean_flux = {"z": zdata.tolist(),
+                 "mF": np.exp(np.interp(zdata, zsim[order], np.log(mf[order]))).tolist()}
+    return {k: np.asarray(v, dtype=float).tolist() for k, v in truth.items()}, notes, mean_flux
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("config")
+    parser.add_argument("--nodes", type=int, nargs="+", default=[2, 3, 4, 5, 6, 8, 11])
+    parser.add_argument("--path_out", required=True)
+    parser.add_argument("--start_json", default=None,
+                        help="igm_truth.json of an earlier scan: its fits are candidate starting points")
+    parser.add_argument("--fit_mean_flux", action="store_true",
+                        help="fit tau_eff too (default: mean flux fixed to the simulation's at every "
+                        "data redshift, only sigT, gamma and kF fitted)")
+    parser.add_argument("--cold", action="store_true",
+                        help="start every fit from the fiducial IGM (default: from the lowest-chi2 "
+                        "fit with fewer nodes, so that more nodes never fit worse)")
+    arguments = parser.parse_args()
+    out = Path(arguments.path_out)
+    out.mkdir(parents=True, exist_ok=True)
+    results = {"config": arguments.config, "fits": []}
+    results["simulation"], results["simulation_notes"], mean_flux = simulation_igm(arguments.config)
+    results["mean_flux"] = "fitted" if arguments.fit_mean_flux else "simulation (fixed)"
+    previous = []
+    if arguments.start_json:
+        previous = json.loads(Path(arguments.start_json).read_text())["fits"]
+    for n in arguments.nodes:
+        fewer = [f for f in previous + results["fits"] if f["n_nodes"] < n]
+        start = None if arguments.cold or not fewer else min(fewer, key=lambda f: f["chi2"])
+        summary = fit(arguments.config, n, out / f"igm_n{n}", start=start,
+                      sim_mean_flux=None if arguments.fit_mean_flux else mean_flux)
+        print(f"n_nodes {n}: chi2 {summary['chi2']:.2f} dof {summary['dof']} "
+              f"prob {summary['prob']:.3g}", flush=True)
+        results["fits"].append(summary)
+        (out / "igm_truth.json").write_text(json.dumps(results, indent=1))
+
+
+if __name__ == "__main__":
+    main()

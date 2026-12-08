@@ -60,8 +60,10 @@ class PosteriorPlotter:
     def __init__(self, samples, out_folder, igm=None, contaminants=None, syst_znodes=None,
                  z_range=(2.2, 4.2), k_range=(1e-3, 0.04), dkms_diMpc=None, best_fit=None,
                  n_model_samples=4000, seed=0, fontsize=16, formats=("png", "pdf"), log=print,
-                 reference=None):
+                 reference=None, truth=None, star_truth=None):
         self.samples = samples
+        self.truth = truth
+        self.star_truth = star_truth
         self.reference = reference
         self.out = Path(out_folder)
         self.out.mkdir(parents=True, exist_ok=True)
@@ -111,10 +113,29 @@ class PosteriorPlotter:
                   if name.endswith("_znodes")}
         kwargs.setdefault("z_range", (float(min(data.z)), float(max(data.z))))
         kwargs.setdefault("syst_znodes", znodes)
+        if "truth" not in kwargs:
+            truth, notes = histories.mock_igm_truth(data)
+            for note in notes:
+                kwargs.get("log", print)(note)
+            kwargs["truth"] = truth
+        if "star_truth" not in kwargs:
+            kwargs["star_truth"] = cls._star_truth(like, samples)
         if "reference" not in kwargs:
             kwargs["reference"] = cls._dr1_reference(like, kwargs.get("log", print))
         return cls(samples, out_folder or folder, igm=like.theory.model_igm,
                    contaminants=like.theory.model_cont, **kwargs)
+
+    @staticmethod
+    def _star_truth(like, samples):
+        """Delta2_star and n_star of the truth of a mock or forecast (None for data)."""
+        truth = (getattr(like, "truth", None) or {}).get("like_params") or {}
+        values = {name: truth.get(name) for name in ("Delta2_star", "n_star")}
+        if any(v is None or not np.isfinite(v) for v in values.values()):
+            return None
+        if samples.blinded:
+            # the truth is unblinded: drawing it on blinded samples would unblind them
+            return None
+        return {name: float(v) for name, v in values.items()}
 
     @staticmethod
     def _dr1_reference(like, log=print):
@@ -151,7 +172,8 @@ class PosteriorPlotter:
     def star_posterior(self):
         """``star_posterior``: Delta2_star and n_star with 16/50/84 titles."""
         return self.save(star.plot_star_posterior(self.samples, fontsize=self.fontsize,
-                                                  reference=self.reference), "star_posterior")
+                                                  reference=self.reference, truth=self.star_truth),
+                         "star_posterior")
 
     def star_literature(self):
         """``star_literature``: comparison with SDSS/BOSS/eBOSS and DESI DR1 (Gaussian)."""
@@ -187,8 +209,13 @@ class PosteriorPlotter:
                                              fontsize=self.fontsize)
         return self.save(fig, "systematics_vs_z")
 
-    def igm_histories(self, n_z=60, include_dr1=True):
-        """``igm_histories``: mean flux, T0, gamma and k_F against redshift."""
+    def igm_histories(self, n_z=60, include_dr1=None):
+        """``igm_histories``: mean flux, T0, gamma and k_F against redshift.
+
+        Mocks and forecasts (``truth`` set) are compared with the truth only;
+        observational data with DESI DR1 (``include_dr1``, default True
+        without a truth) and the literature.
+        """
         if self.igm is None:
             self.log("igm_histories skipped: no IGM model given")
             return []
@@ -197,13 +224,16 @@ class PosteriorPlotter:
         best = None
         if self.best_fit is not None:
             best = histories.igm_histories(self.igm, {k: [v] for k, v in self.best_fit.items()}, z)
+        if include_dr1 is None:
+            include_dr1 = self.truth is None
         dr1 = None
         if include_dr1:
             try:
                 dr1 = histories.load_dr1_igm(self.dkms_diMpc)
             except ImportError as error:
                 self.log(f"igm_histories: DESI DR1 IGM not shown ({error})")
-        fig = histories.plot_igm_histories(bands, z, best_fit=best, dr1=dr1,
+        fig = histories.plot_igm_histories(bands, z, best_fit=best, dr1=dr1, truth=self.truth,
+                                           literature=self.truth is None,
                                            label=self.samples.label or "This work",
                                            fontsize=self.fontsize)
         return self.save(fig, "igm_histories")

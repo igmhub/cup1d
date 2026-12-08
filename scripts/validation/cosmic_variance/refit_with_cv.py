@@ -1,0 +1,94 @@
+"""Minimizer of a simulation mock with its cosmic-variance covariance added.
+
+Runs the full fit of a mock configuration (as ``data_sampler.py --stage
+minimize``) with ``extra_cov_file`` set to the covariance of
+``cv_covariance.py`` (optionally scaled), then prints the recovery of the
+validation targets (``scripts/validation/recovery_targets.py``).
+
+With ``--igm_truth`` the minimizer starts at the truth: true cosmology, null
+contaminants and systematics, the IGM histories of the fixed-cosmology fit
+(simulation mean flux, fitted thermal state and pressure, ``igm_truth.py``),
+matched at the nodes of this configuration. The minimum is close to it, so
+the fit converges much faster than from the fiducial point.
+
+Usage (from the cup1d repository, login node)::
+
+    python scripts/validation/cosmic_variance/refit_with_cv.py \\
+        configs/mocks/nyx_central/DESIY1_QMLE3_forest_mpg_gp.yaml \\
+        --extra_cov $SCRATCH/cv_covariance_v2/nyx_central_DESIY1_QMLE3.npz \\
+        --igm_truth $SCRATCH/cv_igm_truth_mf/nyx_central/igm_truth.json \\
+        --path_out $SCRATCH/mocks_ff_cv
+"""
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+
+REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO / "scripts" / "data"))
+sys.path.insert(0, str(REPO / "scripts" / "validation"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+
+def scaled_copy(path, scale, out_dir):
+    """The covariance file with ``cov`` times ``scale`` (written next to the outputs)."""
+    data = dict(np.load(path, allow_pickle=True))
+    data["cov"] = data["cov"] * scale
+    out = Path(out_dir) / f"{Path(path).stem}_x{scale:g}.npz"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(out, **data)
+    return str(out)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("config")
+    parser.add_argument("--extra_cov", required=True, help="npz of cv_covariance.py")
+    parser.add_argument("--scale", type=float, default=1.0, help="multiply the extra covariance")
+    parser.add_argument("--path_out", required=True)
+    parser.add_argument("--igm_truth", default=None,
+                        help="igm_truth.json: start at the truth with these IGM histories")
+    parser.add_argument("--igm_nodes", type=int, default=4)
+    arguments = parser.parse_args()
+
+    from cup1d.configuration import Args
+    from cup1d.inference import Analysis
+    from data_sampler import minimize
+    from igm_truth import match_histories
+    from recovery_targets import recovery
+
+    extra = os.path.expandvars(arguments.extra_cov)
+    if arguments.scale != 1:
+        extra = scaled_copy(extra, arguments.scale, arguments.path_out)
+    args = Args.from_yaml(arguments.config, verbose=False, path_out=arguments.path_out,
+                          out_folder=None, extra_cov_file=extra)
+    if arguments.igm_truth is None:
+        analysis = minimize(args, rank=0)
+    else:
+        import json
+
+        analysis = Analysis(args, out_folder=args.out_folder)
+        fitter, like = analysis.fitter, analysis.like
+        pars = fitter.initial_parameters()
+        truth = like.truth.get("like_params", {})
+        for name in pars:
+            value = truth.get(name)
+            if value is not None and np.isfinite(value):
+                pars[name]["value"] = float(np.clip(value, pars[name]["min_value"], pars[name]["max_value"]))
+        runs = json.loads(Path(os.path.expandvars(arguments.igm_truth)).read_text())["fits"]
+        start = [f for f in runs if f["n_nodes"] == arguments.igm_nodes][0]
+        pars = match_histories(fitter, start, pars)
+        point = {n: p["value"] for n, p in pars.items()}
+        print(f"start at the truth (IGM of {arguments.igm_truth}): chi2 {like.get_chi2(point):.2f}", flush=True)
+        analysis.run_minimizer(pars, restart=True, estimate_errors=True)
+        print(f"Minimizer done: chi2 = {fitter.mle_chi2:.2f}, results in {fitter.save_directory}", flush=True)
+    result = Path(analysis.fitter.save_directory) / "minimizer_results.npy"
+    print(f"extra_cov_file {extra}")
+    recovery(str(result))
+
+
+if __name__ == "__main__":
+    main()

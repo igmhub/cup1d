@@ -45,6 +45,8 @@ _CONFIG_GROUPS = (
             "true_cont",
             "true_syst",
             "apply_smoothing",
+            "mock_replace_z",
+            "mock_average_sims",
             "synth_cov_label",
             "add_noise",
             "seed_noise",
@@ -59,7 +61,7 @@ _CONFIG_GROUPS = (
     ("IGM model", ("igm_params", "fid_igm")),
     ("Contamination model", ("fid_cont",)),
     ("Instrumental systematics", ("fid_syst", "syst_data_labels", "ic_correction")),
-    ("Covariance", ("smooth_p1d", "include_logdet", "analytic_marg", "cov_syst_type", "emu_cov_type", "covariance_method", "cov_factor")),
+    ("Covariance", ("smooth_p1d", "include_logdet", "analytic_marg", "cov_syst_type", "emu_cov_type", "covariance_method", "extra_cov_file", "cov_factor")),
     ("Priors", ("use_star_priors", "prior_Gauss_rms", "cont_log_amp_min", "Gauss_priors", "cosmo_prior_nsigma", "cosmo_prior_expansion", "nrun_prior_half_width", "cosmo_priors", "use_hull", "hull_margin", "hull_reject", "hull_extend")),
     (
         "Inference",
@@ -203,6 +205,14 @@ def update_cm2026_derived(
                 else:
                     nodes = np.geomspace(z_min, z_max, n_nodes)
                 values[nodes_key] = nodes
+            elif (
+                n_nodes == 0
+                and str(values.get(f"{name}_ztype", "")).startswith("interp")
+                and not _provided(overrides, section, nodes_key)
+            ):
+                # fixed interp history (no free node): one node at z_star, so
+                # the history stores one value, constant in z (CoefficientHistories)
+                values[nodes_key] = np.asarray([config["z_star"]])
 
     if not _provided(overrides, "cov_factor", "z"):
         width = config["zbin_width"]

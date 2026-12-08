@@ -21,9 +21,9 @@ true_igm:
   label_mF: mpg_seed
   label_T: mpg_seed
   label_kF: mpg_seed
-# No emulator smoothing of the simulation P1D (it calibrates the LaCE GP,
-# not ForestFlow).
-apply_smoothing: false
+# Smooth the simulation P1D (LaCE CH24_mpgcen_gpr smoothing) to remove its
+# noise, as for every mock.
+apply_smoothing: true
 # Start from the model defaults, rather than DR1-derived initial conditions.
 file_ic: null
 # Start contaminant coefficients at their null-model values instead of the

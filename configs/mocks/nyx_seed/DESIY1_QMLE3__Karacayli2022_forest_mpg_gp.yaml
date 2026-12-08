@@ -27,9 +27,13 @@ true_cosmo_label: nyx_central
 # sigT_Mpc, gamma; no kF). It agrees with nyx_central to <= 0.25% in mF
 # (1.3% at z = 3.0); the nyx_seed entry of the Nyx IGM_histories.npy is
 # another, older run (1-6% off in mF).
-# No emulator smoothing of the simulation P1D (it calibrates the LaCE GP,
-# not ForestFlow).
-apply_smoothing: false
+# Smooth the simulation P1D (LaCE CH24_mpgcen_gpr smoothing) to remove its
+# noise, as for every mock.
+apply_smoothing: true
+# The z = 3.8 snapshot of Nyx_fid_rseed is broken (P1D 2.6% above nyx_central,
+# val_scaling 1.50, T0 and gamma copied from z = 3.6; problems.md #13): replace
+# it by interpolation of z = 3.6 and 4.0.
+mock_replace_z: [3.8]
 # Start from the model defaults, rather than DR1-derived initial conditions.
 file_ic: null
 # Start contaminant coefficients at their null-model values instead of the

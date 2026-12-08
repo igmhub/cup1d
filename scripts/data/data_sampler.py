@@ -70,6 +70,10 @@ def parse_arguments():
                         help="With --stage sample: initial walkers drawn from init_scale^2 x "
                         "the Gauss-Newton covariance of the best fit (mcmc.init_scale). "
                         "Only used when the chain starts (not when it continues).")
+    parser.add_argument("--burn_in", default=None,
+                        help="With --stage plot: re-extract the chain from emcee_chain.h5 "
+                        "discarding this many steps ('auto': the adaptive rule), re-save "
+                        "sampler_results.npy and redo the figures.")
     parser.add_argument(
         "--test",
         action="store_true",
@@ -104,8 +108,10 @@ def main():
                 print(f"ERROR: {error}\n  give the YAML instead of --results to run the "
                       "minimizer first when there is no result", file=sys.stderr, flush=True)
             sys.exit(1)
+    if arguments.burn_in is not None and arguments.stage != "plot":
+        raise ValueError("--burn_in is only available with --stage plot")
     if arguments.stage == "plot":
-        plot_from_results(arguments.results)
+        plot_from_results(arguments.results, burn_in=arguments.burn_in)
         return
     if arguments.stage == "sample" and arguments.results:
         run_sampler_from_results(arguments.results, rank, test=arguments.test,
@@ -213,6 +219,10 @@ def chain_products(analysis):
     lnprob = np.load(os.path.join(folder, "lnprob.npy"))
     save_figure(plot_traces(lnprob, ylabel=r"$\ln P$", show_mean=True), os.path.join(folder, "lnprob"),
                 close=True)
+    full = os.path.join(folder, "emcee_chain.h5")
+    if os.path.isfile(full):
+        save_figure(full_lnprob_figure(full, analysis.fitter.nburn), os.path.join(folder, "lnprob_full"),
+                    close=True)
     PosteriorPlotter.from_analysis(analysis).plot_all()
 
 
@@ -256,16 +266,51 @@ def _result_file(results, name):
     return results
 
 
-def plot_from_results(results):
-    """Chain products of a finished chain (``sampler_results.npy``)."""
+def full_lnprob_figure(path, burn_in):
+    """Median and 10-90 per cent band of ln P over the walkers, every stored
+    step of ``emcee_chain.h5``, with the burn-in marked (zoom on the end)."""
+    import h5py
+    import matplotlib.pyplot as plt
+    import numpy as np
+
+    with h5py.File(path, "r") as handle:
+        group = handle[list(handle.keys())[0]]
+        n = int(group.attrs["iteration"])
+        every = max(1, n // 3000)
+        log_prob = group["log_prob"][:n:every]
+    steps = np.arange(0, n, every)[: len(log_prob)]
+    low, median, high = np.percentile(log_prob, [10, 50, 90], axis=1)
+    fig, ax = plt.subplots(figsize=(8, 4))
+    ax.fill_between(steps, low, high, color="C0", alpha=0.3, label="10-90%")
+    ax.plot(steps, median, color="C0", label="median")
+    ax.axvline(burn_in, color="k", ls="--", label=f"burn-in {burn_in}")
+    span = np.nanmax(high[steps >= min(burn_in, n // 4)]) - np.nanmin(low[steps >= min(burn_in, n // 4)])
+    ax.set_ylim(np.nanmin(low[steps >= min(burn_in, n // 4)]) - 0.5 * span,
+                np.nanmax(high[steps >= min(burn_in, n // 4)]) + 0.2 * span)
+    ax.set_xlabel("step")
+    ax.set_ylabel(r"$\ln P$")
+    ax.legend(loc="lower right")
+    fig.tight_layout()
+    return fig
+
+
+def plot_from_results(results, burn_in=None):
+    """Chain products of a finished chain (``sampler_results.npy``).
+
+    ``burn_in`` (steps, or ``"auto"`` for the adaptive rule): first extract the
+    chain again from ``emcee_chain.h5`` with that burn-in and save it.
+    """
     analysis = Analysis.from_results(_result_file(results, "sampler_results.npy"))
+    if burn_in is not None:
+        analysis.fitter.reload_chain(None if str(burn_in) == "auto" else int(burn_in))
+        analysis.fitter.save_sampler_results()
     chain_products(analysis)
 
 
 # sampler settings taken from the current configuration when sampling from a
 # saved minimizer result (they do not change the best fit); seed, parallel
 # and explore stay those of the result
-REFRESHED_MCMC = ("n_burn_in", "n_steps", "n_walkers", "thin", "init_scale", "init_rms",
+REFRESHED_MCMC = ("n_burn_in", "n_steps", "n_walkers", "thin", "init_scale", "init_rms", "init_max_sigma", "init_region_prob",
                   "mpi_ensemble", "backend", "resume", "converged_steps_over_tau",
                   "convergence_check_every", "convergence_first_check", "convergence_tau_rtol",
                   "adaptive_burn_in", "burn_in_chunk", "burn_in_nsigma", "adaptive_thin")

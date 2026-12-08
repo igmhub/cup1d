@@ -50,11 +50,16 @@ Configs: `configs/forecasts/`.
 Recover the true cosmology (Delta2_star, n_star), and where the truth is
 available the IGM histories, with DR1+hires covariances.
 
-- [ ] mpg_central
-- [ ] mpg_seed
-- [ ] nyx_central
-- [ ] nyx_seed
-- [ ] accel2
+Minimizer done for all five (2026-12-08, smoothed mocks; Nyx and ACCEL2 with
+the cosmic-variance covariance, `scripts/validation/cosmic_variance/README.md`,
+`$SCRATCH/mocks_ff_cv`). n_star shift DR1 / DR1+hires; Delta2_star within 0.42 sigma:
+
+- [ ] mpg_central: -0.40 / -0.49 sigma. Chains pending.
+- [ ] mpg_seed: +0.14 / +0.05 sigma. Chains pending.
+- [ ] nyx_central: -1.23 / -0.39 sigma. Seeds differ by 1.9 sigma on DR1
+  (problems #13, #14, #16).
+- [ ] nyx_seed: +0.69 / +0.68 sigma. Same as nyx_central.
+- [ ] accel2: +0.43 / +0.22 sigma. Chains pending.
 
 Configs: `configs/mocks/<sim>/DESIY1_QMLE3__Karacayli2022_forest_mpg_gp.yaml`
 (`data_sampler.py` picks the synthetic defaults from the mock labels).

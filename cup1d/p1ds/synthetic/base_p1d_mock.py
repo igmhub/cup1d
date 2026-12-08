@@ -4,6 +4,10 @@ from warnings import warn
 from cup1d.p1ds.base_p1d_data import BaseDataP1D
 from lace.emulator.smoothing_manager import apply_smoothing
 
+# fractions of the smoothing kmax_Mpc between which the smoothed simulation P1D
+# is blended into the raw one (see BaseMockP1D.set_smoothing_Mpc)
+SMOOTH_BLEND = (0.7, 0.95)
+
 
 def reference_layout(data_cov_label, cov_data=None, add_syst=True, p1d_fname=None):
     """Observational data set whose grids and covariance a mock copies.
@@ -217,10 +221,24 @@ class BaseMockP1D(BaseDataP1D):
         """
 
         apply_smoothing(emulator, list_data_Mpc, fprint=fprint)
-        print(list_data_Mpc[0]["k_iMpc"].max())
+        # The smoothing is calibrated up to emulator.kmax_Mpc (4.25/Mpc for
+        # CH24_mpgcen_gpr) and extrapolates badly above it (10-30% at
+        # 4-7/Mpc, the high-resolution range), while the simulation P1D is
+        # already smooth there (< 0.5% scatter at 2-4/Mpc): keep the smoothed
+        # P1D below SMOOTH_BLEND[0] * kmax, the raw one above
+        # SMOOTH_BLEND[1] * kmax, and blend linearly in between.
+        kmax = getattr(emulator, "kmax_Mpc", None)
         for ii in range(len(list_data_Mpc)):
-            if "P1D_Mpc_smooth" in list_data_Mpc[ii]:
-                list_data_Mpc[ii]["P1D_Mpc"] = list_data_Mpc[ii]["P1D_Mpc_smooth"]
+            entry = list_data_Mpc[ii]
+            if "P1D_Mpc_smooth" not in entry:
+                continue
+            smooth = np.asarray(entry["P1D_Mpc_smooth"], dtype=float)
+            if kmax is not None:
+                k = np.asarray(entry["k_iMpc"], dtype=float)
+                lo, hi = SMOOTH_BLEND[0] * kmax, SMOOTH_BLEND[1] * kmax
+                w = np.clip((k - lo) / (hi - lo), 0.0, 1.0)
+                smooth = (1 - w) * smooth + w * np.asarray(entry["P1D_Mpc"], dtype=float)
+            entry["P1D_Mpc"] = smooth
 
         return list_data_Mpc
 
