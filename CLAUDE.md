@@ -36,9 +36,9 @@ Cosmological inference from the Lyman-alpha 1D flux power spectrum (P1D): DESI D
 - Building an `Analysis` loads the emulator, emulator covariance and runs CAMB: much slower than the unit tests.
 
 ## Tests
-- Fast: `python -m pytest -q -m "not external_model"` (about 30 s; run from the repo root in the `lace` env).
-- `tests/test_dr1_tutorial.py` holds the `external_model` DR1 regression (needs the LaCE model bundle; slow).
-- Topic files: `test_config_options.py` (YAML tables), `test_inference_config.py`, `test_shared_checks.py` / `test_shared_rebinning.py` (shared with the Cobaya route), `test_external_p1d.py`, `test_plotting.py`, `test_conventions.py`.
+- `python -m pytest -q` (about 30 s, `lace` env): two `external_model` tests (need the LaCE model bundle; they skip without it).
+- `tests/test_dr1_tutorial.py`: DR1 baseline chi2 vs the stored reference, and the minimizer-results round trip (save, then `Analysis.from_results` rebuilds the same config and chi2).
+- `tests/test_forecast_truth.py`: `configs/forecasts/DESIY1_QMLE3_mpgcen_lace_mpg_hcdsq.yaml` (fit metal null amplitudes set to the truth's -20) has chi2 < 1e-6 at the truth.
 
 ## Configuration in one breath
 - Defaults: `configs/cm2026/cm2026_defaults.yaml` (synthetic: `cm2026_synth_defaults.yaml`, selected only by `synthetic=True`). Read from the repo checkout via `get_path_repo`, so use an editable install.

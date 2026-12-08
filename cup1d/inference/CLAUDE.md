@@ -33,4 +33,4 @@
 - Docs drift: `docs/workflow.rst` says walkers start at 0.1 x Gauss-Newton sigma; the code uses `mcmc.init_scale` (default 1.0) x the covariance.
 
 ## Tests
-`tests/test_inference_config.py`; full end-to-end only via `tests/test_dr1_tutorial.py` (`external_model`) or `scripts/data/data_sampler.py ... --test`.
+End-to-end only: `tests/test_dr1_tutorial.py` (DR1 chi2 + `from_results` round trip), `tests/test_forecast_truth.py` (both `external_model`) or `scripts/data/data_sampler.py ... --test`.

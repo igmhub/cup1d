@@ -19,4 +19,3 @@ Consumes saved results (`minimizer_results.npy`, `chain.npy`, `blobs.npy`, `lnpr
 - `zenodo_directory()` defaults to `data/zenodo` (published arrays); set `CUP1D_ZENODO_DIR` to test figure notebooks without overwriting them.
 - `p1d` diagnostics with several redshifts compute each z separately (per-z chi2 need not sum to the correlated total).
 - lya_interface imports `style.styled`, `primitives.plot_traces`, `minimizer.star.contour_delta_chi2` / `ellipse_offsets`: keep these names and signatures.
-- Tests: `tests/test_plotting.py` (Agg backend, small fixtures).

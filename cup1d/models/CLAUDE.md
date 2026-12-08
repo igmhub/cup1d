@@ -27,4 +27,3 @@
 - Adding a family: YAML (`n_<f>`, `<f>_ztype`, `<f>_otype`, `flat_priors`, `fiducial_values`, `fixed_values`) in BOTH defaults files, the model's `list_coeffs`, and a LaTeX label in `cup1d/utils/various_dicts.py::param_dict` (built for node indices 0-10 for IGM, 0-11 for metals); `Fitter.__init__` indexes `param_dict[name]` and raises `KeyError` for missing names.
 - IGM flat priors are NOT in the YAML: `IGM.set_priors` computes them from LaCE training histories (knobs `priors`, `prior_percentile`, `prior_margin`, `prior_slope_factor`, `tau_prior_rescalings`).
 - Kaiser options (`kaiser_dv_max_kms`, `kaiser_damping`) and `beta_*`/`sig_*` families matter only with `metal_model_type: Kaiser` (`cup1d/configuration/checks.py` warns otherwise).
-- Tests: `tests/test_external_p1d.py` (observation model order, Kaiser defaults), `tests/test_config_options.py`.

@@ -40,4 +40,4 @@
 - Resolution (`R_coeff_*`) is applied only if such names are in the parameter point (`models/observation.py`); with `syst_data_labels` set, other data sets get them stripped (`_dataset_params`). Groups of data sets sharing a fine grid get the contaminated P1D once, resolution per data set.
 - `_union_grid` and the rebinning grids are cached at first use; rebuild the `Likelihood` after changing data or `k_rebin_*` settings.
 - Data readers that do not pass `cov_stat` leave `cov_stat_P1D_kms == []`; `set_icov` indexes it per redshift.
-- Tests: `tests/test_dr1_tutorial.py` (regression, `external_model`), `tests/test_external_p1d.py`, `tests/test_shared_rebinning.py`, `tests/test_shared_checks.py`.
+- Tests: `tests/test_dr1_tutorial.py` (regression, `external_model`), `tests/test_forecast_truth.py`.

@@ -48,8 +48,7 @@ After explicitly installing compatible LaCE and (when needed) ForestFlow checkou
 
 ```bash
 python -m pip install -e ".[test]"
-pytest -q -m "not external_model"
-pytest -q -m external_model  # requires the configured external LaCE model bundle
+pytest -q  # both tests are external_model: they need the configured external LaCE model bundle
 ```
 
-`tests/test_dr1_tutorial.py` contains the baseline likelihood regression and interface checks. Run the external regression for forward-model/inference changes when assets are available. For documentation changes install `.[docs]` and run `make docs`. A full developer run is `make test`; inspect skips and asset requirements.
+`tests/test_dr1_tutorial.py` contains the DR1 baseline chi2 regression and the minimizer-results round trip; `tests/test_forecast_truth.py` checks that the lace_mpg forecast likelihood vanishes at its truth. Run the external regression for forward-model/inference changes when assets are available. For documentation changes install `.[docs]` and run `make docs`. A full developer run is `make test`; inspect skips and asset requirements.
