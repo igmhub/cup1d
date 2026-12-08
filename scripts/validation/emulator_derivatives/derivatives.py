@@ -11,9 +11,11 @@ every position. A smooth emulator has derivatives that change slowly along
 the line; a GP with a stationary kernel reverts to its mean far from the
 training points, so its derivatives shrink there.
 
-Delta2_p and n_p are set through the cosmology (As, ns solved at z = 3), as
-ForestFlow projects with the linear power of the cosmology; the IGM inputs
-are set directly.
+Delta2_p and n_p are set through the cosmology: As and ns are obtained from
+the target Delta2_p and n_p at z = 3 with LaCE's closed-form inverse of the
+primordial rescaling (``RescaledCosmology.primordial_for_linP_Mpc_params``,
+fixed background), and Delta2_p, n_p and the linear power ForestFlow projects
+are then recomputed from that cosmology; the IGM inputs are set directly.
 
     python scripts/validation/emulator_derivatives/derivatives.py \
         --emulators forest_mpg_gp lace_mpg --out $SCRATCH/emulator_derivatives
@@ -56,32 +58,21 @@ class Evaluator:
         self.theory = self.analysis.like.theory
         self.emulator = self.theory.emulator
         self.k = np.asarray(k_iMpc, dtype=float)
-        fid = self.theory.fid_cosmo["cosmo"].get_primordial_params()
-        self.As0, self.ns0 = fid["As"], fid["ns"]
         self.base_call = self.theory.get_emulator_calls([Z], like_params={}, return_dkms_diMpc=False)
 
-    def linear(self, As, ns):
-        call = self.theory.get_emulator_calls([Z], like_params={"As": As, "ns": ns},
-                                              return_dkms_diMpc=False)
-        return float(np.ravel(call["Delta2_p"])[0]), float(np.ravel(call["n_p"])[0])
-
     def solve_cosmology(self, delta2_p, n_p):
-        """As, ns giving (Delta2_p, n_p) at Z (Newton in ln As and ns)."""
-        lnA, ns = np.log(self.As0), self.ns0
-        for _ in range(12):
-            d0, n0 = self.linear(np.exp(lnA), ns)
-            res = np.array([np.log(d0 / delta2_p), n0 - n_p])
-            if np.max(np.abs(res)) < 1e-9:
-                break
-            h = 1e-4
-            dA = self.linear(np.exp(lnA + h), ns)
-            dn = self.linear(np.exp(lnA), ns + h)
-            jac = np.array([
-                [(np.log(dA[0]) - np.log(d0)) / h, (np.log(dn[0]) - np.log(d0)) / h],
-                [(dA[1] - n0) / h, (dn[1] - n0) / h],
-            ])
-            lnA, ns = np.array([lnA, ns]) - np.linalg.solve(jac, res)
-        return np.exp(lnA), ns
+        """As, ns giving (Delta2_p, n_p) at Z on the fiducial background.
+
+        Closed-form inverse of the LaCE primordial rescaling
+        (``RescaledCosmology.primordial_for_linP_Mpc_params``): only valid
+        for a fixed background, as here.
+        """
+        from lace.cosmo.rescale_cosmology import RescaledCosmology
+
+        params = RescaledCosmology.primordial_for_linP_Mpc_params(
+            self.theory.fid_cosmo["cosmo"], Z, self.theory.emu_kp_Mpc, delta2_p, n_p
+        )
+        return params["As"], params["ns"]
 
     def ln_p1d(self, points):
         """ln P1D for a list of input dicts (one per row)."""

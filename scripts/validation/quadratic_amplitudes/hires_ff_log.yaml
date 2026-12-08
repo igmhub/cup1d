@@ -1,0 +1,11 @@
+# DR1 + hires, ForestFlow: reference with log amplitudes (as configs/hires/hires_forestflow.yaml).
+data_label:
+  - DESIY1_QMLE3
+  - Karacayli2022
+kmax_ikms: 0.07
+emulator_label: forest_mpg_gp
+syst_data_labels:
+  - DESIY1_QMLE3
+hull_extend:
+  n_p: 0.08
+  Delta2_p: 0.2

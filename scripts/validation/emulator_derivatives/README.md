@@ -12,10 +12,12 @@ would shrink there and the emulator would stop responding to the parameters.
 python scripts/validation/emulator_derivatives/derivatives.py --out $SCRATCH/emulator_derivatives
 ```
 
-Delta2_p and n_p are always set through the cosmology: (As, ns) are solved so
-that the cosmology gives the target Delta2_p and n_p at z = 3, which also sets
-the linear power ForestFlow projects; mF, sigT_Mpc, gamma and kF_Mpc are set
-directly. Derivatives by central differences, d ln P / d ln Delta2_p for the
+Delta2_p and n_p are always set through the cosmology: As and ns come from
+the target Delta2_p and n_p at z = 3 with LaCE's closed-form inverse of the
+primordial rescaling (`RescaledCosmology.primordial_for_linP_Mpc_params`;
+valid because the background is fixed), and the emulator inputs and the linear
+power ForestFlow projects are recomputed from that cosmology; mF, sigT_Mpc,
+gamma and kF_Mpc are set directly. Derivatives by central differences, d ln P / d ln Delta2_p for the
 amplitude, k = 0.1-4 1/Mpc.
 
 Three tests:

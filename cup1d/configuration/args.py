@@ -48,6 +48,11 @@ def _has_synthetic_label(data_label):
     return any(is_synthetic_data_label(str(label)) for label in labels)
 
 
+# metal amplitudes whose tables (flat_priors, fiducial_values) are in
+# ln(amplitude); with otype: square their defaults are derived from them
+LOG_AMPLITUDE_FAMILIES = ("f_Lya_SiIII", "f_Lya_SiII", "f_SiIIa_SiIIb")
+
+
 class Args:
     """Analysis arguments resolved from CM2026 defaults and YAML overrides.
 
@@ -267,6 +272,16 @@ class Args:
         if otype not in ("const", "square"):
             return None
         defaults = section.get("const_otype_defaults", {}).get(name)
+        if otype == "square" and defaults is None and name in LOG_AMPLITUDE_FAMILIES:
+            # tables in ln(amplitude): amplitude = coefficient^2, so the
+            # coefficient is exp(ln_amplitude / 2); lower bound 0 (null)
+            log_priors = section["flat_priors"][name]
+            high = float(np.exp(log_priors[-1][1] / 2))
+            return {
+                "prior": [[-high, high]] * (len(log_priors) - 1) + [[0.0, high]],
+                "fiducial": float(np.exp(section["fiducial_values"][name] / 2)),
+                "fixed": 0.0,
+            }
         if defaults is None or otype == "const":
             return defaults
         # square: the coefficient is the square root of the linear amplitude

@@ -1,0 +1,16 @@
+# DR1 + hires, ForestFlow: quadratic HCD amplitudes (A = s^2, s >= 0).
+data_label:
+  - DESIY1_QMLE3
+  - Karacayli2022
+kmax_ikms: 0.07
+emulator_label: forest_mpg_gp
+syst_data_labels:
+  - DESIY1_QMLE3
+hull_extend:
+  n_p: 0.08
+  Delta2_p: 0.2
+fid_cont:
+  HCD_damp1_otype: square
+  HCD_damp2_otype: square
+  HCD_damp3_otype: square
+  HCD_damp4_otype: square
