@@ -112,8 +112,16 @@ cosmology, so walkers are evaluated one at a time). Pass ``vectorize=True`` or
 ``False`` to override it; the posterior is the same.
 
 Walkers start around the MLE unless ``pini`` is supplied, drawn from a
-Gaussian with 0.1 times the Gauss--Newton standard deviations of the fit when
-they are available. At the
+Gaussian with ``mcmc.init_scale`` (1) times the Gauss--Newton covariance of the
+fit, with the spread of each parameter capped at ``mcmc.init_max_sigma``
+(0.05 of its prior range, keeping the correlations), and redrawn until each
+walker lies inside the ``mcmc.init_region_prob`` (68%) region of the posterior
+about the best fit (2 Delta ln P below the chi2 quantile of ``ndim`` degrees of
+freedom). Without the Gauss--Newton covariance they start in a ball of width
+``mcmc.init_rms`` (0.01). The adaptive burn-in compares chunks of the first
+half of the chain with the second half. One run at a time may write a chain
+folder: ``scripts/data/data_sampler.py`` holds ``emcee_chain.lock`` while it
+samples and refuses to start if a live job holds it. At the
 end the sampler prints the integrated autocorrelation time (steps/tau should
 exceed 50), the acceptance fraction and the fraction of points outside the
 training hull. It writes ``chain.npy``, ``blobs.npy``, ``lnprob.npy``, and

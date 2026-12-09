@@ -1,6 +1,10 @@
 import argparse
+import json
 import os
+import socket
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 # os.environ["CUDA_VISIBLE_DEVICES"] = ""
@@ -417,10 +421,79 @@ def run_sampler_from_results(results, rank, test=False, overrides=None):
                f"in {analysis.fitter.save_directory}" if test else ""),
             flush=True,
         )
-    analysis.run_sampler()
+    lock = acquire_chain_lock(analysis.fitter.save_directory, rank)
+    try:
+        analysis.run_sampler()
+        if rank == 0:
+            chain_products(analysis)
+    finally:
+        if rank == 0 and lock is not None:
+            lock.unlink(missing_ok=True)
 
+
+LOCK_NAME = "emcee_chain.lock"
+
+
+def _lock_owner():
+    """Identity of this run: Slurm job (array task) if any, host and pid."""
+    job = os.environ.get("SLURM_JOB_ID")
+    if os.environ.get("SLURM_ARRAY_JOB_ID"):
+        job = f"{os.environ['SLURM_ARRAY_JOB_ID']}_{os.environ.get('SLURM_ARRAY_TASK_ID', '')}"
+    return {"job": job, "host": socket.gethostname(), "pid": os.getpid(),
+            "started": time.strftime("%Y-%m-%d %H:%M:%S")}
+
+
+def _owner_alive(owner):
+    """Whether the run that wrote a lock is still running."""
+    job = owner.get("job")
+    if job:
+        try:
+            state = subprocess.run(["squeue", "-h", "-j", job, "-o", "%T"], capture_output=True,
+                                   text=True, timeout=60).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return True  # cannot tell: assume alive, never risk two writers
+        return state != ""
+    if owner.get("host") == socket.gethostname():
+        try:
+            os.kill(int(owner["pid"]), 0)
+        except (OSError, ValueError, KeyError):
+            return False
+        return True
+    return True  # another host without Slurm: cannot tell
+
+
+def acquire_chain_lock(directory, rank):
+    """Refuse to sample if another live run writes this chain folder.
+
+    Two runs on the same ``emcee_chain.h5`` (e.g. a debug check still running
+    when the production job starts) would corrupt it. Rank 0 writes
+    ``emcee_chain.lock`` with the job, host and pid; a lock left by a run that
+    is no longer alive is replaced with a warning. Every rank exits if the
+    folder is in use.
+    """
+    path = Path(directory) / LOCK_NAME
+    message = None
     if rank == 0:
-        chain_products(analysis)
+        if path.exists():
+            try:
+                owner = json.loads(path.read_text())
+            except (OSError, ValueError):
+                owner = {}
+            if _owner_alive(owner):
+                message = (f"ERROR: {path} is held by a running job ({owner}); two runs would "
+                           "write the same emcee_chain.h5. Wait for it or cancel it; remove "
+                           "the lock only if that run is dead.")
+            else:
+                print(f"WARNING: replacing the stale lock {path} ({owner})", flush=True)
+        if message is None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(_lock_owner()))
+    message = MPI.COMM_WORLD.bcast(message, root=0)
+    if message is not None:
+        if rank == 0:
+            print(message, file=sys.stderr, flush=True)
+        sys.exit(1)
+    return path if rank == 0 else None
 
 
 if __name__ == "__main__":

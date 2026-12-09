@@ -333,7 +333,7 @@ class Accel2_P1D(BaseMockP1D):
     #             -1 - ii
     #         ]
 
-    def _load_p1d(self, theory, p1d_fname=None):
+    def _load_p1d_to_cov(self, theory, p1d_fname=None):
         """Interpolate ACCEL2 P1D onto the covariance reference layout.
 
         Parameters
@@ -422,7 +422,7 @@ class Accel2_P1D(BaseMockP1D):
             full_cov_stat_kms,
         )
 
-    def _load_p1d_to_cov(self, theory, p1d_fname=None):
+    def _load_p1d(self, theory, p1d_fname=None):
         """Map covariance sampling to the native ACCEL2 redshift grid.
 
         Parameters

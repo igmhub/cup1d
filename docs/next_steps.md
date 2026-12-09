@@ -1,0 +1,63 @@
+# Next steps
+
+Work to do next for the DESI DR1 + hires paper, in order: runs, checks,
+convergence. It is not a list of bugs (`problems.md`) or of agreed side
+studies (`remaining_tests.md`); the overall plan is `roadmap_dr1_hires.md`.
+Delete an item once done (record the result in the roadmap). Each results
+page in `docs/reports/` lists the next steps and open problems of its date.
+
+## Sampler mixing (blocks every long chain)
+
+- The 30000-step production chains (forecasts, mocks) all have
+  autocorrelation times of 1500-2400 steps for every one of the 53
+  parameters, acceptance 0.05-0.07, about 9 tau. emcee's default stretch move
+  mixes slowly at this dimension (square amplitudes are bounded at s >= 0, so
+  no sign bimodality). Do not run longer chains until a faster sampler is
+  chosen. Next: short test (same start, same steps) of emcee DE moves
+  (`DEMove` + `DESnookerMove`) against the stretch move on the DR1 + hires
+  forecast, comparing tau and acceptance; then, if needed, a Metropolis
+  sampler with the Gauss-Newton proposal (Cobaya, via lya_interface).
+
+## Forecasts (roadmap step 1)
+
+- ForestFlow, DR1 and DR1 + hires: 30000 steps done (job 62898471), not
+  converged (see above).
+- lace_mpg, DR1 (`DESIY1_QMLE3_mpgcen_lace_mpg_sq`): production job 62911140.
+
+## Mocks (roadmap step 2)
+
+DR1 + hires, forest_mpg_gp, `configs/mocks/run_mock_chains.sh`:
+- mpg_central, mpg_seed, nyx_central: 30000 steps done (jobs 62898961,
+  62899329, 62899708), not converged. nyx_seed: job 62900574 queued.
+- accel2: the mock had only 4 redshifts (loader bug, fixed 2026-12-09, see
+  `lessons_learned.md`). Redo IGM truth, 4000-realization covariance and
+  refit (running on a login node, log `$SCRATCH/accel2_redo_20261209.log`),
+  then a debug chain, then production. The old outputs are `*.4z_invalid`.
+- Ask for the run parameters of nyx_seed and nyx_central (problem #16).
+
+## Baseline fit (roadmap step 3)
+
+- New minimization with the current baseline (`configs/hires/hires_forestflow.yaml`:
+  square amplitudes, extended hull): chi2 791.70,
+  `$SCRATCH/baseline_20261208/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1`.
+  Debug chain (job 62899239) clean, but 34% of the points are outside the
+  training hull. Production waits for the sampler choice and a decision on
+  the hull.
+- chi2 check done (PTE 0.14, roadmap step 3). Follow-up: the DESI residuals
+  are +0.7 diagonal sigma at all k, allowed by the redshift-correlated
+  covariance. Check which covariance component allows it (systematics?)
+  before unblinding.
+
+## Variations (roadmap step 4)
+
+- Option to apply the DR1 variations on top of the hires baseline, then run
+  them.
+
+## Side studies
+
+- GP predictive variance vs leave-one-out error (`remaining_tests.md`). The
+  measured l1O errors are in ForestFlow
+  `data/covariance/l1O_cov_forest_mpg_gp.npy`. The 31 l1O GPs may exist on
+  the laptop: copy them to ForestFlow `data/gp_emulators/l1O_<sim>.pkl` here
+  after checking their ALPHA matches forest_mpg_gp (1e-4); otherwise retrain
+  (problem #4).

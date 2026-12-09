@@ -1250,7 +1250,8 @@ class Fitter(object):
             Redshifts forwarded to the selected log-probability callable.
         vectorize : bool, optional
             Batch the default likelihood across walkers.  When omitted, use
-            vectorization except for emulator labels containing ``'forest'``.
+            ``self.like.theory.emulator.batches`` (true for the LaCE GP,
+            false for ForestFlow).
         mpi_ensemble : {"single", "independent"}, optional
             With MPI: one ensemble whose walkers are evaluated by all ranks
             (rank 0 runs emcee and scatters each batch of walkers), or one

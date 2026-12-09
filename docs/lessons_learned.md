@@ -3,6 +3,28 @@
 Short, dated notes on what was tried, what was measured and what was decided,
 so that the same questions are not reopened. Newest first.
 
+## 2026-12-09 — ACCEL2 mocks were built on the snapshot redshifts
+
+`data_accel2.Accel2_P1D` had its two loaders' names swapped: `interp_to_cov=True`
+(set by the factory) kept the 6 native snapshots instead of interpolating the
+P1D in z to the data redshifts, so the DR1 + hires accel2 mock had 4 redshifts
+(2.6, 3.0, 3.6, 4.0) instead of 11. Its IGM truth, cosmic-variance covariance,
+minimizer fit and chains up to 2026-12-08 are invalid (kept as `*.4z_invalid`
+on $SCRATCH); the broad, drifting accel2 posterior came from this. Checked:
+mpg_central, mpg_seed, nyx_central and nyx_seed mocks have the 11 data
+redshifts and the data k bins (mpg drops the lowest-k DESI bin per z, which is
+below the box k_min: 678 vs 681 points).
+
+## 2026-12-08 — The minimizer stops in different minima on noiseless mocks
+
+On noiseless nyx_central with the cosmic-variance covariance, minimizer starts
+at the fiducial point and at the truth end in minima about 1 sigma apart in
+n_star, and the lowest chi2 is not always the one from the truth (DR1: chi2
+2.26 at n_star -1.23 sigma from the fiducial start, 4.55 at -0.14 sigma from the
+truth; DR1 + hires: 11.04 at -0.39 sigma vs 9.96 at -0.02 sigma). Decision: mock
+(and data) results are quoted from the chains, not from the minimizer; the
+minimizer only provides the chain start.
+
 ## 2026-12-07 — Quadratic amplitudes adopted for DR1 + hires
 
 HCD and metal amplitudes A = s^2 (`otype: square`): on DR1 + hires

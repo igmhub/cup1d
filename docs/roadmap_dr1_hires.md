@@ -68,9 +68,18 @@ Configs: `configs/mocks/<sim>/DESIY1_QMLE3__Karacayli2022_forest_mpg_gp.yaml`
 
 - [x] `forest_mpg_gp` sampler run: `DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1`
   (job 62776413). Best-fit chi2 792.5.
-- [ ] Check the baseline chi2 (number of data points, probability to exceed,
-  per-redshift and per-data-set contributions, residuals at high k). If good,
-  launch the production sampler.
+- [x] Check the baseline chi2 (2026-12-08, square amplitudes,
+  `$SCRATCH/quadratic_amplitudes/sq/.../chain_1`, `scripts/data/chi2_breakdown.py`):
+  chi2 791.70 for 802 points and 53 parameters (749 dof), PTE 0.14;
+  DESI 678.8 (681 points), hires 112.9 (121 points). No redshift block has a
+  PTE below 0.01; the lowest are DESI z = 3.6 (0.03) and hires z = 3.0 and
+  3.4 (0.04-0.05). No misfit at high k: the hires residuals in the last band
+  (k 0.05-0.07 s/km) average +0.08 sigma. The DESI residuals are
+  +0.6-0.8 diagonal sigma at every k < 0.035 s/km. The full covariance,
+  correlated across redshift, makes that cheap: its leading eigenmodes have
+  pulls below 1.2.
+- [ ] Launch the production sampler with square amplitudes and the new
+  walker initialization.
 - [ ] Converge the chain: chain_1 reached only 10.5 autocorrelation times
   (target 50); the slowest parameters are the HCD log amplitudes (`HCD_damp4_1`).
 

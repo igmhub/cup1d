@@ -8,7 +8,9 @@ def set_archive(training_set="Pedersen21"):
     ----------
     training_set : str, default="Pedersen21"
         ``"Pedersen21"`` or ``"Cabayol23"`` selects an MP-Gadget archive.
-        Any label containing ``"Nyx"`` selects a Nyx archive of that version.
+        Any label containing ``"Nyx"`` selects a Nyx archive of that version,
+        given as the file stem (``"models_Nyx_Sept2025_..."``) or as the LaCE
+        version (``"Sept2025_..."``).
 
     Returns
     -------
@@ -17,12 +19,15 @@ def set_archive(training_set="Pedersen21"):
 
     Raises
     ------
-    UnboundLocalError
+    ValueError
         If the label is neither an MPG set nor contains ``"Nyx"``. Callers
         should use :func:`cup1d.configuration.args.get_training_set`.
     """
     if "Nyx" in training_set:
-        archive = nyx_archive.NyxArchive(nyx_version=training_set)
-    elif training_set in ["Pedersen21", "Cabayol23"]:
-        archive = gadget_archive.GadgetArchive(postproc=training_set)
-    return archive
+        # NyxArchive prepends "models_Nyx_" to the version: strip it from a
+        # file-stem label, or the file becomes models_Nyx_models_Nyx_...hdf5
+        version = training_set.removeprefix("models_Nyx_")
+        return nyx_archive.NyxArchive(nyx_version=version)
+    if training_set in ["Pedersen21", "Cabayol23"]:
+        return gadget_archive.GadgetArchive(postproc=training_set)
+    raise ValueError(f"unknown training set {training_set!r}")

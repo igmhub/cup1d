@@ -102,7 +102,7 @@ shift, in brackets without it, smoothed mocks; $SCRATCH/mocks_ff_cv):
 
 | mock | DR1 | DR1+hires |
 |---|---|---|
-| nyx_central | -1.23 sigma (-2.4) | -0.39 sigma (-1.95) |
+| nyx_central | -1.23 sigma (-2.4) | -0.39 sigma (-1.95); -0.02 sigma from the truth start |
 | nyx_seed | +0.69 sigma (+2.32) | +0.68 sigma (+3.19) |
 | accel2 | +0.43 sigma (+1.10) | +0.22 sigma (+1.62) |
 
@@ -125,3 +125,30 @@ nonlinear response to the box modes. The archive alone cannot tell these
 apart: we need the run parameters of both boxes. Known archive errors:
 nyx_seed z = 3.8 is a copy of z = 3.6 (problem #13; replaced in the configs),
 and nyx_central z = 3.0 has a mean flux 1.3% off the smooth trend (#14).
+
+**Number of realizations (2026-12-08, `cv_convergence.py`, nyx_central
+DR1+hires).** The covariance has 2-3 modes: eigenvalues 1, 0.036, 0.002,
+then below 1e-4, because one noise-to-signal curve moves every redshift
+together. Two runs of 1000 realizations (seeds 0, 1) against one of 4000:
+
+| run | diagonal vs 4000 | leading eigenvalues vs 4000 | Delta chi2 of typical residuals | refit from the truth: Delta2_star, n_star |
+|---|---|---|---|---|
+| seed 0, 1000 | +4.5% mean | +5.9%, -7.0%, -1.7% | -0.002 of ~800 | +0.52, -0.02 sigma (chi2 9.96) |
+| seed 1, 1000 | -3.8% mean | -3.1%, +5.4%, -2.7% | +0.006 of ~800 | +0.63, +0.01 sigma (chi2 9.84) |
+
+1000 realizations give the mode amplitudes to about 5% (sqrt(2/N)). n_star
+moves by 0.03 sigma and Delta2_star by 0.11 sigma between independent sets,
+far below the missing coherent component (problem #16). Production uses 4000
+realizations (`$SCRATCH/cv_covariance_v3`, about 20 min each on a login
+node), which halves this.
+
+The minimizer start matters more, in both directions:
+- nyx_central DR1+hires: from the fiducial point chi2 11.04 (n_star -0.39
+  sigma); from the truth 9.96 (n_star -0.02 sigma).
+- nyx_central DR1: from the fiducial point chi2 2.26 (n_star -1.23 sigma);
+  from the truth 4.55 (n_star -0.14 sigma).
+
+So the minimizer stops in different shallow minima about 1 sigma apart in
+n_star, and the lowest chi2 is not always reached from the truth. With
+noiseless mocks a chi2 difference of 1-2 is a real difference between
+minima. The chains, not the minimizer, give the mock result.
