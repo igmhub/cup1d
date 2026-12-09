@@ -107,9 +107,10 @@ cosmology (`cosmo`, `cosmo_74`, `cosmo_mnu_varh`, `cosmo_low_3sig`,
 the high-resolution data, hires alone vs DESI alone, resolution nuisance on/off
 and its node count.
 
-- [ ] Variations are defined on top of `cm2026_base.yaml` (DR1). Add a way to
-  apply them on top of the hires baseline (e.g. a base-YAML option in
-  `Args.from_variation` / `data_sampler.py`), then generate the hires set.
+- [x] Variations on top of the hires baseline: `base_config` in a YAML
+  (`Args.from_yaml`); the set is `configs/hires/variations/`
+  (`scripts/configs/generate_hires_variations.py`). The
+  resolution-node-count variation is left out for now.
 - [ ] Run all variations (minimizer, then sampler).
 
 ## 5. Unblinding criteria

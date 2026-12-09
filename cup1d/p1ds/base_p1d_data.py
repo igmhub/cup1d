@@ -42,7 +42,9 @@ def _drop_zbins(
     P1Dsmooth_kms : sequence of ndarray, optional
         Optional smooth P1D prediction associated with each measurement.
     cov_stat : sequence of ndarray, optional
-        Optional statistical covariance blocks.
+        Optional statistical covariance blocks. When omitted, ``cov_in`` is
+        used (the whole covariance counts as statistical); likewise
+        ``full_cov_stat_kms`` defaults to ``full_cov_kms``.
     kmin_in, kmax_in : sequence of ndarray, optional
         Lower and upper wavenumber-bin edges.  When omitted, they are inferred
         from the spacing of each retained grid.
@@ -58,6 +60,13 @@ def _drop_zbins(
     # k_in center of the kbin
     # kmin_in starting of the kbin
     # kmax_in ending of the kbin
+
+    # A reader without a statistical covariance: treat its whole covariance as
+    # statistical (no systematic part), so error inflation and mocks still work.
+    if cov_stat is None or len(cov_stat) == 0:
+        cov_stat = cov_in
+    if full_cov_stat_kms is None and full_cov_kms is not None:
+        full_cov_stat_kms = full_cov_kms
 
     z_in = np.array(z_in)
     ind = np.argwhere((z_in >= z_min) & (z_in <= z_max))[:, 0]

@@ -370,7 +370,10 @@ class Args:
         ----------
         filename : str or pathlib.Path
             YAML override file. Its resolved absolute path is retained as
-            ``config_path`` on the returned object.
+            ``config_path`` on the returned object. A top-level
+            ``base_config`` key names another YAML (relative to this file)
+            whose overrides are applied first, so that a variation only lists
+            what it changes (e.g. ``configs/hires/variations``); bases chain.
         verbose : bool, default=True
             Print resolved default and user-provided values.
         synthetic : bool, optional
@@ -389,9 +392,7 @@ class Args:
             Fully resolved analysis arguments with ``config_loader="yaml"``.
         """
 
-        from cup1d.configuration.loader import read_config
-
-        overrides = read_config(filename)
+        overrides = _read_with_base(filename)
         overrides = _merge_overrides(overrides, options)
         if synthetic is None:
             synthetic = _has_synthetic_label(overrides.get("data_label"))
@@ -514,6 +515,43 @@ class Args:
         args.config_path = str(variation_path.resolve())
         args.config_loader = "variation"
         return args
+
+
+def _read_with_base(filename, _seen=None):
+    """Read a YAML override file, first applying the one named by ``base_config``.
+
+    Parameters
+    ----------
+    filename : str or pathlib.Path
+        YAML file. Its optional top-level ``base_config`` is a YAML path,
+        absolute or relative to this file's directory; that file is read the
+        same way (bases chain) and this file's values are merged on top.
+
+    Returns
+    -------
+    dict
+        Merged overrides, without ``base_config``.
+
+    Raises
+    ------
+    ValueError
+        If the chain of bases contains a cycle.
+    """
+    from cup1d.configuration.loader import read_config
+
+    path = Path(filename).expanduser().resolve()
+    seen = set() if _seen is None else _seen
+    if path in seen:
+        raise ValueError(f"base_config cycle through {path}")
+    seen.add(path)
+    config = read_config(path)
+    base = config.pop("base_config", None)
+    if base is None:
+        return config
+    base_path = Path(base).expanduser()
+    if not base_path.is_absolute():
+        base_path = path.parent / base_path
+    return _merge_overrides(_read_with_base(base_path, seen), config)
 
 
 def _merge_overrides(base, updates):

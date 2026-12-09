@@ -3,6 +3,43 @@
 Short, dated notes on what was tried, what was measured and what was decided,
 so that the same questions are not reopened. Newest first.
 
+## 2026-12-09 — With the DR1 contaminant truth the n_star shift is small
+
+`scripts/validation/hcd_boundary/predict_shift.py` predicts the prior-volume
+shift from a best fit alone (Laplace approximation in the amplitudes A, where
+the model is linear: Gauss-Newton Hessian, n_star = n_true + beta.(A - A_true),
+<A> from sampling the 14 amplitudes under the prior on A >= 0; ~5 min).
+Validated on the DR1 + hires null-truth forecast (30000-step chain): flat A
++3.06 vs +3.12 sigma, flat s (square) +2.06 vs +1.72, flat log A +1.32 vs
++0.72 (ESS 46); absolute shifts and widths are ~1.5-2x too large, so it is
+semi-quantitative. With the DR1 best-fit metals and HCD as truth it predicts
+for square amplitudes +0.76 sigma (DR1) and +0.25 sigma (DR1 + hires); for log
+amplitudes -1.4 and -2.1 sigma (the log prior pulls the weak amplitudes to 0,
+n_star low: the sign of the real DR1 log chain, median 0.6 sigma below its
+best fit); for flat A +2.1 and +1.6. The debug chains (4000 steps, acceptance
+0.13, not converged) give +0.2 sigma (DR1) and +0.2-0.3 sigma (DR1 + hires).
+The null-truth bias is thus mostly a feature of a truth the data exclude;
+square amplitudes are the least biased option for a realistic truth. The
++0.25 sigma is partly a cancellation and depends on the true amplitudes
+(scaling them x0.5 / x1 / x2: DR1 + hires +0.81 / +0.24 / -0.01 sigma, DR1
++1.28 / +0.78 / +0.19; flat A +2.2 / +1.5 / +1.0). Per amplitude (DR1 + hires,
+x1): amplitudes at zero push n_star up (sub-DLA z = 2.2 +0.20, small DLA
++0.11 / +0.13, sub-DLA z = 4.2 +0.05), amplitudes measured at 0.3-1 sigma pull
+it down through the A^-1/2 weight of square amplitudes (LLS -0.06 / -0.04,
+large DLA -0.08 / -0.04, SiIIa-SiIIb -0.05). Metals contribute < 0.05 sigma in
+total (f_Lya_SiIII is measured at 11 sigma; its large beta per unit A is
+irrelevant). On the real DR1 + hires baseline fit (blinded,
+`$SCRATCH/baseline_20261208`, square amplitudes) the predicted shift of the
+n_star marginal from the best fit is +0.15 sigma (flat A +1.27, log A -1.69);
+the amplitudes at zero (sub-DLA z = 2.2 +0.31, large DLA z = 4.2 +0.22) are
+offset by those measured at 0.4-1 sigma (small DLA -0.10 / -0.23, LLS, SiIIa-
+SiIIb). The baseline debug chain (4000 steps, not converged) has the marginal
+0.2-0.3 sigma below the best fit: both at the <= 0.3 sigma level. Square
+amplitudes keep the prior-volume effect on n_star small for these data.
+A noiseless forecast with these best-fit contaminants as truth gives the same
+prediction (+0.12 sigma square, +1.37 flat A, -2.08 log A).
+The tool can be run on every data fit to flag projection effects.
+
 ## 2026-12-09 — All four HCD classes are needed; real data show no second minimum
 
 Dropping the sub-DLA and DLA terms (only LLS, HCD_damp1, free) is not an
