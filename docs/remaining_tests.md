@@ -4,15 +4,6 @@ Tests and side studies agreed but not done yet. Move an item to
 `docs/lessons_learned.md` (what was measured and decided) when it is done;
 put the scripts in `scripts/validation/<topic>/`.
 
-## Emulator error estimate vs leave-one-out (lace_mpg)
-
-Done for forest_mpg_gp (`lessons_learned.md`, 2026-12-09: the GP predictive
-variance is not calibrated, the l1O covariance stays). Still open: the same check
-for lace_mpg (its GP predicts P1D directly, so the per-output problem of the
-Arinyo GP does not apply). If the position-dependent idea is taken up: rescale
-the l1O covariance by sigma_GP(x) / sigma_ref and keep `include_logdet` on,
-otherwise the chain is pulled to where the errors are large.
-
 ## GP extrapolation with a linear mean
 
 The derivative test (`scripts/validation/emulator_derivatives/`) shows the
