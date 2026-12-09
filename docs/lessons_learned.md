@@ -3,6 +3,21 @@
 Short, dated notes on what was tried, what was measured and what was decided,
 so that the same questions are not reopened. Newest first.
 
+## 2026-12-09 — The forest_mpg_gp predictive variance is not a calibrated error
+
+`scripts/validation/gp_variance/` (notebook `gp_variance_vs_l1o.py`, the 31 l1O
+GPs). In transformed Arinyo space the GP gives one sigma for all 8 outputs
+(shared kernel), but their l1O errors differ by 20x: std of error / sigma is
+0.12 for `bias` and 0.65-2.5 for the others (q2 2.5). Propagated to P1D
+(30 sims x 11 z, the set behind cup1d's l1O covariance), the GP sigma is 7-9%,
+flat in k, against an actual l1O error of 1.3-2.3%: 4-5x too large, dominated
+by the `bias` step (P1D ~ bias^2). Per-output rescaling leaves it 2-3x too
+large, because the parameter errors are correlated and cancel in P1D. The GP
+sigma does rank which simulations are hard (Spearman 0.75 in parameters, 0.77
+in P1D). Decision: keep the l1O covariance; the GP variance cannot replace it.
+A position-dependent rescaling of the l1O covariance by the GP sigma is
+possible but not adopted.
+
 ## 2026-12-09 — With the DR1 contaminant truth the n_star shift is small
 
 `scripts/validation/hcd_boundary/predict_shift.py` predicts the prior-volume

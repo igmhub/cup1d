@@ -4,23 +4,14 @@ Tests and side studies agreed but not done yet. Move an item to
 `docs/lessons_learned.md` (what was measured and decided) when it is done;
 put the scripts in `scripts/validation/<topic>/`.
 
-## Emulator error estimate vs leave-one-out (ForestFlow, and lace_mpg)
+## Emulator error estimate vs leave-one-out (lace_mpg)
 
-Question: should the emulator covariance depend on the position in parameter
-space (the GP predictive variance) instead of the default leave-one-out (l1O)
-error used today?
-
-1. First check that the GP variance is a good error estimate: in the l1O
-   runs, compare the GP predicted variance of each left-out simulation with
-   its actual l1O error (distribution of error / predicted sigma: should be
-   ~N(0, 1), also as a function of the distance to the training centre).
-2. Only if it is calibrated, compare its size across parameter space with
-   the l1O error, and consider a position-dependent emulator covariance.
-3. Caveat: a covariance that grows away from the centre lowers chi2 and the
-   ln det term competes; keep `include_logdet` on in that case, otherwise
-   the chain is pulled to where the errors are large.
-
-Related: ForestFlow's l1O loader bug (reported by an agent, not fixed).
+Done for forest_mpg_gp (`lessons_learned.md`, 2026-12-09: the GP predictive
+variance is not calibrated, the l1O covariance stays). Still open: the same check
+for lace_mpg (its GP predicts P1D directly, so the per-output problem of the
+Arinyo GP does not apply). If the position-dependent idea is taken up: rescale
+the l1O covariance by sigma_GP(x) / sigma_ref and keep `include_logdet` on,
+otherwise the chain is pulled to where the errors are large.
 
 ## GP extrapolation with a linear mean
 

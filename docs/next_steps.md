@@ -87,10 +87,3 @@ DR1 + hires, forest_mpg_gp, `configs/mocks/run_mock_chains.sh`:
 - Chain products (`data_sampler.py --stage sample/plot`): add the best-fit
   P1D of the highest-lnP chain sample (now made by hand from
   `MinimizerPlotter` with `fitter.mle_cube` set to that sample).
-
-## Side studies
-
-- GP predictive variance vs leave-one-out error (`remaining_tests.md`): the
-  31 l1O GPs are now in ForestFlow `data/gp_emulators/l1O_<sim>.pkl` and the
-  measured l1O errors in `data/covariance/l1O_cov_forest_mpg_gp.npy`; run the
-  comparison (the cINN l1O bundles are not needed for now).
