@@ -43,3 +43,7 @@ fid_cont:
   HCD_damp4: 0.0
   HCD_const: 0.0
 out_folder: ./forecast_DESIY1_QMLE3/global_opt/mpgcen_forest_mpg_gp_sq
+# Training hull extended as the DR1 + hires baseline (configs/hires).
+hull_extend:
+  n_p: 0.08
+  Delta2_p: 0.2

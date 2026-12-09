@@ -8,17 +8,22 @@ page in `docs/reports/` lists the next steps and open problems of its date.
 
 ## n_star bias from the HCD boundary (absolute priority; blocks every chain)
 
-- All long chains are biased high in n_star by 1.4-1.8 sigma, driven by the
-  8 HCD amplitudes at their A >= 0 boundary (`lessons_learned.md`,
-  2026-12-09). No debug or production chains until it is solved.
-- Choose the fix (options: HCD amplitudes linear with a prior symmetric about
-  zero; analytic marginalization of the linear HCD amplitudes with a Gaussian
-  prior, `scripts/validation/hcd_analytic_marg/`; fewer HCD parameters), then
-  test it on the noiseless DR1 + hires forecast: the posterior must be
-  centred on the truth.
+- Null-truth long chains are biased high in n_star by 1.4-1.8 sigma, driven by
+  the 8 HCD amplitudes at their A >= 0 boundary (`lessons_learned.md`,
+  2026-12-09). Dropping HCD classes is ruled out (same file).
+- Running: the bias with a realistic truth. Noiseless forecasts with the DR1
+  best-fit metals and HCD as truth, full model, square amplitudes, DR1 and
+  DR1 + hires (`configs/forecasts/run_hcd_dr1cont_chain.sh`, outputs
+  `$SCRATCH/forecasts_hcdtest/sq_dr1cont_*`): minimizers recover the truth;
+  debug chains (array 62917387) running; then production (30000 steps, ask
+  first). The verdict needs production: the drift appeared after ~10000 steps.
+- Then decide: shift < ~0.3 sigma: keep the model and report the null-truth
+  shift as a prior-volume effect. Otherwise: physical priors per HCD class, a
+  column-density-distribution model tying the classes, or an ITEM-like choice
+  of prior bounds tested on mocks (arXiv:2405.00261); compare square and log
+  amplitudes on the same truth by importance reweighting.
 - Then sampler mixing: the stretch move has tau ~1500 steps for all 53
-  parameters (acceptance 0.05-0.07). Analytic marginalization removes 8 of
-  them; then compare emcee DE moves with the stretch move.
+  parameters (acceptance 0.05-0.07); compare emcee DE moves with the stretch move.
 
 ## Forecasts (roadmap step 1)
 

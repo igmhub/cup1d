@@ -3,6 +3,32 @@
 Short, dated notes on what was tried, what was measured and what was decided,
 so that the same questions are not reopened. Newest first.
 
+## 2026-12-09 — All four HCD classes are needed; real data show no second minimum
+
+Dropping the sub-DLA and DLA terms (only LLS, HCD_damp1, free) is not an
+option. Noiseless DR1 forecast whose metal and HCD truth is the DR1 best fit
+(`data/ics/DESIY1_QMLE3_lace_mpg_ic_global.npy`, matching Table D2 of
+arXiv:2601.21432): the full model recovers the truth (chi2 0, n_star exact),
+the LLS-only model ends at chi2 37 (30 with the extended hull) and shifts
+n_star by -0.048 (+0.039 with the extended hull), i.e. ~2-3 sigma, with a sign
+set by details. The data can tell the classes apart at ~5-6 sigma combined,
+as in the DR1 paper (strong n_star shift when LLS and sub-DLAs are dropped).
+Configs: `scripts/validation/hcd_boundary/make_dr1cont_configs.py`.
+The n_star bias of null-truth tests is therefore measured next with the DR1
+contaminant truth (full model), the case that matters for the data.
+Minimizer multimodality (2026-12-08 entry) on real data: in the 20500-step
+DR1 and DR1 + hires chains (log amplitudes, cup1d 51330ce) no sample beats the
+minimizer start (Delta(-2 lnP) <= 0.02, same n_star), so no sign of a second,
+better minimum there; the noiseless-mock minima are shallow (chi2 differences
+of ~1-2), plausibly along the same flat HCD-n_star directions (not checked).
+Literature (2026-12-09 reading of arXiv:2607.02498, 2507.20991, 2412.03503,
+2405.00261): Jeffreys priors, non-flat volume measures and nuisance
+orthogonalization reduce projection effects for unbounded nuisances; none
+treats a parameter whose truth is at a physical bound (2507.20991 excludes it
+explicitly). Only ITEM priors (2405.00261) choose bounded uniform priors, by
+bias/coverage tests on mocks. For an amplitude entering linearly the Jeffreys
+prior is flat in A, the worst of our options (+3.1 sigma in null tests).
+
 ## 2026-12-09 — n_star is biased high by the HCD amplitude boundary
 
 Every 30000-step chain (noiseless forecasts DR1 and DR1 + hires, mpg_central,
@@ -20,6 +46,12 @@ n_star -2.284 (truth -2.297). The data are concerned too: in the DR1 + hires
 baseline fit only HCD_damp1 is detected (s = 0.45 +- 0.11); the other HCD
 amplitudes are within 1-2 sigma of zero (HCD_damp2_0 and HCD_damp4_1 at
 s ~ 0.01). `scripts/validation/hcd_boundary/`.
+The size of the shift is set by the prior on A (importance reweighting of the
+DR1 + hires forecast): flat in A +3.1 sigma, flat in s (A = s^2, current)
++1.7 sigma, flat in log A (DR1 paper) about +0.7 sigma or less. A
+reparametrization with a flat prior is a choice of prior and only moves the
+shift; the log prior hides it in null mocks by favouring A ~ 0, which pulls
+weakly detected amplitudes of the data to zero.
 
 ## 2026-12-09 — ACCEL2 mocks were built on the snapshot redshifts
 
