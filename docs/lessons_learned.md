@@ -3,6 +3,24 @@
 Short, dated notes on what was tried, what was measured and what was decided,
 so that the same questions are not reopened. Newest first.
 
+## 2026-12-09 — n_star is biased high by the HCD amplitude boundary
+
+Every 30000-step chain (noiseless forecasts DR1 and DR1 + hires, mpg_central,
+mpg_seed and nyx_central mocks, all with null contaminants as truth) ends with
+n_star 1.4-1.8 sigma above the truth; the debug chains (4500 steps) had not
+moved there yet. Regressing n_star on the 14 square amplitudes A = s^2 over
+the second half of each chain: the 8 HCD amplitudes shift n_star by +1.7 to
++2.0 sigma (each 0.2-0.4 sigma), the 6 metal amplitudes by < 0.1 sigma, and
+the prediction at A = 0 is within 0.4 sigma of the truth. Cause: the truth
+puts the HCD amplitudes at the prior edge A >= 0, so their marginal posteriors
+sit at A > 0, and each is positively correlated with n_star (HCD adds
+large-scale power, compensated by a bluer slope). A projection effect, not a
+failure of the fit: the highest-lnP sample of the DR1 + hires forecast is at
+n_star -2.284 (truth -2.297). The data are concerned too: in the DR1 + hires
+baseline fit only HCD_damp1 is detected (s = 0.45 +- 0.11); the other HCD
+amplitudes are within 1-2 sigma of zero (HCD_damp2_0 and HCD_damp4_1 at
+s ~ 0.01). `scripts/validation/hcd_boundary/`.
+
 ## 2026-12-09 — ACCEL2 mocks were built on the snapshot redshifts
 
 `data_accel2.Accel2_P1D` had its two loaders' names swapped: `interp_to_cov=True`

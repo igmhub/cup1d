@@ -32,6 +32,10 @@ class PosteriorPlotter:
         cup1d contaminant model (metal and HCD figures).
     syst_znodes : mapping, optional
         Systematics family (e.g. ``"R_coeff"``) to its node redshifts.
+    igm_znodes : mapping, optional
+        IGM quantity (``mF``, ``T0``, ...) to the redshifts of its parameter
+        nodes; the IGM histories are then drawn as node intervals and drawn
+        curves (see :func:`histories.draw_node_posterior`).
     z_range : tuple of float, default=(2.2, 4.2)
         Redshift range of the IGM histories.
     k_range : tuple of float, default=(1e-3, 0.04)
@@ -60,7 +64,7 @@ class PosteriorPlotter:
     def __init__(self, samples, out_folder, igm=None, contaminants=None, syst_znodes=None,
                  z_range=(2.2, 4.2), k_range=(1e-3, 0.04), dkms_diMpc=None, best_fit=None,
                  n_model_samples=4000, seed=0, fontsize=16, formats=("png", "pdf"), log=print,
-                 reference=None, truth=None, star_truth=None):
+                 reference=None, truth=None, star_truth=None, igm_znodes=None):
         self.samples = samples
         self.truth = truth
         self.star_truth = star_truth
@@ -70,6 +74,7 @@ class PosteriorPlotter:
         self.igm = igm
         self.contaminants = contaminants
         self.syst_znodes = syst_znodes or {}
+        self.igm_znodes = igm_znodes or {}
         self.z_range = z_range
         self.k_range = k_range
         self.dkms_diMpc = dkms_diMpc
@@ -113,6 +118,10 @@ class PosteriorPlotter:
                   if name.endswith("_znodes")}
         kwargs.setdefault("z_range", (float(min(data.z)), float(max(data.z))))
         kwargs.setdefault("syst_znodes", znodes)
+        from cup1d.postprocessing.fit.igm import NODE_KEYS
+
+        fid_igm = getattr(analysis.args, "fid_igm", {}) or {}
+        kwargs.setdefault("igm_znodes", {q: fid_igm[key] for q, key in NODE_KEYS.items() if key in fid_igm})
         if "truth" not in kwargs:
             truth, notes = histories.mock_igm_truth(data)
             for note in notes:
@@ -235,7 +244,7 @@ class PosteriorPlotter:
         fig = histories.plot_igm_histories(bands, z, best_fit=best, dr1=dr1, truth=self.truth,
                                            literature=self.truth is None,
                                            label=self.samples.label or "This work",
-                                           fontsize=self.fontsize)
+                                           fontsize=self.fontsize, nodes=self.igm_znodes or None)
         return self.save(fig, "igm_histories")
 
     def _k_grid(self, n_k=300):

@@ -6,29 +6,31 @@ studies (`remaining_tests.md`); the overall plan is `roadmap_dr1_hires.md`.
 Delete an item once done (record the result in the roadmap). Each results
 page in `docs/reports/` lists the next steps and open problems of its date.
 
-## Sampler mixing (blocks every long chain)
+## n_star bias from the HCD boundary (absolute priority; blocks every chain)
 
-- The 30000-step production chains (forecasts, mocks) all have
-  autocorrelation times of 1500-2400 steps for every one of the 53
-  parameters, acceptance 0.05-0.07, about 9 tau. emcee's default stretch move
-  mixes slowly at this dimension (square amplitudes are bounded at s >= 0, so
-  no sign bimodality). Do not run longer chains until a faster sampler is
-  chosen. Next: short test (same start, same steps) of emcee DE moves
-  (`DEMove` + `DESnookerMove`) against the stretch move on the DR1 + hires
-  forecast, comparing tau and acceptance; then, if needed, a Metropolis
-  sampler with the Gauss-Newton proposal (Cobaya, via lya_interface).
+- All long chains are biased high in n_star by 1.4-1.8 sigma, driven by the
+  8 HCD amplitudes at their A >= 0 boundary (`lessons_learned.md`,
+  2026-12-09). No debug or production chains until it is solved.
+- Choose the fix (options: HCD amplitudes linear with a prior symmetric about
+  zero; analytic marginalization of the linear HCD amplitudes with a Gaussian
+  prior, `scripts/validation/hcd_analytic_marg/`; fewer HCD parameters), then
+  test it on the noiseless DR1 + hires forecast: the posterior must be
+  centred on the truth.
+- Then sampler mixing: the stretch move has tau ~1500 steps for all 53
+  parameters (acceptance 0.05-0.07). Analytic marginalization removes 8 of
+  them; then compare emcee DE moves with the stretch move.
 
 ## Forecasts (roadmap step 1)
 
 - ForestFlow, DR1 and DR1 + hires: 30000 steps done (job 62898471), not
   converged (see above).
-- lace_mpg, DR1 (`DESIY1_QMLE3_mpgcen_lace_mpg_sq`): production job 62911140.
+- lace_mpg, DR1 (`DESIY1_QMLE3_mpgcen_lace_mpg_sq`): production cancelled (job 62911140) until the n_star bias is solved.
 
 ## Mocks (roadmap step 2)
 
 DR1 + hires, forest_mpg_gp, `configs/mocks/run_mock_chains.sh`:
 - mpg_central, mpg_seed, nyx_central: 30000 steps done (jobs 62898961,
-  62899329, 62899708), not converged. nyx_seed: job 62900574 queued.
+  62899329, 62899708), not converged. nyx_seed: production cancelled after it started (job 62900574; partial chain).
 - accel2: the mock had only 4 redshifts (loader bug, fixed 2026-12-09, see
   `lessons_learned.md`). Redo IGM truth, 4000-realization covariance and
   refit (running on a login node, log `$SCRATCH/accel2_redo_20261209.log`),

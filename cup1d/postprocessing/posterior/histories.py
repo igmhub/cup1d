@@ -226,12 +226,60 @@ def draw_truth(ax, quantity, truth, label="Truth"):
             ax.plot(np.asarray(truth["z"])[keep], values[keep], "C3:o", alpha=0.8, label=label)
 
 
+def draw_node_posterior(ax, z, samples, z_nodes, weights=None, n_curves=60, seed=0,
+                        color="C0", label=None):
+    """Posterior of a node-interpolated history: drawn curves, median, node intervals.
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        Target axes.
+    z : array_like, shape (nz,)
+        Redshifts of ``samples``.
+    samples : array_like, shape (n, nz)
+        Histories of posterior samples.
+    z_nodes : array_like
+        Redshifts of the parameter nodes; those outside ``z`` are skipped.
+    weights : array_like, shape (n,), optional
+        Sample weights (resampled to unit weights).
+    n_curves : int, default=60
+        Number of drawn histories.
+    seed : int, default=0
+        Seed of the draws.
+    color : str, default="C0"
+        Colour.
+    label : str, optional
+        Legend label (of the node error bars).
+    """
+    z = np.asarray(z, dtype=float)
+    samples = np.asarray(samples, dtype=float)
+    rng = np.random.default_rng(seed)
+    if weights is not None:
+        w = np.asarray(weights, dtype=float)
+        samples = samples[rng.choice(len(samples), size=len(samples), p=w / w.sum())]
+    pick = rng.choice(len(samples), size=min(n_curves, len(samples)), replace=False)
+    for row in samples[pick]:
+        ax.plot(z, row, color=color, alpha=0.12, lw=0.8)
+    ax.plot(z, np.median(samples, axis=0), color=color, lw=2)
+    z_nodes = np.asarray(z_nodes, dtype=float)
+    z_nodes = z_nodes[(z_nodes >= z.min() - 1e-9) & (z_nodes <= z.max() + 1e-9)]
+    if len(z_nodes) == 0:
+        return
+    at_nodes = np.stack([np.interp(z_nodes, z, row) for row in samples])
+    q = np.percentile(at_nodes, [2.5, 16, 50, 84, 97.5], axis=0)
+    ax.errorbar(z_nodes, q[2], yerr=[q[2] - q[0], q[4] - q[2]], fmt="none", ecolor=color,
+                elinewidth=1.2, alpha=0.5, capsize=3)
+    ax.errorbar(z_nodes, q[2], yerr=[q[2] - q[1], q[3] - q[2]], fmt="o", color=color, ms=6,
+                elinewidth=2.5, capsize=0, label=label)
+
+
 def plot_igm_histories(histories, z, weights=None, best_fit=None, dr1=None,
                        quantities=("mF", "T0", "gamma", "kF_kms"), literature=True,
                        label="This work", fontsize=16, layout="grid",
                        levels=((0.16, 0.84), (0.025, 0.975)), best_fit_label="Best fit",
                        best_fit_nodes=None, prior_envelope=None, prior_label="Fiducial",
-                       training=None, truth=None, extra=None, ylims=None, title=None):
+                       training=None, truth=None, extra=None, ylims=None, title=None,
+                       nodes=None, n_curves=60, seed=0):
     """Plot IGM histories: posterior bands and any of the overlays.
 
     Parameters
@@ -280,6 +328,17 @@ def plot_igm_histories(histories, z, weights=None, best_fit=None, dr1=None,
         ``{quantity: (low, high)}``.
     title : str, optional
         Figure title.
+    nodes : mapping, optional
+        ``{quantity: z_nodes}``. For these quantities the posterior is drawn
+        as ``n_curves`` histories drawn from ``histories``, their median, and
+        the 68 and 95 per cent intervals at the nodes (error bars), instead
+        of bands: between nodes a history is an interpolation of the node
+        values, so pointwise bands narrow there although the data do not
+        constrain it better.
+    n_curves : int, default=60
+        Number of drawn histories with ``nodes``.
+    seed : int, default=0
+        Seed of the drawn histories.
 
     Returns
     -------
@@ -316,7 +375,10 @@ def plot_igm_histories(histories, z, weights=None, best_fit=None, dr1=None,
             draw_truth(ax, quantity, truth)
         if training is not None:
             draw_training_cloud(ax, quantity, training)
-        if histories is not None:
+        if histories is not None and nodes is not None and quantity in nodes:
+            draw_node_posterior(ax, z, histories[quantity], nodes[quantity], weights=weights,
+                                n_curves=n_curves, seed=seed, label=label)
+        elif histories is not None:
             draw_band(ax, z, histories[quantity], weights=weights, color="C0", levels=levels,
                       alphas=(0.5, 0.2), label=label)
         if best_fit is not None:
