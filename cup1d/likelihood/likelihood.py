@@ -1558,10 +1558,11 @@ class Likelihood(object):
             training hull. See :meth:`predict_batch` (one point is a batch of
             one).
         """
-        like_params = (
-            {} if parameters is None
-            else parameter_space.values_from_point(self.free_params, parameters)
-        )
+        # omitted values (or the whole point) take the fiducial values of the free parameters:
+        # predict_batch needs one column per free parameter to form a batch of one
+        point = dict(self.free_params)
+        point.update(parameters or {})
+        like_params = parameter_space.values_from_point(self.free_params, point)
         columns = {name: np.array([value], dtype=float) for name, value in like_params.items()}
         predictions, valid, blobs, emu_params = self.predict_batch(
             columns, remove=remove, apply_hull=apply_hull, return_emu_params=True)
