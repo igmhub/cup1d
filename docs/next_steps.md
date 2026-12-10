@@ -57,7 +57,8 @@ minimizers in `$SCRATCH/mocks_dr1cont_ictc`.
   minimizer run.
 - **forest_mpg_gp beyond k ≈ 4/Mpc** (2026-12-10): 2–6% below the MPG simulations, inside the hires
   range (mpg_18 +1.7σ with hires, 0 without). Retune the Arinyo fits / emulator to smaller scales, or
-  cut the hires data near 4/Mpc.
+  cut the hires data near 4/Mpc. The IGM parameters (pressure, thermal broadening) do not absorb it: the
+  hope was that they would.
 - **IGM truth of the MPG hypercube mocks**: χ² at the truth 160–470 (mpg_central 12) while the minimum
   reaches 1–3; check whether the 4-node IGM truth matches the snapshot IGM.
 - Old production chains of the uncontaminated mocks (`configs/mocks/run_mock_chains.sh`, jobs
