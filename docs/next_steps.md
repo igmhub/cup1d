@@ -20,10 +20,7 @@ page in `docs/reports/` lists the next steps and open problems of its date.
 - **Why some MPG/Nyx boxes fail** (2026-12-10, `scripts/validation/mock_failures/`): emulator-exact mocks recover
   Delta2_star within 0.7 sigma (lessons_learned); the production chains decide the rest. Delta2_star profiles and
   DR1-only fits: not needed (decision 2026-12-10).
-- **Least-squares minimizer in cup1d** (2026-12-10): default `minimizer.method: least_squares`, then a Nelder-Mead
-  check (`check_nelder_mead`). It stops at the hull wall (`scripts/validation/minimizer_lsq/lsq_restarts.py`: mpg_reio
-  from the default start ends at -2lnP 7.68 against the wall, restarts do not move it, Nelder-Mead slides along the
-  wall to 5.23; without the wall 3.21, outside the hull). Next: decide how to make the wall smooth for least squares.
+
 
 DR1-contaminant mocks (`scripts/validation/mocks_dr1cont/`), DR1 + hires, forest_mpg_gp; shifts in
 the forecast posterior σ (σ(Δ²★) 0.0428, σ(n★) 0.0390). **No IC correction from 2026-12-10**

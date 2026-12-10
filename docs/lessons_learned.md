@@ -480,6 +480,8 @@ quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
   its end does the same. Without the wall it converges properly (optimality 2e-3) to 3.21 outside the hull. The
   constrained minimum is on the hull boundary, where Nelder-Mead slides along the wall (5.23 after 11k calls,
   450 s). Tolerances are not the issue: the hard wall is not differentiable.
+  Decision (2026-12-10): keep the hard wall and the Nelder-Mead check after least squares (default); no smooth
+  penalty.
 
 ## Emulator accuracy on the MPG mocks at small scales (2026-12-10)
 
