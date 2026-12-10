@@ -3,6 +3,15 @@
 Short, dated notes on what was tried, what was measured and what was decided,
 so that the same questions are not reopened. Newest first.
 
+## 2026-12-10 — ACCEL2 truth: ours is right, the archive's star values are not
+
+ACCEL2 (arXiv:2407.04473, Sec. 2.2: "Planck 2016: Ωb=0.0487, Ωm=0.31, H0=67.5, ns=0.96, σ8=0.83",
+the same for all six frontier boxes) and the CGAN boxes (Jacobus et al. 2023) share this cosmology.
+LaCE `_accel2` gives Δ²★ 0.3588, n★ −2.3057; the archive's CGAN entries agree (0.3589, −2.3058),
+but its ACCEL2 entry has 0.3531, −2.3001 and no ns/Ωb attributes. Those values correspond to
+roughly ns 0.9645, σ8 0.82 (0.3531, −2.3012): the archive's ACCEL2 star attributes were computed
+with other parameters. Keep our truth; do not use the archive's ACCEL2 star values.
+
 ## 2026-12-10 — Mock misses: the injected contaminants, not the emulator or the smoothing
 
 DR1-only noiseless mocks, minimizer, shifts in DR1 widths (0.0528 / 0.0436);
