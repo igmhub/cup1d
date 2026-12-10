@@ -6,6 +6,7 @@ from lace.cosmo.parameters import COSMOLOGY_PARAMETERS, THETA_PARAMETERS
 from lace.cosmo import cosmology
 from lace.cosmo import rescale_cosmology
 
+from cup1d.theory.resolution_correction import resolution_factor
 from cup1d.likelihood.parameter import make_parameter
 from cup1d.emulator.hull import TrainingDomain
 from cup1d.utils.utils import is_number_string
@@ -53,6 +54,7 @@ class Theory:
         cosmo_prior_nsigma=None,
         cosmo_prior_expansion=COSMO_PRIOR_EXPANSION,
         nrun_prior_half_width=NRUN_PRIOR_HALF_WIDTH,
+        resolution_correction=None,
     ):
         """Initialize theory components and emulator training metadata.
 
@@ -119,6 +121,8 @@ class Theory:
         self.cosmo_prior_nsigma = cosmo_prior_nsigma
         self.cosmo_prior_expansion = float(cosmo_prior_expansion)
         self.nrun_prior_half_width = float(nrun_prior_half_width)
+        # multiply the emulated P1D by exp[S(k, z)] (cup1d.theory.resolution_correction)
+        self.resolution_correction = resolution_correction or None
 
         if emulator is None:
             raise ValueError("Emulator not specified")
@@ -876,8 +880,15 @@ class Theory:
             # change of the background reaches the linear power too
             cosmologies = [self.get_cosmology(row(like_params, index)) for index in range(n_batch)]
         if "Si_kaiser" in getattr(self.model_cont, "metal_models", {}):
-            return self.emulator.p1d_and_metal_moments_Mpc(zs, k_iMpc, emu_call, cosmologies)
-        return self.emulator.p1d_Mpc(zs, k_iMpc, emu_call, cosmologies=cosmologies), None
+            p1d, moments = self.emulator.p1d_and_metal_moments_Mpc(zs, k_iMpc, emu_call, cosmologies)
+        else:
+            p1d, moments = self.emulator.p1d_Mpc(zs, k_iMpc, emu_call, cosmologies=cosmologies), None
+        if self.resolution_correction:
+            factor = resolution_factor(np.asarray(k_iMpc), zs, self.resolution_correction)
+            p1d = p1d * factor
+            if moments is not None:
+                moments = {name: value * factor for name, value in moments.items()}
+        return p1d, moments
 
     def get_parameters(self):
         """Return all theory, IGM, contamination, and systematic parameters.

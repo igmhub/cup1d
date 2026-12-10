@@ -63,3 +63,20 @@ def ratio(sim_a, sim_b, edges):
                 for i in range(3)]
         out[z] = (kc, pa / pb, np.nanstd(axes, axis=0) / np.sqrt(3))
     return out
+
+
+def match_mean_flux(k, r, z, kfit=(0.1, 0.5), source="mpg"):
+    """Mean-flux shift x = ln(F̄_a / F̄_b) that best explains ln(r) on kfit with the P1D
+    response of ``mean_flux_response`` (mpg_central rescalings, z clipped to 2.0-4.5);
+    returns x and r divided by the response, i.e. P_a / P_b at the mean flux of b."""
+    from mean_flux_response import load
+    resp = load()
+    zs, a, b = resp[f"z_{source}"], resp[f"a_{source}"], resp[f"b_{source}"]
+    zc = float(np.clip(z, zs[0], zs[-1]))
+    acol = np.interp(np.log(k), np.log(resp["k"]), [np.interp(zc, zs, a[:, i]) for i in range(len(resp["k"]))])
+    bcol = np.interp(np.log(k), np.log(resp["k"]), [np.interp(zc, zs, b[:, i]) for i in range(len(resp["k"]))])
+    sel = (k > kfit[0]) & (k < kfit[1]) & np.isfinite(r)
+    xs = np.linspace(-0.3, 0.3, 6001)
+    cost = [np.sum((np.log(r[sel]) - acol[sel] * x - bcol[sel] * x ** 2) ** 2) for x in xs]
+    x = xs[int(np.argmin(cost))]
+    return x, r / np.exp(acol * x + bcol * x ** 2)

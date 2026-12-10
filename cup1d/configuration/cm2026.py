@@ -53,7 +53,7 @@ _CONFIG_GROUPS = (
             "seed_noise",
         ),
     ),
-    ("Emulator", ("emulator_label", "projection")),
+    ("Emulator", ("emulator_label", "projection", "emu_resolution_correction")),
     (
         "Cosmology",
         ("fid_cosmo_label", "z_star", "kp_kms", "fix_cosmo", "vary_alphas", "cobaya_H0_domain",

@@ -87,3 +87,36 @@ for pair, r in ratios.items():
         sel = (k > 0.5) & (k < 5)
         print(f"{pair[0] + '/' + pair[1]:22s} {z:4.1f}  " + "  ".join(f"{v:+6.2f}%" for v in vals)
               + f"   {100 * (np.nanmean(rr[sel]) - 1):+6.2f}%")
+
+# %% [markdown]
+# ## At a common mean flux
+#
+# As in the resolution notebook: fit the mean-flux shift on 0.1 < k < 0.5/Mpc with the
+# mpg_central response and divide it out. The box changes the large scales too, so this
+# removes any flat offset, whatever its origin; what is left is the k-dependence.
+
+# %%
+from accel2_grid import match_mean_flux
+
+print(f"{'pair':22s} {'z':>4s} {'F_a/F_b-1':>9s}  " + "  ".join(f"k={k:<4}" for k in probe))
+fig, axes = plt.subplots(2, 3, figsize=(15, 8), sharex=True, sharey=True)
+axes = axes.ravel()
+for pair, r in ratios.items():
+    for z, (k, rr, e) in r.items():
+        x, rm = match_mean_flux(k, rr, z)
+        vals = [100 * (rm[np.argmin(np.abs(np.log(k / kp)))] - 1) for kp in probe]
+        print(f"{pair[0] + '/' + pair[1]:22s} {z:4.1f} {100 * (np.exp(x) - 1):+8.2f}%  " + "  ".join(f"{v:+6.2f}%" for v in vals))
+        ax = axes[zs.index(z)]
+        ax.errorbar(k, rm, e, fmt=".-", ms=3, lw=0.8, color=colors[pair], label=f"{pair[0]} / {pair[1]}")
+for ax, z in zip(axes, zs):
+    ax.axvline(K_DESI_MAX, color="0.6", ls=":", lw=1)
+    ax.axvline(K_HIRES_MAX, color="0.6", ls=":", lw=1)
+    ax.axvspan(0.1, 0.5, color="0.9", zorder=0)
+    ax.axhline(1, color="0.5", lw=0.5)
+    ax.set_xscale("log")
+    ax.set_title(f"z = {z}", fontsize=10)
+axes[0].set_ylim(0.9, 1.1)
+axes[0].legend(fontsize=7)
+fig.suptitle("ACCEL2: P1D ratio at fixed resolution, different box, at a common mean flux")
+fig.tight_layout()
+fig.savefig("accel2_boxsize_matched.png", dpi=110)

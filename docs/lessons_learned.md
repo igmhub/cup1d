@@ -330,3 +330,32 @@ quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
   native ratio with that step raised its chi2 at the IGM truth from 42 to 300. An earlier
   matched-mF attempt that interpolated between rescalings with different T0 and gamma was
   erratic: not usable.
+
+## Emulator resolution correction from ACCEL2 does not help the Nyx mocks (2026-12-10)
+
+- ACCEL2 frontier grid (grid code, single-fluid IC): at a common mean flux, P(52 kpc/h) /
+  P(26 kpc/h) is −6% (k = 1/Mpc), −12% (2), −18% (3.5) at z = 3, growing with z; box size is
+  a ≤ 0.6% effect at r50 (L160/L320). A smooth model of ln[P(r25)/P(r50)] (logistic in ln k
+  plus k², coefficients quadratic in ln(1 + z)) fits to 0.2-0.3% rms, under both readings of
+  the large scales (each run at its own mean flux, or both at the paper's mean flux with an
+  amplitude term). Coded as `emu_resolution_correction` (default null).
+- Applied to the MPG emulator, it makes nyx_central (IC-corrected) fit worse everywhere: IGM-only
+  fit at the true cosmology χ² 56.8 → 364 (own mean flux) or 109 (same mean flux); minimizer
+  χ² 4.6 → 20.2 or 10.8, Δ²★ −2.0 → −2.1 or −1.1 σ, n★ +0.5 → −1.1 or +0.1 σ. At the recorded
+  IGM the MPG emulator is not short of small-scale power relative to Nyx: a grid-code
+  resolution ratio is not the SPH (MP-Gadget) deficit. Not adopted.
+- nyx_seed (same code, resolution, IC; other phases) recovers the cosmology with the IC
+  correction alone (Δ²★ −0.19, n★ −0.01 σ, Δχ² 0.15 for fixing it), accel2 within ~1σ
+  (+0.95, +0.84). The nyx_central shift (−2.0σ, Δχ² 6.6) is not a code or resolution effect,
+  which would hit nyx_seed alike: its realization differs from the emulator's prediction in a
+  way the Gaussian cosmic-variance covariance does not allow (problem 16), and the free
+  contaminants take that difference (next item).
+- With the contaminants fixed at the truth (no resolution correction), nyx_central recovers the
+  cosmology: Δ²★ −0.21, n★ −0.49 σ at χ² 20.5 (the MPG leave-one-out maximum is 20.4). With them
+  free, χ² 4.6 and Δ²★ −2.0 σ: the contaminants absorb the emulator-mock mismatch and drag
+  Δ²★ with them. With the resolution correction and fixed contaminants the shifts change sign
+  (Δ²★ +1.6 to +2.2, n★ −1.7 to −1.8 σ) at χ² 30-35.
+- The Gauss–Newton σ of a single-box minimizer, with the box's cosmic variance, is smaller
+  than the forecast σ (σ(Δ²★) 0.034-0.054 vs 0.043; σ(n★) 0.024-0.028 vs 0.039): curvature at
+  the minimum underestimates the width with this many bounded nuisance parameters, so it is not
+  a better yardstick. Forecasts with the box's cosmic variance added are run for that.

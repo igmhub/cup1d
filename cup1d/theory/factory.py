@@ -100,6 +100,7 @@ def set_theory(
         cosmo_prior_nsigma=getattr(args, "cosmo_prior_nsigma", None),
         cosmo_prior_expansion=args.cosmo_prior_expansion,
         nrun_prior_half_width=args.nrun_prior_half_width,
+        resolution_correction=getattr(args, "emu_resolution_correction", None),
     )
     theory.set_fid_cosmo(np.unique(zs), cosmo_label=cosmo_label)
 

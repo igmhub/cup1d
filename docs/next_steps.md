@@ -8,47 +8,41 @@ page in `docs/reports/` lists the next steps and open problems of its date.
 
 ## Mocks (roadmap step 2)
 
+DR1-contaminant mocks (`scripts/validation/mocks_dr1cont/`), DR1 + hires, forest_mpg_gp; shifts in
+the forecast posterior σ (σ(Δ²★) 0.0428, σ(n★) 0.0390). Nyx and ACCEL2 mocks are multiplied by
+the Nyx team's IC correction C (`mock_ic_correction: nyx_team`), single boxes carry their cosmic
+variance, IGM truths fitted on DR1 + hires at the simulation's cosmology (`$SCRATCH/igm_truth_ictc`),
+minimizers in `$SCRATCH/mocks_dr1cont_ictc`.
 
-- **Single-fluid initial conditions of Nyx and ACCEL2** (2026-12-09): the mocks are now
-  multiplied by the Nyx team's C (two-fluid / single-fluid at fixed IGM, 2-4.5% lower;
-  `mock_ic_correction: nyx_team`, `scripts/validation/nyx_ic_correction/`). Every earlier Nyx and
-  ACCEL2 result (IGM truths, minimizers, debug chains, the native-ratio test truths in
-  `$SCRATCH/igm_truth_ic`) used uncorrected or wrongly corrected mocks: refit the IGM truth of
-  nyx_central (then nyx_seed and accel2) at the recorded mean flux, then free, and rerun their
-  minimizers from it.
-- DR1-contaminant mocks (`scripts/validation/mocks_dr1cont/`), shifts in the
-  forecast posterior sigma (DR1 + hires, DR1 truth: sigma(Delta2_star) 0.0428,
-  sigma(n_star) 0.0390; IGM per z in
-  `$SCRATCH/mocks_dr1cont_check/forecast_igm_sigma.npz`):
-  - mpg_central, mpg_seed: minimizers and debug chains pass (n_star within
-    0.1 sigma). Next: production chains (`run_chains.sh --array=0-1`).
-  - Single boxes refitted from IGM truths fitted on DR1 + hires at the
-    simulation's cosmology (4 nodes enough: chi2 flat beyond 3-4 nodes on
-    nyx_central), `$SCRATCH/mocks_dr1cont_simtruth`: nyx_seed passes
-    (-0.24, +0.08 sigma; debug chain job 62929065); nyx_central fails
-    (Delta2_star -1.43, n_star +0.86 sigma; IGM and z > 3 HCD absorb it);
-    accel2 fails (+1.25, +1.03) with its truth at the edge of the training
-    hull (null-mock truth chi2 91). Next: decide how to read nyx_central and
-    accel2 (emulator mismatch vs model), e.g. Delta chi2 at fixed cosmology
-    from the new truth.
-
-DR1 + hires, forest_mpg_gp, `configs/mocks/run_mock_chains.sh`:
-- mpg_central, mpg_seed, nyx_central: 30000 steps done (jobs 62898961,
-  62899329, 62899708), not converged. nyx_seed: production cancelled after it started (job 62900574; partial chain).
-- accel2: the mock had only 4 redshifts (loader bug, fixed 2026-12-09, see
-  `lessons_learned.md`); its corrected inputs are ready and it is rebuilt
-  with contaminants like the others. The old outputs are `*.4z_invalid`.
-
-- **Forecasts with the cosmic variance of a single box** (2026-12-09): the forecast σ, used
-  to judge mock shifts, ignore that the Nyx and ACCEL2 boxes carry cosmic variance. Run
-  forecasts with the cosmic-variance covariance of nyx_central, nyx_seed and accel2 added
-  (`$SCRATCH/cv_covariance_v3_dr1cont`), to see how it changes σ(Δ²★) and σ(n★) and the
-  shift predicted from the minimizer.
-- **Resolution and box size of the training simulations** (2026-12-09): first look with the
-  ACCEL2 frontier grid in `scripts/validation/accel2_convergence/` (box: +1–2% per halving,
-  smooth; resolution: −10 to −30% at k = 2–5/Mpc and not converged, mixed with mean-flux
-  differences). Next: the mean flux of each snapshot, to compare at a common mean flux;
-  then decide whether a correction or an extra error term is needed for the LaCE boxes.
+- mpg_central, mpg_seed: minimizers and debug chains pass (n★ within 0.1σ). Next: production
+  chains (`run_chains.sh --array=0-1`), once approved.
+- Single boxes, IC-corrected minimizers (2026-12-10): nyx_seed passes (−0.19, −0.01σ; Δχ² 0.15
+  for fixing the cosmology), accel2 within ~1σ (+0.95, +0.84; Δχ² 2.3), nyx_central fails
+  (−2.02, +0.48; Δχ² 6.65), but passes with the contaminants fixed at the truth (−0.21, −0.49;
+  χ² 20.5 vs 4.6): its contaminants absorb the emulator-mock mismatch. Debug chain of nyx_central
+  done (job 62938433). Next: find which contaminant parameters take the mismatch (free them one
+  family at a time), and whether the one-node contaminant model avoids it. Next: chains of
+  nyx_seed and accel2 from the IC-corrected minimizers (debug first), once approved.
+- **Forecasts with the cosmic variance of a single box** (2026-12-10): DR1 + hires forecast with
+  nyx_central's cosmic-variance covariance ×1 and ×4 (`scripts/validation/cosmic_variance/forecast_cv/`,
+  debug chains job 62951142), and with the emulator σ doubled (production chain job 62951366,
+  no cosmic variance). Next: check the debug chains, then their production chains; compare
+  σ(Δ²★), σ(n★) with the forecast and re-express the single-box shifts.
+- **Emulator resolution correction** (2026-12-10, `scripts/validation/resolution_correction/`):
+  fitted on ACCEL2 r50/r25, it makes nyx_central worse (χ² ×2-10), so it is not adopted
+  (`emu_resolution_correction: null`). Nothing more to run unless the SPH mocks below show a
+  resolution signal.
+- **Mocks from other simulations** (2026-12-10), to test the emulator without the Nyx-specific
+  issues (recorded IGM outside the MPG training hull, resolution, code):
+  - Sherwood (`Sherwood_2048_40` in the Nyx archive: P-Gadget3 SPH like MP-Gadget, 40 Mpc/h,
+    2048^3): mock, IGM truth, minimizer.
+  - ACCEL2 l320_r50 (52 kpc/h, close to the MPG 59 kpc/h by box / particles, and the largest box
+    at that resolution): needs no resolution correction in principle. The frontier grid has only
+    P1D (`/global/cfs/cdirs/desicollab/users/jjchaves/p1d/accel2/frontier_grid/`), so the IGM
+    truth must be fitted; single-fluid IC, so the IC correction stays on.
+- Old production chains of the uncontaminated mocks (`configs/mocks/run_mock_chains.sh`, jobs
+  62898961, 62899329, 62899708, partial 62900574) are superseded by the DR1-contaminant mocks;
+  kept for reference only.
 
 ## Baseline fit (roadmap step 3)
 

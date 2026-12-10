@@ -92,6 +92,11 @@ projection:
   # k_perp: quadrature in ln k_perp, simpson or gauss_legendre.
   method: simpson
 
+# Resolution correction of the emulated P1D: null (none) or accel2_r50_r25 (multiply by
+# P1D(26 kpc/h) / P1D(52 kpc/h) of two ACCEL2 boxes at a common mean flux; see
+# cup1d/theory/resolution_correction.py).
+emu_resolution_correction: null
+
 ## Cosmology
 # Fiducial cosmology used by the likelihood model.
 fid_cosmo_label: Planck18_wonu
