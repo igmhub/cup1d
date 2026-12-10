@@ -3,6 +3,19 @@
 Short, dated notes on what was tried, what was measured and what was decided,
 so that the same questions are not reopened. Newest first.
 
+## 2026-12-10 — The Nyx IC correction biases Nyx mocks: not applied any more
+
+nyx_central, DR1, production setup (DR1 contaminants, cosmic variance), minimizers:
+Δ²★ / n★ shift with the nyx_team IC correction → without: lace_mpg −0.59σ / +0.43σ → +0.05σ /
+−0.18σ; forest_mpg_gp −1.67σ (−0.8σ from other starts) / … → −0.21σ / +0.40σ. The IGM-only χ² at
+the true cosmology and contaminants barely changes (lace 17.7 → 17.5, forest 16.4 → 14.3): the
+correction's k-shape (2–4%, falling between k ≈ 0.003 and 0.01 s/km, growing with z) is what both
+emulators leave as residual, and once the IGM and contaminants are free it goes into Δ²★. The
+correction itself is measured right (nyx_3 / nyx_3_ic at the same mean flux lies on the Nyx team's
+C), so the single- vs two-fluid difference of Nyx is not the Nyx vs MP-Gadget difference the
+emulators see. Decision: `mock_ic_correction: null` by default
+(`scripts/validation/mocks_dr1cont/plot_igm_only_residuals.py`, report 2026-12-10_ic_correction).
+
 ## 2026-12-10 — ACCEL2 truth: ours is right, the archive's star values are not
 
 ACCEL2 (arXiv:2407.04473, Sec. 2.2: "Planck 2016: Ωb=0.0487, Ωm=0.31, H0=67.5, ns=0.96, σ8=0.83",

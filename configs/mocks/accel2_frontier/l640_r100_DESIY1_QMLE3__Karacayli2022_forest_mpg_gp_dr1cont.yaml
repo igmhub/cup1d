@@ -1,0 +1,6 @@
+# ACCEL2 frontier box l640_r100 as a DR1 + hires mock: the ACCEL2 DR1-contaminant mock with the simulation
+# P1D replaced by that of l640_r100 (scripts/validation/accel2_convergence/make_frontier_mocks.py).
+# l160_r25 is the archive ACCEL2 run itself (control). No cosmic-variance covariance.
+base_config: ../accel2/DESIY1_QMLE3__Karacayli2022_forest_mpg_gp_dr1cont.yaml
+mock_p1d_file: /pscratch/sd/j/jjchaves/accel2_frontier/l640_r100.npz
+out_folder: ./mock_accel2_frontier_l640_r100/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp

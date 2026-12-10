@@ -269,8 +269,9 @@ mock_average_sims: null
 # cup1d.p1ds.synthetic.single_fluid_ic: nyx_team (multiplied by the Nyx team's C,
 # two-fluid / single-fluid at fixed IGM; for truths at the recorded mean flux),
 # native_plateau / native_logistic (ratio at each run's own mean flux; only with a
-# two-fluid mean flux), or false (none).
-mock_ic_correction: nyx_team
+# two-fluid mean flux), or null (none). Off since 2026-12-10: with it, Nyx mocks are biased
+# against the MPG-trained emulators, without it they are not (docs/lessons_learned.md).
+mock_ic_correction: null
 # Dataset used to construct synthetic-data covariance.
 synth_cov_label: Chabanier2019
 # Whether random noise is added to synthetic data.

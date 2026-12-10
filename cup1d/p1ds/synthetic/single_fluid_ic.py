@@ -4,7 +4,8 @@ All Nyx simulations and ACCEL2 were started with single-fluid initial conditions
 (baryons and dark matter with the same transfer function); MP-Gadget, the training
 set of the emulators (and the right choice for observations), uses two-fluid initial
 conditions. ``single_fluid_ic_ratio`` gives P1D(single-fluid) / P1D(two-fluid);
-Nyx and ACCEL2 mocks are divided by it (``mock_ic_correction``), so that they
+Nyx and ACCEL2 mocks are divided by it only if ``mock_ic_correction`` is set (off by
+default since 2026-12-10: it biases Nyx mocks against the MPG emulators), so that they
 correspond to two-fluid initial conditions, as the emulator. Measured on the pair
 nyx_3 / nyx_3_ic (same phases; ``scripts/validation/nyx_ic_correction/nyx_ic_ratio.py``).
 Forms (``FORMS``):

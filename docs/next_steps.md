@@ -9,8 +9,8 @@ page in `docs/reports/` lists the next steps and open problems of its date.
 ## Mocks (roadmap step 2)
 
 DR1-contaminant mocks (`scripts/validation/mocks_dr1cont/`), DR1 + hires, forest_mpg_gp; shifts in
-the forecast posterior σ (σ(Δ²★) 0.0428, σ(n★) 0.0390). Nyx and ACCEL2 mocks are multiplied by
-the Nyx team's IC correction C (`mock_ic_correction: nyx_team`), single boxes carry their cosmic
+the forecast posterior σ (σ(Δ²★) 0.0428, σ(n★) 0.0390). **No IC correction from 2026-12-10**
+(`mock_ic_correction: null` by default; results below marked IC-corrected used `nyx_team`), single boxes carry their cosmic
 variance, IGM truths fitted on DR1 + hires at the simulation's cosmology (`$SCRATCH/igm_truth_ictc`),
 minimizers in `$SCRATCH/mocks_dr1cont_ictc`.
 
@@ -40,7 +40,11 @@ minimizers in `$SCRATCH/mocks_dr1cont_ictc`.
   - ACCEL2 l320_r50 (52 kpc/h, close to the MPG 59 kpc/h by box / particles, and the largest box
     at that resolution): needs no resolution correction in principle. The frontier grid has only
     P1D (`/global/cfs/cdirs/desicollab/users/jjchaves/p1d/accel2/frontier_grid/`), so the IGM
-    truth must be fitted; single-fluid IC, so the IC correction stays on.
+    truth must be fitted. Frontier minimizers (all 5 boxes, no IC correction) running 2026-12-10.
+- **Redo without the IC correction** (2026-12-10 decision): the Nyx/ACCEL2 inputs made with it, i.e.
+  the cosmic-variance covariances (`cv_covariance_v3_dr1cont`, computed on IC-corrected mocks), the
+  IGM truths fitted on IC-corrected mocks (`igm_truth_ictc`), the IC-corrected start points, and
+  the single-box minimizers (nyx_central, nyx_seed, accel2) in `$SCRATCH/mocks_dr1cont_ictc`.
 - **What the single-box Δ²★ misses may be** (2026-12-10; resolution ruled out, see lessons_learned):
   1. Box-to-box scatter missing from the covariance: nyx_central and nyx_seed (same cosmology and IGM,
      other seed) differ by 1.8σ in Δ²★ (−2.02 vs −0.19), while the Gaussian CV covariance barely widens

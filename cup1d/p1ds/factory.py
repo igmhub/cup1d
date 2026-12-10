@@ -410,7 +410,7 @@ def set_p1d(args, data_label, archive=None, theory=None):
 
         mock_options = {}
         from cup1d.p1ds.synthetic.single_fluid_ic import has_single_fluid_ic
-        ic_form = getattr(args, "mock_ic_correction", "nyx_team")
+        ic_form = getattr(args, "mock_ic_correction", None)  # off by default (2026-12-10)
         if ic_form and has_single_fluid_ic(sim_label):
             mock_options["single_fluid_ic"] = ic_form
             print(f"mock {sim_label}: corrected from single- to two-fluid initial conditions ({ic_form})")
