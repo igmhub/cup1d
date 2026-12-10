@@ -94,7 +94,10 @@ def main():
         print(f"emulator resolution correction: {arguments.emu_resolution_correction}", flush=True)
     args = Args.from_yaml(arguments.config, verbose=False, path_out=arguments.path_out,
                           out_folder=None, extra_cov_file=extra, **igm_override)
-    if arguments.igm_truth is None and not arguments.start_truth:
+    # any start or held parameter needs the explicit setup below (they were ignored before 2026-12-10)
+    custom = (arguments.igm_truth or arguments.start_truth or arguments.start_results or arguments.fix_cosmo
+              or arguments.fix_cont or arguments.perturb is not None)
+    if not custom:
         analysis = minimize(args, rank=0)
     else:
         import json

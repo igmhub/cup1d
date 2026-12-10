@@ -1569,6 +1569,12 @@ class Fitter(object):
             return False
         production = sampler.iteration - burn_in
         tau = np.asarray(sampler.get_autocorr_time(discard=burn_in, thin=self.thin, tol=0))
+        if not np.isfinite(tau).any():
+            # emcee can return NaN for every parameter (seen at step 16000 of mpg_seed,
+            # 2026-12-10): no estimate this time, keep sampling
+            self.print(f"step {sampler.iteration}: burn-in {burn_in}, autocorrelation time not finite, check skipped")
+            settings["previous"] = None
+            return False
         previous, settings["previous"] = settings["previous"], tau
         worst = int(np.nanargmax(tau))
         ratio = production / tau[worst]

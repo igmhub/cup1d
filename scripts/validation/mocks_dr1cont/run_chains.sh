@@ -20,7 +20,7 @@
 #SBATCH --array=0-4
 
 source $HOME/miniconda3/bin/activate lace
-mocks=(mpg_central mpg_seed nyx_central nyx_seed accel2)
+mocks=(mpg_central mpg_seed nyx_central nyx_seed accel2 sherwood)
 N_STEPS=${N_STEPS:-30000}
 sim=${mocks[$SLURM_ARRAY_TASK_ID]}
 ROOT=${ROOT:-mocks_dr1cont}
