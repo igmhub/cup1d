@@ -39,6 +39,17 @@ DR1 + hires, forest_mpg_gp, `configs/mocks/run_mock_chains.sh`:
   `lessons_learned.md`); its corrected inputs are ready and it is rebuilt
   with contaminants like the others. The old outputs are `*.4z_invalid`.
 
+- **Forecasts with the cosmic variance of a single box** (2026-12-09): the forecast σ, used
+  to judge mock shifts, ignore that the Nyx and ACCEL2 boxes carry cosmic variance. Run
+  forecasts with the cosmic-variance covariance of nyx_central, nyx_seed and accel2 added
+  (`$SCRATCH/cv_covariance_v3_dr1cont`), to see how it changes σ(Δ²★) and σ(n★) and the
+  shift predicted from the minimizer.
+- **Resolution and box size of the training simulations** (2026-12-09): first look with the
+  ACCEL2 frontier grid in `scripts/validation/accel2_convergence/` (box: +1–2% per halving,
+  smooth; resolution: −10 to −30% at k = 2–5/Mpc and not converged, mixed with mean-flux
+  differences). Next: the mean flux of each snapshot, to compare at a common mean flux;
+  then decide whether a correction or an extra error term is needed for the LaCE boxes.
+
 ## Baseline fit (roadmap step 3)
 
 - New minimization with the current baseline (`configs/hires/hires_forestflow.yaml`:
