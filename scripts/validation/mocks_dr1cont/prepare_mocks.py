@@ -37,7 +37,7 @@ except ImportError:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from make_sim_configs import NYX, MPG
 SIMS += NYX + MPG
-SINGLE_BOX = {"nyx_central", "nyx_seed", "accel2", "sherwood"} | set(NYX)
+SINGLE_BOX = {"nyx_central", "nyx_seed", "accel2", "sherwood"} | set(NYX) | {"nyx_3_noic"}
 ONLY = os.environ.get("MOCKS_ONLY", "").split(",") if os.environ.get("MOCKS_ONLY") else None
 BASE = "DESIY1_QMLE3__Karacayli2022_forest_mpg_gp"
 CV_IN = Path(os.path.expandvars(os.environ.get("CV_IN", "$SCRATCH/cv_covariance_v3")))
@@ -54,7 +54,7 @@ def build(path):
 
 def main():
     CV_OUT.mkdir(parents=True, exist_ok=True)
-    for sim in (s for s in SIMS if ONLY is None or s in ONLY):
+    for sim in (ONLY or SIMS):
         new = build(f"configs/mocks/{sim}/{BASE}_dr1cont.yaml")
         old = build(f"configs/mocks/{sim}/{BASE}.yaml")
         print(f"\n===== {sim}")
