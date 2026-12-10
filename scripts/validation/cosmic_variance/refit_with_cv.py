@@ -48,7 +48,8 @@ def main():
     parser.add_argument("config")
     parser.add_argument("--extra_cov", default=None, help="npz of cv_covariance.py (none: no cosmic variance, e.g. the MPG mocks)")
     parser.add_argument("--start_truth", action="store_true",
-                        help="start at the full truth of the mock (MPG mocks: the IGM truth is exact; no --igm_truth)")
+                        help="start at the truth of the mock: true cosmology and contaminants, IGM histories of the "
+                             "simulation (families outside the emulator hull refitted); no --igm_truth")
     parser.add_argument("--scale", type=float, default=1.0, help="multiply the extra covariance")
     parser.add_argument("--path_out", required=True)
     parser.add_argument("--igm_truth", default=None,
@@ -77,7 +78,7 @@ def main():
     from cup1d.configuration import Args
     from cup1d.inference import Analysis
     from data_sampler import minimize
-    from igm_truth import match_histories
+    from igm_truth import match_histories, start_at_true_igm
     from recovery_targets import recovery
 
     extra = os.path.expandvars(arguments.extra_cov) if arguments.extra_cov else None
@@ -114,6 +115,10 @@ def main():
             runs = json.loads(Path(os.path.expandvars(arguments.igm_truth)).read_text())["fits"]
             start = [f for f in runs if f["n_nodes"] == arguments.igm_nodes][0]
             pars = match_histories(fitter, start, pars)
+        elif arguments.start_truth and "igm" in like.truth:
+            # the simulation's own IGM histories (since 2026-12-10; before, the fiducial =
+            # mpg_central IGM, problem #23), refitting the families outside the hull
+            pars = start_at_true_igm(analysis, pars, like.truth["igm"])
         point = {n: p["value"] for n, p in pars.items()}
         print(f"start at the truth (IGM of {arguments.igm_truth or 'the mock'}): chi2 {like.get_chi2(point):.2f}",
               flush=True)

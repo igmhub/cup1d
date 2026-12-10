@@ -273,112 +273,15 @@ class Theory:
         if extra_factor is None:
             extra_factor = self.cosmo_prior_expansion
 
-        # pivot scale of primordial power
-        ks_Mpc = self.fid_cosmo["cosmo"].ks_Mpc
-
-        # likelihood pivot point, in velocity units
-        dkms_diMpc = self.fid_cosmo["cosmo"].get_dkms_dMpc(self.z_star)
-        kp_Mpc = self.kp_kms * dkms_diMpc
-
-        # logarithm of ratio of pivot points
-        ln_kp_ks = np.log(kp_Mpc / ks_Mpc)
-
-        primordial = self.fid_cosmo["cosmo"].get_primordial_params()
-        fid_As = primordial["As"]
-        fid_ns = primordial["ns"]
-        fid_nrun = primordial["nrun"]
-
-        fid_Astar = self.fid_cosmo["linP_params"]["Delta2_star"]
-        fid_nstar = self.fid_cosmo["linP_params"]["n_star"]
-        fid_alphastar = self.fid_cosmo["linP_params"]["alpha_star"]
-
+        self.cosmo_priors = primordial_prior_ranges(
+            self.emu_cosmo_all, self.fid_cosmo["cosmo"], self.z_star, self.kp_kms,
+            expansion=extra_factor, nsigma=self.cosmo_prior_nsigma, hull_extend=self.hull_extend,
+            nrun_half_width=self.nrun_prior_half_width,
+        )
         if self.use_star_priors is None:
             self.star_priors = None
         else:
-            self.star_priors = {}
-            for key in self.use_star_priors:
-                self.star_priors[key] = self.use_star_priors[key]
-
-        hc_fid = {}
-        hc_fid["As"] = []
-        hc_fid["ns"] = []
-        hc_fid["nrun"] = []
-
-        for key in self.emu_cosmo_all:
-            cos = self.emu_cosmo_all[key]
-            if is_number_string(cos["sim_label"][-1]) == False:
-                continue
-            test_Astar = cos["star_params"]["Delta2_star"]
-            test_nstar = cos["star_params"]["n_star"]
-            test_alphastar = cos["star_params"]["alpha_star"]
-
-            ln_ratio_Astar = np.log(test_Astar / fid_Astar)
-            delta_nstar = test_nstar - fid_nstar
-            delta_alphastar = test_alphastar - fid_alphastar
-
-            delta_nrun = delta_alphastar
-            delta_ns = delta_nstar - delta_nrun * ln_kp_ks
-            ln_ratio_As = (
-                ln_ratio_Astar - (delta_ns + 0.5 * delta_nrun * ln_kp_ks) * ln_kp_ks
-            )
-            hc_fid["nrun"].append(fid_nrun + delta_nrun)
-            hc_fid["ns"].append(fid_ns + delta_ns)
-            hc_fid["As"].append(fid_As * np.exp(ln_ratio_As))
-
-        hc_fid["As"] = np.array(hc_fid["As"])
-        hc_fid["ns"] = np.array(hc_fid["ns"])
-        hc_fid["nrun"] = np.array(hc_fid["nrun"])
-
-        self.cosmo_priors = {
-            "As": np.array([hc_fid["As"].min(), hc_fid["As"].max()]),
-            "ns": np.array([hc_fid["ns"].min(), hc_fid["ns"].max()]),
-            "nrun": np.array([hc_fid["nrun"].min(), hc_fid["nrun"].max()]),
-        }
-
-        # widen each training range about its centre
-        for par in self.cosmo_priors:
-            low, high = self.cosmo_priors[par]
-            centre, half_width = 0.5 * (low + high), 0.5 * (high - low)
-            self.cosmo_priors[par] = np.array(
-                [centre - extra_factor * half_width, centre + extra_factor * half_width]
-            )
-
-        # the training suites do not vary the running: the spread of their
-        # alpha_star is a transfer-function offset, not primordial running,
-        # and excludes nrun = 0. A broad range around the fiducial instead
-        # (it only matters when nrun is free).
-        self.cosmo_priors["nrun"] = np.array(
-            [fid_nrun - self.nrun_prior_half_width, fid_nrun + self.nrun_prior_half_width]
-        )
-
-        if self.cosmo_prior_nsigma is not None:
-            # keep the emulator close to its training domain: n_p depends on
-            # ns and Delta2_p on As and ns, so wide primordial priors drive
-            # the emulator into extrapolation
-            for par in ("As", "ns"):
-                mean, std = hc_fid[par].mean(), hc_fid[par].std()
-                self.cosmo_priors[par] = np.array(
-                    [
-                        mean - self.cosmo_prior_nsigma * std,
-                        mean + self.cosmo_prior_nsigma * std,
-                    ]
-                )
-
-        if self.hull_extend:
-            # priors at least as wide as the extended hull: n_p - ns and
-            # Delta2_p / As are set by the fixed background, so the hull
-            # extension maps to the training ns range +- the n_p shift and the
-            # As range scaled by 1 +- the Delta2_p shift (the hull rejects the
-            # corners of this box that are outside it)
-            d_ns = float(self.hull_extend.get("n_p", 0.0))
-            f_As = float(self.hull_extend.get("Delta2_p", 0.0))
-            wide = {
-                "ns": [hc_fid["ns"].min() - d_ns, hc_fid["ns"].max() + d_ns],
-                "As": [hc_fid["As"].min() * (1 - f_As), hc_fid["As"].max() * (1 + f_As)],
-            }
-            for par, (low, high) in wide.items():
-                old_low, old_high = self.cosmo_priors[par]
-                self.cosmo_priors[par] = np.array([min(low, old_low), max(high, old_high)])
+            self.star_priors = dict(self.use_star_priors)
 
         if self.input_cosmo_priors is not None:
             for name, bounds in self.input_cosmo_priors.items():
@@ -1006,3 +909,96 @@ def cosmology_domain(cosmo, cosmo_priors, free_parameters, admitted=None):
         else:
             domain[name] = [fiducial, fiducial]
     return domain
+
+def primordial_prior_ranges(emu_cosmo_all, cosmo, z_star, kp_kms, expansion=1.0, nsigma=None,
+                            hull_extend=None, nrun_half_width=None):
+    """As, ns (and nrun) prior ranges of the fits, from the emulator training cosmologies.
+
+    Used by :meth:`Theory.set_cosmo_priors` and by the prior plots
+    (:class:`cup1d.postprocessing.emulator_priors.EmulatorPriorPlotter`).
+
+    Parameters
+    ----------
+    emu_cosmo_all : mapping
+        Training cosmologies (third output of
+        :func:`cup1d.emulator.utils_sims.get_training_hc`); labels not ending in a digit
+        (central, seed, ...) are skipped.
+    cosmo : lace.cosmo.cosmology.Cosmology
+        Fiducial cosmology: the star parameters of each training simulation are mapped to
+        the As, ns of this background.
+    z_star, kp_kms : float
+        Pivot of the star parameters.
+    expansion : float, default=1.0
+        Widening of the training ranges about their centres (``cosmo_prior_expansion``).
+    nsigma : float, optional
+        ``cosmo_prior_nsigma``: As and ns ranges are the training mean +- nsigma std instead.
+    hull_extend : mapping, optional
+        ``hull_extend``: ranges at least the training range extended as the hull.
+    nrun_half_width : float, optional
+        ``nrun`` range: fiducial +- this half width (by default the training range).
+
+    Returns
+    -------
+    dict
+        ``{"As": [low, high], "ns": [...], "nrun": [...]}``.
+    """
+    ks_Mpc = cosmo.ks_Mpc
+    ln_kp_ks = np.log(kp_kms * cosmo.get_dkms_dMpc(z_star) / ks_Mpc)
+    primordial = cosmo.get_primordial_params()
+    fid_As, fid_ns, fid_nrun = primordial["As"], primordial["ns"], primordial["nrun"]
+    fid_star = cosmo.get_linP_kms_params(z_star, kp_kms)
+
+    hc_fid = {"As": [], "ns": [], "nrun": []}
+    for key in emu_cosmo_all:
+        cos = emu_cosmo_all[key]
+        if is_number_string(cos["sim_label"][-1]) == False:
+            continue
+        star = cos["star_params"]
+        ln_ratio_Astar = np.log(star["Delta2_star"] / fid_star["Delta2_star"])
+        delta_nstar = star["n_star"] - fid_star["n_star"]
+        delta_nrun = star["alpha_star"] - fid_star["alpha_star"]
+        delta_ns = delta_nstar - delta_nrun * ln_kp_ks
+        ln_ratio_As = ln_ratio_Astar - (delta_ns + 0.5 * delta_nrun * ln_kp_ks) * ln_kp_ks
+        hc_fid["nrun"].append(fid_nrun + delta_nrun)
+        hc_fid["ns"].append(fid_ns + delta_ns)
+        hc_fid["As"].append(fid_As * np.exp(ln_ratio_As))
+    hc_fid = {par: np.array(values) for par, values in hc_fid.items()}
+
+    priors = {par: np.array([values.min(), values.max()]) for par, values in hc_fid.items()}
+    # widen each training range about its centre
+    for par in priors:
+        low, high = priors[par]
+        centre, half_width = 0.5 * (low + high), 0.5 * (high - low)
+        priors[par] = np.array([centre - expansion * half_width, centre + expansion * half_width])
+
+    # the training suites do not vary the running: the spread of their
+    # alpha_star is a transfer-function offset, not primordial running,
+    # and excludes nrun = 0. A broad range around the fiducial instead
+    # (it only matters when nrun is free).
+    if nrun_half_width is not None:
+        priors["nrun"] = np.array([fid_nrun - nrun_half_width, fid_nrun + nrun_half_width])
+
+    if nsigma is not None:
+        # keep the emulator close to its training domain: n_p depends on
+        # ns and Delta2_p on As and ns, so wide primordial priors drive
+        # the emulator into extrapolation
+        for par in ("As", "ns"):
+            mean, std = hc_fid[par].mean(), hc_fid[par].std()
+            priors[par] = np.array([mean - nsigma * std, mean + nsigma * std])
+
+    if hull_extend:
+        # priors at least as wide as the extended hull: n_p - ns and
+        # Delta2_p / As are set by the fixed background, so the hull
+        # extension maps to the training ns range +- the n_p shift and the
+        # As range scaled by 1 +- the Delta2_p shift (the hull rejects the
+        # corners of this box that are outside it)
+        d_ns = float(hull_extend.get("n_p", 0.0))
+        f_As = float(hull_extend.get("Delta2_p", 0.0))
+        wide = {
+            "ns": [hc_fid["ns"].min() - d_ns, hc_fid["ns"].max() + d_ns],
+            "As": [hc_fid["As"].min() * (1 - f_As), hc_fid["As"].max() * (1 + f_As)],
+        }
+        for par, (low, high) in wide.items():
+            old_low, old_high = priors[par]
+            priors[par] = np.array([min(low, old_low), max(high, old_high)])
+    return priors

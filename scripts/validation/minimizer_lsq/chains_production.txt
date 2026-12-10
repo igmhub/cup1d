@@ -1,0 +1,10 @@
+sherwood /pscratch/sd/j/jjchaves/minimizer_lsq/all/sherwood_true_igm
+nyx_central /pscratch/sd/j/jjchaves/minimizer_lsq/all/nyx_central_results
+nyx_seed /pscratch/sd/j/jjchaves/minimizer_lsq/all/nyx_seed_true_igm
+mpg_curved /pscratch/sd/j/jjchaves/minimizer_lsq/all/mpg_curved_results
+mpg_growth /pscratch/sd/j/jjchaves/minimizer_lsq/all/mpg_growth_results
+mpg_neutrinos /pscratch/sd/j/jjchaves/minimizer_lsq/all/mpg_neutrinos_results
+mpg_reio /pscratch/sd/j/jjchaves/minimizer_lsq/all/mpg_reio_results
+mpg_running /pscratch/sd/j/jjchaves/minimizer_lsq/all/mpg_running_results
+nyx_cgan_base /pscratch/sd/j/jjchaves/minimizer_lsq/all/nyx_cgan_base_results
+nyx_cgan_val /pscratch/sd/j/jjchaves/minimizer_lsq/all/nyx_cgan_val_results

@@ -866,32 +866,7 @@ class Likelihood(object):
         for par in primary_data.truth:
             self.truth[par] = primary_data.truth[par]
 
-        # make sure that we compare the correct zs
-        ztruth = primary_data.truth["igm"]["z"]
-        zfid = self.theory.model_igm.fid_igm["z"]
-        mask_z = np.zeros(len(ztruth), dtype=int) - 1
-        for ii in range(len(mask_z)):
-            ind = np.argwhere(ztruth[ii] == zfid)[:, 0]
-            if len(ind) != 0:
-                mask_z[ii] = ind[0]
-
-        ind = np.argwhere(mask_z != -1)[:, 0]
-        mask_z = mask_z[ind]
-
-        # equal_IGM for each IGM differently!!!
-        equal_IGM = True
-        for key in primary_data.truth["igm"]:
-            if key not in self.theory.model_igm.fid_igm:
-                continue
-            if (
-                np.allclose(
-                    np.array(primary_data.truth["igm"][key])[ind],
-                    np.asarray(self.theory.model_igm.fid_igm[key])[mask_z],
-                )
-                == False
-            ):
-                equal_IGM = False
-                break
+        equal_IGM = self._truth_igm_is_fiducial(primary_data.truth["igm"])
 
         # truth of every free parameter: the cosmology of the simulation;
         # the other coefficients are those of the fiducial model of the fit
@@ -917,6 +892,41 @@ class Likelihood(object):
                 parameter_space.value_in_cube(self.free_params, name, value)
                 if np.isfinite(value) else np.nan
             )
+
+    # truth["igm"] key -> key of igm_at_point, and the conversion of the truth value
+    _TRUTH_IGM = {"tau_eff": ("mF", lambda tau: np.exp(-tau)), "sigT_kms": ("sigT_kms", None),
+                  "gamma": ("gamma", None), "kF_kms": ("kF_kms", None)}
+
+    def _truth_igm_is_fiducial(self, truth_igm, rtol=1e-3):
+        """Whether the mock's IGM histories equal the fiducial ones of the fit.
+
+        The fiducial histories (``model_igm`` at the fiducial values of the
+        free parameters) are evaluated at the redshifts of ``truth_igm`` and
+        compared quantity by quantity (mean flux, sigT_kms, gamma, kF_kms) to
+        ``rtol``; non-finite truth values are skipped. Before 2026-12-10 the
+        comparison used ``model_igm.fid_igm``, whose only common key with the
+        truth is ``z``, so every mock counted as having the fiducial IGM
+        (problem #23).
+        """
+        from cup1d.postprocessing.fit.igm import igm_at_point
+
+        z = np.asarray(truth_igm["z"], dtype=float)
+        point = {name: par["value"] for name, par in self.free_params.items()}
+        fid = igm_at_point(self.theory.model_igm, point, z)
+        compared = 0
+        for key, (fkey, convert) in self._TRUTH_IGM.items():
+            if key not in truth_igm or fkey not in fid:
+                continue
+            true = np.asarray(truth_igm[key], dtype=float)
+            true = convert(true) if convert else true
+            model = np.asarray(fid[fkey], dtype=float).reshape(-1)
+            ok = np.isfinite(true) & np.isfinite(model)
+            if not ok.any():
+                continue
+            compared += 1
+            if not np.allclose(model[ok], true[ok], rtol=rtol, atol=0):
+                return False
+        return compared > 0
 
     def set_model(self):
         """Store fiducial cosmology, IGM, free-parameter, and linP metadata.
@@ -1695,6 +1705,85 @@ class Likelihood(object):
                 log_like -= 0.5 * self._chi2_rows(
                     residual, full_icov, self.full_chol_P1D_kms.get(key), ignore_log_det_cov)
         return log_like, per_z
+
+    def whitening_blocks(self):
+        """Residual blocks of the chi2 and their whitening matrices, for least squares.
+
+        Mirrors :meth:`log_like_rows` for a joint fit (no ``zmask``): one block for the
+        correlated data sets (``joint_keys``), then each other data set with its full
+        covariance, or redshift by redshift. ``W`` satisfies ``W.T @ W = C^-1``, so the chi2
+        of a block is ``|W @ (data - model)|^2``.
+
+        Returns
+        -------
+        list of tuple
+            ``(tag, W, data)`` with ``tag`` ``("joint", keys)``, ``("full", key)`` or
+            ``("z", key, iz)``.
+        """
+        from scipy.linalg import cholesky
+
+        def whiten(icov):
+            return cholesky(np.asarray(icov, dtype=float), lower=True).T
+
+        blocks = []
+        joint = getattr(self, "joint_keys", None) or []
+        if joint:
+            data = np.concatenate([self.data[key].full_P1D_kms for key in joint])
+            blocks.append((("joint", tuple(joint)), whiten(self.joint_icov_P1D_kms), data))
+        for key in self.Rebin_data.zs:
+            if key in joint:
+                continue
+            full = self.full_icov_P1D_kms.get(key)
+            if full is not None:
+                blocks.append((("full", key), whiten(full), self.data[key].full_P1D_kms))
+            else:
+                for iz in range(len(self.data[key].z)):
+                    blocks.append((("z", key, iz), whiten(self.icov_P1D_kms[key][iz]),
+                                   np.asarray(self.data[key].P1D_kms[iz])))
+        return blocks
+
+    def whitened_residuals(self, parameters, blocks, apply_hull=True):
+        """Whitened residuals of the data and of the Gaussian priors at one point.
+
+        ``sum(residuals**2)`` is ``-2 ln`` posterior up to a constant (``chi2`` plus the
+        Gaussian priors), the objective of the Nelder--Mead minimizer.
+
+        Parameters
+        ----------
+        parameters : mapping
+            Physical free-parameter values.
+        blocks : list
+            Output of :meth:`whitening_blocks`.
+        apply_hull : bool, default=True
+            Reject points outside the emulator training hull.
+
+        Returns
+        -------
+        ndarray or None
+            ``None`` for a point rejected by the bounds, the star priors or the training hull.
+        """
+        if not self.parameters_in_bounds(parameter_space.values_from_point(self.free_params, parameters)):
+            return None
+        out = self.get_p1d_kms(parameters, apply_hull=apply_hull)
+        if out is None:
+            return None
+        model = out[0] if isinstance(out, tuple) else out
+        res = []
+        for tag, w, data in blocks:
+            if tag[0] == "joint":
+                pred = np.concatenate([np.concatenate(model[key]) for key in tag[1]])
+            elif tag[0] == "full":
+                pred = np.concatenate(model[tag[1]])
+            else:
+                pred = np.asarray(model[tag[1]][tag[2]])
+            res.append(w @ (data - pred))
+        if self.Gauss_priors is not None:
+            values = np.asarray([parameters[name] for name in self.free_params], dtype=float)
+            sigma = np.asarray(self.Gauss_priors, dtype=float)
+            ok = np.isfinite(sigma) & (sigma > 0)
+            res.append((values[ok] - np.asarray(self.Gauss_priors_mean, dtype=float)[ok]) / sigma[ok])
+        res = np.concatenate(res)
+        return res if np.all(np.isfinite(res)) else None
 
     def _chi2_rows(self, residual, icov, chol, ignore_log_det_cov=True):
         """``r C^-1 r`` (plus ``ln det C`` unless ignored) of residual rows ``(n, m)``."""

@@ -105,6 +105,79 @@ def match_histories(fitter, start, pars):
     return pars
 
 
+# emulator input of the training hull -> IGM family of the fit
+HULL_FAMILY = {"mF": "tau_eff", "sigT_Mpc": "sigT_kms", "gamma": "gamma", "kF_Mpc": "kF_kms"}
+
+
+def hull_violations_at(like, point):
+    """``(input_1, input_2, redshifts)`` of every hull projection violated at a physical point."""
+    like._emulator_inputs_per_dataset(point)
+    z_union = like._union_emulator_grid()[0]
+    return like.theory.hull_violations(z_union, like._union_emulator_call)
+
+
+def families_to_refit(violations):
+    """IGM families blamed for hull violations: those in a violated pair; in a pair of the mean
+    flux with another IGM input, only the other one (the mean flux is the best-measured IGM
+    quantity of a simulation). Pairs with only cosmology inputs blame nothing (cosmology is held)."""
+    out = set()
+    for a, b, _ in violations:
+        fams = [HULL_FAMILY[x] for x in (a, b) if x in HULL_FAMILY]
+        if len(fams) == 2 and "tau_eff" in fams:
+            fams = [f for f in fams if f != "tau_eff"]
+        out.update(fams)
+    return sorted(out)
+
+
+def start_at_true_igm(analysis, pars, truth_igm, max_rounds=3):
+    """Start point with the simulation's own IGM histories, inside the emulator hull.
+
+    The IGM coefficients of ``pars`` are matched to the true histories of the mock
+    (``truth_igm``: z, tau_eff, sigT_kms, gamma, kF_kms, as in ``like.truth["igm"]``) with
+    :func:`match_histories`; the other parameters keep their values (the truth). If the
+    emulator inputs are then outside the training hull, the IGM families blamed for it
+    (:func:`families_to_refit`) are fitted to the mock with every other parameter held,
+    and the hull is checked again (at most ``max_rounds`` refits, adding families). Their
+    node count is that of the configuration (4 in the baseline).
+    """
+    fitter, like = analysis.fitter, analysis.like
+    z = np.asarray(truth_igm["z"], dtype=float)
+    target = {"mF": np.exp(-np.asarray(truth_igm["tau_eff"], dtype=float))}
+    for q in ("sigT_kms", "gamma", "kF_kms"):
+        target[q] = np.asarray(truth_igm[q], dtype=float)
+    pars = match_histories(fitter, {"z": z, "best_fit": target, "n_nodes": "true"}, pars)
+    point = {n: p["value"] for n, p in pars.items()}
+    print(f"start at the true IGM histories of the simulation: chi2 {like.get_chi2(point):.2f}", flush=True)
+    refit = []
+    for _ in range(max_rounds):
+        violations = hull_violations_at(like, point)
+        if not violations:
+            print("start inside the training hull", flush=True)
+            break
+        print("start OUTSIDE the training hull in " + "; ".join(
+            f"{a}-{b} at z = {', '.join(map(str, zz))}" for a, b, zz in violations), flush=True)
+        new = [f for f in families_to_refit(violations) if f not in refit]
+        if not new:
+            print("no IGM family left to refit (cosmology inputs outside): start kept", flush=True)
+            break
+        refit += new
+        names = [n for n in pars if n.rsplit("_", 1)[0] in refit]
+        saved = {n: like.free_params[n].get("fixed", False) for n in like.free_params}
+        for n in like.free_params:
+            like.free_params[n]["fixed"] = n not in names
+        analysis.run_minimizer(pars, mask_pars=True, restart=True, estimate_errors=False)
+        best = fitter.parameters_from_sampling_point(fitter.mle_cube)
+        for n in names:
+            value = best[n]["value"] if isinstance(best[n], dict) else best[n]
+            pars[n]["value"] = float(value)
+        for n, f in saved.items():
+            like.free_params[n]["fixed"] = f
+        point = {n: p["value"] for n, p in pars.items()}
+        print(f"refitted {', '.join(refit)} ({len(names)} coefficients), other parameters at the truth: "
+              f"chi2 {like.get_chi2(point):.2f}", flush=True)
+    return pars
+
+
 def fix_mean_flux(fitter, pars, truth):
     """tau_eff nodes such that the mean flux is the simulation's, held fixed."""
     from scipy.optimize import least_squares

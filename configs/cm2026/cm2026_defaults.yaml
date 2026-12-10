@@ -681,6 +681,16 @@ minimizer:
   # Bisection steps of the search for an accepted start when the initial
   # point is rejected (Fitter.admissible_start).
   n_bisect: 20
+  # least_squares: trust-region least squares on the whitened residuals (points outside the
+  # emulator hull are a wall), then the Nelder-Mead check below; nelder_mead: Nelder-Mead only.
+  # A redshift mask or analytic marginalization always uses Nelder-Mead.
+  method: least_squares
+  # Least-squares steps (each Jacobian costs one call per free parameter) and relative
+  # finite-difference step in unit-cube coordinates.
+  lsq_max_nfev: 200
+  lsq_diff_step: 0.001
+  # Run Nelder-Mead restarts from the least-squares minimum and keep the lower posterior.
+  check_nelder_mead: true
 # Local error estimate at the best fit (Fitter.estimate_mle_errors;
 # lya_interface's estimate_local_errors).
 errors:
@@ -753,6 +763,9 @@ mcmc:
   burn_in_nsigma: 3.0
   # Thin the stored chain by half the shortest autocorrelation time.
   adaptive_thin: true
+  # ...but keep at least this many steps per walker (with tau of thousands of
+  # steps, half of tau leaves a few dozen: noisy contours).
+  stored_steps_per_walker: 250
 # Optional starting values in unit-cube coordinates, keyed by likelihood
 # parameter name. This is normally empty.
 initial_sampling_values: {}

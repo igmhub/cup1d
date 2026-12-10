@@ -167,6 +167,10 @@ def main():
     parser.add_argument("--n_axes", type=int, default=3,
                         help="independent box axes averaged in the archive P1D (sigma / sqrt(n_axes))")
     parser.add_argument("--out", required=True)
+    parser.add_argument("--p1d_file", default=None,
+                        help="npz (z, k_iMpc, P1D_Mpc) of another box of the same simulation (e.g. an ACCEL2 frontier "
+                             "box): each snapshot takes that box's own k grid and P1D, so the box side L follows from "
+                             "its mode spacing (the IGM and cosmology of the records are kept)")
     arguments = parser.parse_args()
 
     from cup1d.configuration import Args
@@ -185,6 +189,15 @@ def main():
     # the mock was built with the true cosmology's dkms_diMpc of each snapshot;
     # the k (km/s) -> k (Mpc) mapping of the data grid uses the same values
     sim_label, records = simulation_records(args)
+    if arguments.p1d_file:
+        f = np.load(arguments.p1d_file)
+        fz, fk, fp = np.asarray(f["z"], float), np.asarray(f["k_iMpc"], float), np.asarray(f["P1D_Mpc"], float)
+        for r in records:
+            j = np.flatnonzero(np.abs(fz - r["z"]) < 1e-3)
+            if j.size == 0:
+                raise ValueError(f"--p1d_file {arguments.p1d_file}: no P1D at z = {r['z']}")
+            r["k_iMpc"], r["P1D_Mpc"] = np.concatenate([[0.0], fk]), np.concatenate([[fp[j[0]][0]], fp[j[0]]])
+        sim_label = f"{sim_label} with the P1D of {Path(arguments.p1d_file).stem}"
     zsim = np.array([r["z"] for r in records])
     for data in data_sets:
         zs = np.atleast_1d(np.asarray(data.z, dtype=float))

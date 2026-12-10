@@ -23,7 +23,7 @@ tables
     Result tables.
 """
 
-__all__ = ["EmulatorPriorPlotter", "VariationPlotter", "P1DPlotter", "plot_p1d", "MinimizerPlotter",
+__all__ = ["EmulatorPriorPlotter", "VariationPlotter", "MockRecoveryPlotter", "P1DPlotter", "plot_p1d", "MinimizerPlotter",
            "PosteriorSamples", "PosteriorPlotter", "apply_house_style"]
 
 
@@ -58,6 +58,10 @@ def __getattr__(name):
         from cup1d.postprocessing.variation_plotter import VariationPlotter
 
         return VariationPlotter
+    if name == "MockRecoveryPlotter":
+        from cup1d.postprocessing.mock_recovery import MockRecoveryPlotter
+
+        return MockRecoveryPlotter
     if name == "MinimizerPlotter":
         from cup1d.postprocessing.minimizer import MinimizerPlotter
 

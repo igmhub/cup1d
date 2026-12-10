@@ -12,7 +12,11 @@ from scipy.optimize import minimize
 # ``mcmc.init_rms``; Args resolves them from the CM2026 defaults)
 INFERENCE_DEFAULTS = {
     "minimizer": {"neval": 1000, "chi2_tol": 0.1, "xatol": 1e-6, "max_restarts": None,
-                  "n_bisect": 20},
+                  "n_bisect": 20,
+                  # "least_squares" (trust region on the whitened residuals, then the Nelder-Mead
+                  # check below) or "nelder_mead"
+                  "method": "least_squares", "lsq_max_nfev": 200, "lsq_diff_step": 1e-3,
+                  "check_nelder_mead": True},
     "errors": {"method": "gauss_newton", "step": 1e-4, "flat_prior_curvature": True},
     "mcmc": {"init_scale": 1.0, "init_rms": 0.01, "init_max_sigma": 0.05, "init_region_prob": 0.68, "converged_steps_over_tau": 50,
              "convergence_check_every": 500, "convergence_tau_rtol": 0.05,
@@ -20,6 +24,8 @@ INFERENCE_DEFAULTS = {
              # adaptive burn-in of at least this many autocorrelation times
              "burn_in_min_tau": 3.0,
              "convergence_first_check": 3000, "adaptive_thin": True,
+             # adaptive thinning keeps at least this many steps per walker (smooth contours)
+             "stored_steps_per_walker": 250,
              # emcee proposal: "stretch" (emcee default) or "de" (differential
              # evolution, emcee DEMove; never DESnookerMove, which is biased)
              "moves": "stretch"},
@@ -134,3 +140,46 @@ def nelder_mead_restarts(
             success, message = True, f"two restarts improved -2 log posterior by less than {chi2_tol}"
             break
     return RestartResult(best_x, best, evaluations, restarts, success, message)
+
+
+def least_squares_minimize(residuals, x0, n_residuals, max_nfev=200, diff_step=1e-3, log=print):
+    """Bounded trust-region least squares in unit-cube coordinates.
+
+    Parameters
+    ----------
+    residuals : callable
+        ``residuals(x)``: whitened residuals (``sum(r**2)`` = -2 ln posterior + const), or
+        ``None`` for a rejected point (bounds, star priors, training hull), which gets
+        residuals of 1e3: a wall the trust region does not cross.
+    x0 : ndarray
+        Start, in ``[0, 1]``.
+    n_residuals : int
+        Length of the residual vector (for the wall).
+    max_nfev : int, default=200
+        Steps of SciPy's ``least_squares`` (each Jacobian costs ``len(x0)`` more calls).
+    diff_step : float, default=1e-3
+        Relative finite-difference step.
+
+    Returns
+    -------
+    scipy.optimize.OptimizeResult
+        With ``ncalls`` (residual evaluations) added.
+    """
+    from scipy.optimize import least_squares
+
+    wall = np.full(int(n_residuals), 1e3)
+    calls = [0]
+
+    def fun(x):
+        calls[0] += 1
+        r = residuals(x)
+        return wall if r is None else r
+
+    res = least_squares(fun, np.clip(np.asarray(x0, dtype=float), 1e-6, 1 - 1e-6), bounds=(0.0, 1.0),
+                        method="trf", x_scale="jac", diff_step=diff_step, max_nfev=int(max_nfev),
+                        ftol=1e-10, xtol=1e-10, gtol=1e-10)
+    res.ncalls = calls[0]
+    log(f"least squares: -2 ln P {2 * res.cost:.4f} after {res.nfev} steps, {res.ncalls} likelihood calls "
+        f"({res.message})")
+    return res
+

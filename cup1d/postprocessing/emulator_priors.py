@@ -12,7 +12,9 @@ class EmulatorPriorPlotter:
     """Construct and display MPG and Nyx emulator prior domains.
 
     The domains are obtained by mapping the rectangular ``A_s``--``n_s``
-    ranges used for each emulator into the ``Delta2_star``--``n_star`` plane.
+    prior ranges of each emulator into the ``Delta2_star``--``n_star`` plane:
+    by default the priors of the fits with the cm2026 defaults (see
+    :meth:`prior_ranges`), or ``ranges`` / :meth:`from_results`.
     The boundary is a concave hull of that mapped grid, matching the prior
     construction formerly implemented in the variations notebook.
     """
@@ -25,16 +27,70 @@ class EmulatorPriorPlotter:
     samples: dict = field(default_factory=dict, init=False)
     simulation_points: dict = field(default_factory=dict, init=False)
 
-    _RANGES = {
-        "mpg": {
-            "As": (1.026970414602751e-09, 3.4382747625135757e-09),
-            "ns": (0.6922930599534987, 1.2746555165892985),
-        },
-        "nyx": {
-            "As": (8.062826641805509e-10, 4.658124996088607e-09),
-            "ns": (0.6465761801374897, 1.3448138385530823),
-        },
-    }
+    ranges: dict | None = None
+    synthetic: bool = False
+    settings: dict | None = None
+
+    @classmethod
+    def from_results(cls, results, **kwargs):
+        """Use the As--ns bounds of finished runs (``parameter_bounds`` of their results).
+
+        Parameters
+        ----------
+        results : mapping
+            ``{"mpg": path, "nyx": path}`` of ``minimizer_results.npy`` or
+            ``sampler_results.npy`` files, one per emulator suite.
+        **kwargs
+            Other dataclass fields.
+
+        Returns
+        -------
+        EmulatorPriorPlotter
+        """
+        ranges = {}
+        for suite, path in results.items():
+            payload = np.load(path, allow_pickle=True).item()
+            bounds = payload["parameter_bounds"]
+            if not isinstance(bounds, dict):
+                bounds = dict(zip(payload["parameter_names"], bounds))
+            ranges[suite] = {par: tuple(float(b) for b in bounds[par]) for par in ("As", "ns")}
+        return cls(ranges=ranges, **kwargs)
+
+    def prior_ranges(self, suite):
+        """As and ns prior ranges of one suite.
+
+        ``ranges`` when given; otherwise the ranges the fits use with the cm2026 defaults,
+        of data or, with ``synthetic``, of mocks and forecasts (``cosmo_prior_nsigma``,
+        ``cosmo_prior_expansion``, ``hull_extend``, ``fid_cosmo_label``; ``settings``
+        overrides any of them, e.g. a run's configuration), computed by :func:`cup1d.theory.theory.primordial_prior_ranges` from the
+        suite's training cosmologies.
+
+        Parameters
+        ----------
+        suite : {"mpg", "nyx"}
+
+        Returns
+        -------
+        dict
+            ``{"As": (low, high), "ns": (low, high)}``.
+        """
+        if self.ranges is not None and suite in self.ranges:
+            return self.ranges[suite]
+        from cup1d.configuration.cm2026 import make_cm2026_defaults, make_cm2026_synth_defaults
+        from cup1d.emulator.utils_sims import get_training_hc
+        from lace.cosmo.cosmology import Cosmology
+
+        from cup1d.theory.theory import primordial_prior_ranges
+
+        defaults = make_cm2026_synth_defaults() if self.synthetic else make_cm2026_defaults()
+        defaults.update(self.settings or {})
+        cosmo = Cosmology(cosmo_label=defaults["fid_cosmo_label"])
+        priors = primordial_prior_ranges(
+            get_training_hc(suite)[2], cosmo, self.z_star, self.kp_kms,
+            expansion=defaults["cosmo_prior_expansion"], nsigma=defaults["cosmo_prior_nsigma"],
+            hull_extend=defaults["hull_extend"],
+        )
+        return {par: tuple(float(v) for v in priors[par]) for par in ("As", "ns")}
 
     def compute_priors(self):
         """Compute mapped MPG and Nyx prior boundaries.
@@ -47,7 +103,8 @@ class EmulatorPriorPlotter:
         """
 
         self._set_fiducial_cosmology()
-        for emulator, ranges in self._RANGES.items():
+        for emulator in ("mpg", "nyx"):
+            ranges = self.prior_ranges(emulator)
             self.samples[emulator] = self._map_primordial_grid(ranges)
             self.boundaries[emulator] = self._concave_hull(
                 self.samples[emulator]

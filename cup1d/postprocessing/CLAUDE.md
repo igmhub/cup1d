@@ -9,7 +9,7 @@ Consumes saved results (`minimizer_results.npy`, `chain.npy`, `blobs.npy`, `lnpr
 - `fit/` quantities from a point or chain: `igm.py` (`igm_at_point`, `igm_histories_from_chain`, `igm_summary_table`), `illustrate.py` (contaminant residual scenarios).
 - `chains/` `products.write_chain_products` (contours/summary next to a chain; called by `scripts/data/data_sampler.py` `chain_products`), `planck.py` (Planck/SPA chains from `data/planck_linP_chains`; see `chains/README.md`).
 - `tables/` LaTeX tables (`igm.py`, `nuisance.py`, `variations.py`).
-- Paper-level plotters: `variation_plotter.VariationPlotter`, `emulator_priors.EmulatorPriorPlotter`, `power_ratios.PowerRatioPlotter`, `cosmo_scaling.CosmoScalingPlotter`, `star_contours.StarContourPlotter`, `historical_linear_power.HistoricalLinearPowerPlotter`, `importance_sampling.py`, `forestflow_priors.py`.
+- Paper-level plotters: `variation_plotter.VariationPlotter`, `mock_recovery.MockRecoveryPlotter` (mock chains: contours minus truth, shifts in forecast sigma; registry in `scripts/validation/mock_recovery/`), `emulator_priors.EmulatorPriorPlotter`, `power_ratios.PowerRatioPlotter`, `cosmo_scaling.CosmoScalingPlotter`, `star_contours.StarContourPlotter`, `historical_linear_power.HistoricalLinearPowerPlotter`, `importance_sampling.py`, `forestflow_priors.py`.
 - Shared helpers: `style.py` (`apply_house_style`, `styled`), `labels.parameter_label`, `io.py` (`save_figure`, `save_figure_data`, `zenodo_directory`), `primitives.py` (`plot_traces`, ellipses, contours), `literature.py` (DR1 reference values, `load_blinding_dr1`).
 
 ## Pitfalls

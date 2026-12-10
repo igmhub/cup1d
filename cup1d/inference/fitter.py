@@ -10,7 +10,7 @@ import numpy as np
 
 from cup1d.utils.provenance import code_versions
 from cup1d.utils.warn_once import warn_once
-from cup1d.inference.minimize import inference_setting, nelder_mead_restarts
+from cup1d.inference.minimize import inference_setting, least_squares_minimize, nelder_mead_restarts
 from lace.cosmo.parameters import COSMOLOGY_PARAMETERS
 from mpi4py import MPI
 
@@ -237,16 +237,21 @@ def burn_in_from_log_prob(log_prob, chunk, nsigma=3.0):
     return first * chunk
 
 
-def thin_from_tau(tau):
-    """Thinning for the stored chain: half the shortest autocorrelation time.
+def thin_from_tau(tau, n_steps=None, min_steps=0):
+    """Thinning for the stored chain: half the shortest autocorrelation time, capped.
 
-    Steps closer than that are nearly copies for every parameter, so keeping
-    them only adds size; the effective number of samples (steps x walkers /
-    the largest tau) is the same (emcee's recommendation).
+    Steps closer than that are nearly copies for every parameter (emcee's
+    recommendation), but a long chain then keeps only a few dozen steps per
+    walker, too few for smooth contours (2026-12-10: 24 steps after 30k). With
+    ``n_steps`` (post-burn-in steps) the thinning keeps at least ``min_steps``
+    steps per walker (``mcmc.stored_steps_per_walker``).
     """
     tau = np.asarray(tau, dtype=float)
     tau = tau[np.isfinite(tau)]
-    return max(1, int(0.5 * tau.min())) if len(tau) else 1
+    thin = max(1, int(0.5 * tau.min())) if len(tau) else 1
+    if n_steps is not None and min_steps:
+        thin = min(thin, max(1, int(n_steps) // int(min_steps)))
+    return thin
 
 
 def walkers_for_ranks(nwalkers, n_ranks, minimum, log=print):
@@ -1425,9 +1430,11 @@ class Fitter(object):
                     fine_tau = np.asarray(sampler.get_autocorr_time(
                         discard=self.nburn, thin=fine, tol=0), dtype=float)
                     tau = fine_tau
-            thin = thin_from_tau(tau)
+            min_steps = int(convergence.get("stored_steps_per_walker", 0) or 0)
+            thin = thin_from_tau(tau, n_steps=sampler.iteration - self.nburn, min_steps=min_steps)
             self.print(f"thinning the stored chain by {thin} (half the shortest autocorrelation "
-                       f"time, {np.nanmin(tau):.0f} steps; configured {self.thin})")
+                       f"time, {np.nanmin(tau):.0f} steps, keeping at least {min_steps} steps per "
+                       f"walker; configured {self.thin})")
             self.thin = thin
         _lnprob = sampler.get_log_prob(flat=False, discard=self.nburn, thin=self.thin)
         _chain = sampler.get_chain(flat=False, discard=self.nburn, thin=self.thin)
@@ -1532,6 +1539,7 @@ class Fitter(object):
             "chunk": int(inference_setting(args, "mcmc", "burn_in_chunk")),
             "first_check": int(inference_setting(args, "mcmc", "convergence_first_check")),
             "adaptive_thin": bool(inference_setting(args, "mcmc", "adaptive_thin")),
+            "stored_steps_per_walker": int(inference_setting(args, "mcmc", "stored_steps_per_walker") or 0),
             "nsigma": float(inference_setting(args, "mcmc", "burn_in_nsigma")),
             "min_tau": float(inference_setting(args, "mcmc", "burn_in_min_tau") or 0),
             "previous": None,
@@ -1753,12 +1761,20 @@ class Fitter(object):
         hessian_step=None,
         error_method=None,
     ):
-        """Minimize negative log posterior with bounded Nelder--Mead searches.
+        """Minimize the negative log posterior: least squares, then a Nelder--Mead check.
+
+        ``minimizer.method`` ``least_squares`` (default): trust-region least squares on the
+        whitened residuals (:meth:`Likelihood.whitened_residuals`; points outside the
+        training hull are a wall), then, with ``minimizer.check_nelder_mead``, bounded
+        Nelder--Mead restarts from its minimum, keeping the lower posterior.
+        ``nelder_mead``, or with a redshift mask, a custom objective or analytic
+        marginalization: Nelder--Mead only.
 
         Parameters
         ----------
         log_func_minimize : callable, optional
-            Negative-log-posterior callable in unit-cube coordinates.
+            Negative-log-posterior callable in unit-cube coordinates (default
+            :meth:`minus_log_prob`). Least squares (``minimizer.method``) needs the default.
         p0 : mapping or array-like, optional
             Named physical values or initial unit-cube point.  Defaults to the
             centre of the unit cube.
@@ -1834,6 +1850,8 @@ class Fitter(object):
                     fun = lambda x: log_func_minimize(x, ind_fix=ind_fix, pfix=pfix)
                     return fun
 
+        if log_func_minimize is None:
+            log_func_minimize = self.minus_log_prob
         args = getattr(getattr(self, "like", None), "args", None)
         if neval is None:
             neval = int(inference_setting(args, "minimizer", "neval"))
@@ -1915,20 +1933,56 @@ class Fitter(object):
             # flat there and Nelder-Mead cannot move
             mle_cube = self.admissible_start(mle_cube, zmask=zmask)
             chi2_ini = self.get_chi2(mle_cube, zmask=zmask)
-        self.print("Starting NM minimization, chi2=", chi2_ini)
-        # repeated Nelder-Mead runs from the best point (shared with lya_interface)
-        result = nelder_mead_restarts(
-            lambda x_free: _log_func_minimize(expand(x_free)),
-            mle_cube[ind_free],
-            neval=neval,
-            chi2_tol=chi2_tol,
-            xatol=xatol,
-            max_restarts=max_restarts,
-            log=self.print,
-        )
-        mle_cube = expand(result.x)
+        method = inference_setting(args, "minimizer", "method")
+        # least squares needs the plain Gaussian posterior of the default objective (no redshift
+        # mask, no analytic marginalization); otherwise Nelder-Mead
+        use_lsq = (method == "least_squares" and zmask is None and log_func_minimize == self.minus_log_prob
+                   and not getattr(self.like, "analytic_marg", None))
+        if method not in ("least_squares", "nelder_mead"):
+            raise ValueError(f"minimizer.method {method!r}: least_squares or nelder_mead")
+        if use_lsq:
+            # trust-region least squares on the whitened residuals (2026-12-10: lower chi2 than
+            # Nelder-Mead on 57 of 60 mocks, ~1000-3000 calls), then a Nelder-Mead check from its
+            # minimum (minimizer.check_nelder_mead), keeping the lower -ln posterior
+            blocks = self.like.whitening_blocks()
+
+            def residuals(x_free):
+                return self.like.whitened_residuals(self._values_from_input(expand(x_free)), blocks)
+
+            r0 = residuals(mle_cube[ind_free])
+            self.print(f"Starting least-squares minimization, chi2 = {chi2_ini:.4f}")
+            lsq = least_squares_minimize(
+                residuals, mle_cube[ind_free], len(r0),
+                max_nfev=inference_setting(args, "minimizer", "lsq_max_nfev"),
+                diff_step=float(inference_setting(args, "minimizer", "lsq_diff_step")), log=self.print)
+            cube_lsq = expand(lsq.x)
+            if np.isfinite(_log_func_minimize(cube_lsq)) and (
+                    _log_func_minimize(cube_lsq) <= _log_func_minimize(mle_cube)):
+                mle_cube = cube_lsq
+            else:
+                self.print("least squares did not improve on the start: kept the start")
+            self.print(f"least squares: chi2 {chi2_ini:.4f} -> {self.get_chi2(mle_cube):.4f}")
+        if not use_lsq or inference_setting(args, "minimizer", "check_nelder_mead"):
+            label = "Nelder-Mead check" if use_lsq else "Starting NM minimization"
+            self.print(f"{label}, chi2 = {self.get_chi2(mle_cube, zmask=zmask):.4f}")
+            # repeated Nelder-Mead runs from the best point (shared with lya_interface)
+            result = nelder_mead_restarts(
+                lambda x_free: _log_func_minimize(expand(x_free)),
+                mle_cube[ind_free],
+                neval=neval,
+                chi2_tol=chi2_tol,
+                xatol=xatol,
+                max_restarts=max_restarts,
+                log=self.print,
+            )
+            before = _log_func_minimize(mle_cube)
+            if result.fun <= before:
+                if use_lsq:
+                    self.print(f"Nelder-Mead check: -2 ln P lower by {2 * (before - result.fun):.4f}")
+                mle_cube = expand(result.x)
+            self.print(result.message)
         chi2 = self.get_chi2(mle_cube, zmask=zmask)
-        self.print(f"{result.message}; chi2 {chi2_ini:.4f} -> {chi2:.4f}")
+        self.print(f"chi2 {chi2_ini:.4f} -> {chi2:.4f}")
 
         self.print("Passed out:", chi2)
         self.print(self.near_prior_bounds(mle_cube, fraction=0.05, text=True))

@@ -1,0 +1,2 @@
+accel2_l160_r25 /pscratch/sd/j/jjchaves/accel2_frontier/fitcv_l160_r25_prev/accel2@DESIY1_QMLE3__accel2@Karacayli2022/global_opt/forest_mpg_gp/chain_1
+accel2_l320_r50 /pscratch/sd/j/jjchaves/accel2_frontier/fitcv_l320_r50_true_igm/accel2@DESIY1_QMLE3__accel2@Karacayli2022/global_opt/forest_mpg_gp/chain_1

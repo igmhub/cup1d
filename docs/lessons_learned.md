@@ -292,6 +292,11 @@ quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
   walkers), so the Delta2_star-n_star contours were noisy. `star_posterior`
   re-reads the star parameters from emcee_chain.h5 at ~500 steps per
   walker: same posterior, smoother contours.
+- 2026-12-10: the stored chain now keeps at least `mcmc.stored_steps_per_walker` (250) steps per walker
+  (`thin_from_tau`), so `blobs.npy` and `chain.npy` give smooth contours too (~70 MB per chain). Chains
+  finished before keep 24 steps: read emcee_chain.h5 (`MockRecoveryPlotter`, `star_posterior`). Contours of
+  correlated MCMC samples need a fixed getdist kernel (`smooth_scale_2D` 0.3 sigma): the automatic bandwidth
+  treats the samples as independent and under-smooths.
 
 ## Simulation mocks with contaminants: bin averaging and mean flux (2026-12-09)
 
@@ -446,3 +451,72 @@ quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
   above the MPG hull at fixed mean flux at z = 2.2-2.8 (kF 12-16 /Mpc vs <~11), at 3-7 of 13 redshifts,
   whether they recover well or not: being outside the hull does not predict the miss. Whether Nyx and
   MPG measure kF the same way is not checked.
+
+## Least-squares minimizer and the flat cosmology profile of noiseless mocks (2026-12-10)
+
+- `scripts/validation/minimizer_lsq/lsq_minimize.py`: chi2 written as whitened residuals (Cholesky of the
+  inverse covariance, Gaussian priors as extra residuals), minimized with scipy `least_squares` (trust
+  region, finite-difference Jacobian, 54 calls per step). Points outside the emulator hull return residuals
+  of 1e3 (a wall); the Nelder-Mead polish behind it was never needed (0 of 120 fits).
+- Speed: 25-80 s and ~1000-3000 likelihood calls per fit on the login node, against several thousand
+  (1000 per restart) for Nelder-Mead. It lowered chi2 in 57 of the 60 rows of the Mock table, by up to 8 (nyx_6
+  13.2 -> 4.9; mpg_7 5.1 -> 1.4). Nelder-Mead was stopping early in the flat valley.
+- Without the wall, mpg_reio went outside the hull (chi2 3.21, sigT and kF at z 2.2-3.0); with it, from
+  mpg_central's IGM it stalls against the wall (6.45), while from its own IGM it reaches 1.30 inside.
+  The start matters: run two starts (previous best, simulation's own IGM) and keep the lower chi2.
+- Two starts often end within Delta chi2 < 1 but 1-3 sigma apart in Delta2_star (mpg_7: 1.38 at -3.21 vs
+  1.66 at -0.71; mpg_13, 14, 18, 24, nyx_seed). The profile along the cosmology is far flatter than the
+  forecast width (a 2 sigma move should cost Delta chi2 ~ 4); if the marginal posteriors are as narrow as
+  the forecast (not checked box by box), this is a volume effect (thin valleys in the nuisance directions).
+  A single minimizer shift is therefore not a reliable bias estimate for these mocks; chains are.
+- The spread between starts correlates with how many of a box's emulator inputs sit in the outer 10% of
+  the training range (Spearman 0.50, p < 0.01); the shift itself correlates with neither that nor the
+  distance to the nearest training simulation (`scripts/validation/mock_failures/parameter_space.py`).
+- Why least squares stops early (`lsq_restarts.py`, mpg_reio from the default start of the minimize stage,
+  chi2 1960): it ends at -2lnP 7.68 on `xtol` with |gradient| ~1e7. That is the hull wall: the point sits next
+  to it, some finite-difference steps cross it (residuals 1e3), the Jacobian is garbage and the trust region
+  collapses. Restarts end at the same point; a 3-point Jacobian (7.68) or diff_step 1e-2 (7.71) do not help.
+  Without the wall it converges properly (optimality 2e-3) to 3.21 outside the hull. The constrained minimum is
+  on the hull boundary, where Nelder-Mead slides along the wall (5.23 after 11k calls, 450 s). Tolerances are
+  not the issue: the hard wall is not differentiable.
+
+## Emulator accuracy on the MPG mocks at small scales (2026-12-10)
+
+- `scripts/validation/mock_failures/emulator_small_scales.py`, outputs `$SCRATCH/mock_failures/emulator/`:
+  full and leave-one-out (L1O) forest_mpg_gp against the Arinyo fits and against the smoothed measured
+  P1D the cup1d MPG mocks use, at each simulation's own inputs.
+- The fitted k range ends at 0.063 s/km (Karacayli2022 bins; DR1 0.028-0.041), below 6/Mpc at all z.
+  There, L1O / mock - 1 is ~0.3-1% for most boxes, with coherent (all-z) offsets of 1-2% for mpg_13
+  (+2.2%, DR1 range), mpg_18 (-1.6% / -0.9%), mpg_24, mpg_14, mpg_26, and -5% for mpg_28 (an edge box).
+  These do not track the bias list: mpg_7 (0.3%) and mpg_0 (0.5%) are well emulated but biased.
+- Above ~0.065 s/km (outside the data) the Arinyo projection falls 5-20% below the measured P1D for
+  almost every box, mpg_central and mpg_seed included: a model limit to keep in mind before raising the
+  hires k cut. The CH24 smoothing does not bias high k (it returns to the raw P1D above ~3-4/Mpc).
+- L1O-predicted Arinyo parameters are within 0.4 training sigma of the fits for every biased box.
+- DR1-only vs DR1 + hires Nelder-Mead shifts (old start): mpg_18 -0.01 vs +2.04 sigma, mpg_14 -0.85 vs
+  -1.79, mpg_7 -1.00 vs -1.72 (to be redone with least squares).
+- Emulator-exact mocks (full-GP P1D at each box's own inputs, no smoothing; `mock_failures/fit_emu_exact.sh`):
+  chi2 0.2-0.9 and Delta2_star within 0.7 sigma from the own-IGM start for mpg_0, 7, 13, 14, 18, 24, central
+  (real mocks: up to -3.2 sigma); n_star of mpg_24 stays at -1.4 sigma, and mpg_18 is still degenerate (+2.37 sigma at
+  chi2 0.87 from mpg_central's IGM). So 0.3-1% emulator-simulation differences are enough to move the minimum by
+  2-3 sigma along the flat direction. Even emulator-exact, chi2 at the true cosmology and IGM is 7-15 (8.2 for
+  mpg_central, whose IGM is matched exactly): mock pipeline (ln P linear in z between snapshots 0.25 apart) and
+  contaminant truth, absorbed by the nuisance parameters.
+- ACCEL2 l320_r50 cosmic variance computed on its own mode grid (`cv_covariance.py --p1d_file`): diagonal 0.126-0.139
+  of accel2's (l160), median 0.133; the 1/L^3 scaling (0.125) is ~6% low.
+
+## Single-box cosmic variance and a doubled emulator error barely widen the forecast (2026-12-10)
+
+- DR1 + hires forecast chains (`scripts/validation/cosmic_variance/forecast_cv/`, `$SCRATCH/forecasts_cv`,
+  ~30k steps, steps/tau ~11; figure `scripts/validation/mock_recovery/plot_mock_recovery.py`):
+
+  | covariance | sigma(Delta2_star) | sigma(n_star) |
+  |---|---|---|
+  | forecast (reference) | 0.0432 | 0.0381 |
+  | + nyx_central cosmic variance x1 | 0.0436 (+1%) | 0.0400 (+5%) |
+  | + nyx_central cosmic variance x4 | 0.0454 (+5%) | 0.0389 (+2%) |
+  | emulator error x2 (no cosmic variance) | 0.0437 (+1%) | 0.0407 (+7%) |
+
+- The cosmology error is set by the nuisance degeneracies, not by the data or emulator noise: neither term
+  can absorb a 2 sigma single-box shift (nyx_central stays at about -2 sigma in Delta2_star with any of them).
+
