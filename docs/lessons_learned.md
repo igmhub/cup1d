@@ -3,6 +3,15 @@
 Short, dated notes on what was tried, what was measured and what was decided,
 so that the same questions are not reopened. Newest first.
 
+## 2026-12-10 — ACCEL2 truth: our Δ²★ 0.3589 is the consistent one
+
+The Nyx archive (Sept2025) gives ACCEL2_6144_160 H0 67.5, Ωm 0.31, σ8 0.83 (no ns, no Ωb) and
+Delta_star_lace 0.3531, n_star_lace −2.3001. The CGAN boxes, with the same H0, Ωm and σ8 (and ns
+0.96), have Delta_star_lace 0.3589, n_star −2.3058: our ACCEL2 truth (LaCE `_accel2`, ns 0.96,
+Ωb 0.0487, σ8 0.83) gives 0.3588 / −2.3057. No ns reproduces the archive pair at σ8 0.83 (ns
+0.9645 matches n_star but gives Δ²★ 0.3618): the archive's ACCEL2 star values come from other
+parameters. Kept our truth (problem #18 closed).
+
 ## 2026-12-10 — Mock misses: the injected contaminants, not the emulator or the smoothing
 
 DR1-only noiseless mocks, minimizer, shifts in DR1 widths (0.0528 / 0.0436);
