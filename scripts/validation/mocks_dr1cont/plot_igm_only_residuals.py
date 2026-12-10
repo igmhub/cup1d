@@ -4,7 +4,8 @@ IGM-only fits: cosmology and contaminants at the truth, IGM free (mock_table.sh 
 [lace_mpg]). Overlaid: the Sherwood SPH resolution correction exp(S) - 1 (cup1d.theory.resolution_correction,
 "sherwood_sph": P1D at high resolution / at the MPG resolution), the cosmic variance of the smoothed mock
 (grey, +-1 sigma from the diagonal of $SCRATCH/cv_covariance_v3_dr1cont/nyx_central_DESIY1_QMLE3.npz) and the
-DR1 data error (dotted, diagonal of the data covariance).
+DR1 data error (dotted, diagonal of the data covariance), and the single- to two-fluid IC correction
+(nyx_team) as applied to the mock (1/r - 1, solid purple) and inverted (r - 1, dashed).
 Run with env lace from the cup1d repository: python scripts/validation/mocks_dr1cont/plot_igm_only_residuals.py
 """
 
@@ -20,6 +21,7 @@ import numpy as np
 
 warnings.filterwarnings("ignore")
 from cup1d.inference import Analysis
+from cup1d.p1ds.synthetic.single_fluid_ic import single_fluid_ic_ratio
 from cup1d.theory.resolution_correction import log_correction
 from lace.cosmo.cosmology import Cosmology
 
@@ -71,6 +73,9 @@ def main():
         kmpc = k * float(np.atleast_1d(cosmo.get_dkms_dMpc(z))[0])
         ax.plot(k, 100 * (np.exp(log_correction(kmpc, z, "sherwood_sph")) - 1), color="#3c9d5d", lw=1.6,
                 label="Sherwood SPH resolution corr.")
+        r_ic = single_fluid_ic_ratio(k, z, "nyx_team")  # P1D(single) / P1D(two-fluid); mock = sim / r_ic
+        ax.plot(k, 100 * (1 / r_ic - 1), color="#8e5cc4", lw=1.6, label="IC correction applied to the mock (1/r − 1)")
+        ax.plot(k, 100 * (r_ic - 1), color="#8e5cc4", lw=1.2, ls="--", label="IC correction inverse (r − 1)")
         for emu in RUNS:
             kk, r, _, _ = res[emu][0][z]
             ax.plot(kk, 100 * r, "o-", ms=2.5, lw=1.2, color=COLORS[emu], label=f"mock / IGM-only fit − 1, {emu}")
@@ -85,7 +90,7 @@ def main():
         ax.set_xlabel(r"$k$ [s/km]")
     axs[0].set_ylim(-6, 6)
     h, l = axs[0].get_legend_handles_labels()
-    fig.legend(h, l, loc="upper center", ncol=5, fontsize=9, bbox_to_anchor=(0.5, 1.02))
+    fig.legend(h, l, loc="upper center", ncol=4, fontsize=9, bbox_to_anchor=(0.5, 1.02))
     fig.suptitle(f"nyx_central, DR1, cosmology and contaminants at the truth, IGM free "
                  f"(χ² lace_mpg {res['lace_mpg'][1]:.1f}, forest_mpg_gp {res['forest_mpg_gp'][1]:.1f})", y=1.05)
     fig.tight_layout()
