@@ -24,7 +24,14 @@ IC = np.load("data/ics/DESIY1_QMLE3_lace_mpg_ic_global.npy", allow_pickle=True).
 ZN = [2.2, 4.2]
 AMPS = ["f_Lya_SiIII", "f_Lya_SiII", "f_SiIIa_SiIIb", "HCD_damp1", "HCD_damp2", "HCD_damp3", "HCD_damp4"]
 OTHER = ["s_Lya_SiIII", "s_Lya_SiII", "s_SiIIa_SiIIb", "f_SiIIa_SiIII", "f_SiIIb_SiIII"]
-SIMS = ["mpg_central", "mpg_seed", "nyx_central", "nyx_seed", "accel2"]
+SIMS = ["mpg_central", "mpg_seed", "nyx_central", "nyx_seed", "accel2", "sherwood"]
+try:  # the simulations of make_sim_configs.py
+    from make_sim_configs import NYX, MPG
+except ImportError:
+    import sys, os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from make_sim_configs import NYX, MPG
+SIMS += NYX + MPG
 BASE = "DESIY1_QMLE3__Karacayli2022_forest_mpg_gp"
 
 

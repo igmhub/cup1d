@@ -40,6 +40,42 @@ _MOCK_ARCHIVES = {}
 _SNAPSHOT_LINEAR = ("T0", "gamma", "sigT_Mpc", "kF_Mpc")
 
 
+def override_snapshots(records, fname, fprint=print):
+    """Replace the simulation P1D of each snapshot by one read from a file (validation mocks).
+
+    Parameters
+    ----------
+    records : list of dict
+        Archive snapshots (``z``, ``k_iMpc``, ``P1D_Mpc``), modified in place.
+    fname : str
+        ``.npz`` with ``z`` (n_z,), ``k_iMpc`` (n_k,) and ``P1D_Mpc`` (n_z, n_k): the P1D replacing
+        that of the snapshot at the same z (within 1e-3), log-interpolated in k onto its grid
+        (constant ratio to the original outside the file's k range). Snapshots absent from the
+        file raise. Everything else (IGM, cosmology, smoothing, observation model) is unchanged.
+
+    Returns
+    -------
+    list of dict
+        The same records.
+    """
+    d = np.load(fname)
+    zs, k, p = np.asarray(d["z"], float), np.asarray(d["k_iMpc"], float), np.asarray(d["P1D_Mpc"], float)
+    for rec in records:
+        j = np.flatnonzero(np.abs(zs - rec["z"]) < 1e-3)
+        if j.size == 0:
+            raise ValueError(f"mock_p1d_file {fname}: no P1D at z = {rec['z']}")
+        kr = np.asarray(rec["k_iMpc"], float)
+        orig = np.asarray(rec["P1D_Mpc"], float)
+        ok = kr > 0
+        # log ratio new / original on the file grid, held constant beyond its ends
+        lr = np.log(p[j[0]]) - np.log(np.interp(k, kr[ok], orig[ok]))
+        new = orig.copy()
+        new[ok] = orig[ok] * np.exp(np.interp(np.log(kr[ok]), np.log(k), lr))
+        rec["P1D_Mpc"] = new
+    fprint(f"mock_p1d_file: P1D of {len(records)} snapshots replaced from {fname}")
+    return records
+
+
 def replace_snapshots(records, zs, fprint=print):
     """Replace broken simulation snapshots by interpolation of their neighbours.
 
@@ -343,6 +379,9 @@ def set_p1d(args, data_label, archive=None, theory=None):
         replace_z = getattr(args, "mock_replace_z", None)
         if replace_z:
             p1d_ideal = replace_snapshots(p1d_ideal, replace_z)
+        p1d_file = getattr(args, "mock_p1d_file", None)
+        if p1d_file:
+            p1d_ideal = override_snapshots(p1d_ideal, p1d_file)
         average = getattr(args, "mock_average_sims", None)
         if average:
             others = []

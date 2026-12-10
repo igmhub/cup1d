@@ -3,6 +3,36 @@
 Short, dated notes on what was tried, what was measured and what was decided,
 so that the same questions are not reopened. Newest first.
 
+## 2026-12-10 — Mock misses: the injected contaminants, not the emulator or the smoothing
+
+DR1-only noiseless mocks, minimizer, shifts in DR1 widths (0.0528 / 0.0436);
+`scripts/validation/paper_mocks/README.md`, Mock table report.
+- DR1-paper result reproduced: with the paper baseline (exp amplitudes, null
+  contaminants, no cosmic variance) lace_mpg recovers mpg_central and mpg_seed
+  within 0.06 sigma (chi2 < 1); forest_mpg_gp does as well (and better on
+  nyx_seed, -0.07 / +0.12 against +0.75 / +0.50). The paper's own numbers
+  survive only in `data/zenodo/fig_10a.npy` (chains deleted).
+- nyx_central: every null-contaminant fit, either emulator, either amplitude
+  form, with or without cosmic variance or smoothing, DR1 or DR1 + hires,
+  recovers Delta2_star within 0.3 sigma (n_star 0.4-1 sigma low). The -1.3 to
+  -1.7 sigma miss appears only with the DR1 best-fit contaminants injected.
+  Same miss DR1 and DR1 + hires (-1.67 / -1.64): not small scales.
+- The miss is a flat valley, not a local minimum: six forest_mpg_gp starts
+  (truth, fiducial, lace_mpg minimum, 3 random) end at -0.71 to -0.95 sigma
+  (n_star -0.99 to +0.42), chi2 1.75-2.43; the production run sat at -1.67
+  sigma with chi2 1.24. One minimizer run is uncertain by ~1 sigma here.
+- Both emulators pay the same at the truth: IGM-only chi2 with cosmology and
+  contaminants at the truth 16.4 (forest) and 17.7 (lace_mpg) against free fits
+  1.2-3.5. Each is ~20-25 worse at the other's minimum: they disagree in P1D,
+  fit equally well, and escape along different directions (lace_mpg -0.59 sigma).
+- MPG hypercube: mpg_18's +1.7 sigma miss comes entirely from the hires bins
+  (DR1 only: -0.01), where forest_mpg_gp extrapolates beyond its Arinyo fits and
+  falls 2-6% below the simulation at k >~ 4/Mpc; mpg_14, 7, 13 keep -0.9 to
+  -1.5 sigma on DR1 alone, with chi2 at the truth 160-470 (mpg_central 12).
+- Not the cause: the LaCE smoothing of the mocks (raw P1D: chi2 100-155 and
+  larger shifts, n_star up to +2.2 sigma), the GP (<= 0.06% from its Arinyo
+  target). In the DR1 range the smoothed mock, Arinyo fit and GP agree to <~0.3%.
+
 ## 2026-12-09 — The forest_mpg_gp predictive variance is not a calibrated error
 
 `scripts/validation/gp_variance/` (notebook `gp_variance_vs_l1o.py`, the 31 l1O
@@ -344,6 +374,17 @@ quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
   χ² 4.6 → 20.2 or 10.8, Δ²★ −2.0 → −2.1 or −1.1 σ, n★ +0.5 → −1.1 or +0.1 σ. At the recorded
   IGM the MPG emulator is not short of small-scale power relative to Nyx: a grid-code
   resolution ratio is not the SPH (MP-Gadget) deficit. Not adopted.
+- SPH form `sherwood_sph` (Sherwood, Bolton+17 Fig. A4: 40-2048 over 40-1024/40-512 interpolated to
+  the MPG 59 kpc/h, fitted on the analysis k range) also makes things worse: Sherwood (the 40-2048
+  run itself) minimizer χ² 7.0 → 15.3, Δ²★ −2.17 → −1.97 σ, IGM-only χ² 16 → 46; nyx_central 4.6 →
+  7.1, −2.02 → −2.01 σ, IGM-only 23 → 57. Checked end to end (not a sign error): the model ratio with /
+  without equals P(2048)/P(MPG) of the digitized curves to < 1%, and the mock is built without it. At
+  the Sherwood truth the uncorrected model already has the 2048 shape (data / model flat in k to ~2%
+  at z = 3, 4: 0.94-0.96, 1.10-1.06), and the correction tilts it by −10 to −25% at high k. Likely
+  reading: the emulator inputs (kF, sigT) are measured in each training simulation, so a coarse
+  simulation's smaller small-scale power is mapped to its own (lower) kF; fed a converged
+  simulation's IGM, the emulator gives its converged P1D. A resolution correction on the output
+  then double counts. The Δ²★ misses of Sherwood and nyx_central do not come from resolution.
 - nyx_seed (same code, resolution, IC; other phases) recovers the cosmology with the IC
   correction alone (Δ²★ −0.19, n★ −0.01 σ, Δχ² 0.15 for fixing it), accel2 within ~1σ
   (+0.95, +0.84). The nyx_central shift (−2.0σ, Δχ² 6.6) is not a code or resolution effect,
@@ -359,3 +400,27 @@ quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
   than the forecast σ (σ(Δ²★) 0.034-0.054 vs 0.043; σ(n★) 0.024-0.028 vs 0.039): curvature at
   the minimum underestimates the width with this many bounded nuisance parameters, so it is not
   a better yardstick. Forecasts with the box's cosmic variance added are run for that.
+- Mock table (2026-12-10, `scripts/validation/mocks_dr1cont/README.md`): with either resolution
+  form, the IGM-only χ² (cosmology and contaminants at the truth) of nyx_central, nyx_seed and
+  accel2 goes from 11-23 to 82-107, and the baseline shifts get worse in every box (nyx_seed n★
+  −2.4σ, accel2 Δ²★ +2.1σ). Sherwood (SPH, no correction) misses Δ²★ by −2.2σ (−1.4σ with the
+  contaminants fixed; Δχ² 9.2 for fixing the cosmology): a Δ²★ miss is not specific to the Nyx code.
+
+## Nyx cosmo_grid_14-17 are not usable as mocks (2026-12-10)
+
+- They have no `native_parameters` group, only `new_thermal_lhd_0-3`: hypercube thermal points drawn
+  independently at each z (T0 4600-27000 K and mean flux non-monotonic between neighbouring snapshots),
+  not a coherent history. cosmo_grid_14 is also skipped by the LaCE reader (known to be wrong). The mock
+  batch uses nyx_0-13, nyx_cgan_base, nyx_cgan_val and nyx_3_ic.
+
+## Mock recovery against position in parameter space (2026-12-10)
+
+- `scripts/validation/mocks_dr1cont/plot_shift_vs_params.py`: MPG hypercube and Nyx grid at their true
+  (Delta2_star, n_star) and true IGM, coloured by the Delta2_star shift, sized by |n_star shift|, over the
+  MPG prior and training hull.
+- Both suites miss more toward high Delta2_star and steep n_star: MPG (in sample) up to -1.8 sigma
+  (mpg_7, 13, 14, 17), the Nyx grid down to -2 to -4 sigma over a wider range.
+- MPG true IGM is inside the hull at all z with no trend. All Nyx grid boxes and nyx_central have kF_Mpc
+  above the MPG hull at fixed mean flux at z = 2.2-2.8 (kF 12-16 /Mpc vs <~11), at 3-7 of 13 redshifts,
+  whether they recover well or not: being outside the hull does not predict the miss. Whether Nyx and
+  MPG measure kF the same way is not checked.

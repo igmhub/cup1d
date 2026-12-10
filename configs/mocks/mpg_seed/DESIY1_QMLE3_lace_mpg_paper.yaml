@@ -1,0 +1,28 @@
+# DR1 paper baseline on a DR1-only simulation mock (scripts/validation/paper_mocks/make_configs.py)
+data_label:
+- mpg_seed@DESIY1_QMLE3
+syst_data_labels:
+- mpg_seed@DESIY1_QMLE3
+true_cosmo_label: mpg_seed
+true_igm:
+  label_mF: mpg_seed
+  label_T: mpg_seed
+  label_kF: mpg_seed
+apply_smoothing: true
+emulator_label: lace_mpg
+file_ic: null
+fid_cont:
+  f_Lya_SiIII: -10.0
+  s_Lya_SiIII: 2.1
+  f_Lya_SiII: -10.0
+  s_Lya_SiII: 2.1
+  f_SiIIa_SiIIb: -10.0
+  s_SiIIa_SiIIb: 0.1
+  f_SiIIa_SiIII: 0.0
+  f_SiIIb_SiIII: 0.0
+  HCD_damp1: -10.0
+  HCD_damp2: -10.0
+  HCD_damp3: -10.0
+  HCD_damp4: -10.0
+  HCD_const: 0.0
+out_folder: ./mock_mpg_seed_paper/DESIY1_QMLE3/global_opt/lace_mpg

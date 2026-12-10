@@ -34,12 +34,32 @@ minimizers in `$SCRATCH/mocks_dr1cont_ictc`.
   resolution signal.
 - **Mocks from other simulations** (2026-12-10), to test the emulator without the Nyx-specific
   issues (recorded IGM outside the MPG training hull, resolution, code):
-  - Sherwood (`Sherwood_2048_40` in the Nyx archive: P-Gadget3 SPH like MP-Gadget, 40 Mpc/h,
-    2048^3): mock, IGM truth, minimizer.
+  - Sherwood: done 2026-12-10 (`configs/mocks/sherwood/`): baseline Δ²★ −2.17σ, n★ +0.09σ; with
+    the contaminants fixed −1.36σ. Next: check whether Sherwood's initial conditions are single- or
+    two-fluid (no IC correction applied), and its box size (40 Mpc/h) effect.
   - ACCEL2 l320_r50 (52 kpc/h, close to the MPG 59 kpc/h by box / particles, and the largest box
     at that resolution): needs no resolution correction in principle. The frontier grid has only
     P1D (`/global/cfs/cdirs/desicollab/users/jjchaves/p1d/accel2/frontier_grid/`), so the IGM
     truth must be fitted; single-fluid IC, so the IC correction stays on.
+- **What the single-box Δ²★ misses may be** (2026-12-10; resolution ruled out, see lessons_learned):
+  1. Box-to-box scatter missing from the covariance: nyx_central and nyx_seed (same cosmology and IGM,
+     other seed) differ by 1.8σ in Δ²★ (−2.02 vs −0.19), while the Gaussian CV covariance barely widens
+     σ(Δ²★) (debug forecasts: 0.0399 / 0.0420 at ×1 / ×4 against 0.0428). The coherent, box-wide component
+     of the cosmic-variance README (nonlinear response to the box modes, tau rescaling) is the suspect.
+     Size it: a rank-one amplitude term per box, or the scatter of Δ²★ over more boxes (other Sherwood boxes,
+     e.g. 80-2048; more seeds).
+  2. Contaminant degeneracy (the lead, 2026-12-10: nyx_central misses only with the DR1 contaminants injected,
+     both emulators pay Δχ² ≈ 14 at the truth): free the families one at a time; profile χ² in Δ²★ for
+     forest_mpg_gp and lace_mpg on the DR1-only production mock.
+  3. Box size: MPG training boxes (45 Mpc/h) have +3-5% low-k power relative to Nyx (80 Mpc/h); not for Sherwood.
+- **Minimizer results on mocks scatter by ~1σ** (2026-12-10, nyx_central: six starts −0.71 to −0.95σ,
+  earlier run −1.67σ, all within Δχ² 1.2). Read mock shifts from chains or a Δ²★ profile, not one
+  minimizer run.
+- **forest_mpg_gp beyond k ≈ 4/Mpc** (2026-12-10): 2–6% below the MPG simulations, inside the hires
+  range (mpg_18 +1.7σ with hires, 0 without). Retune the Arinyo fits / emulator to smaller scales, or
+  cut the hires data near 4/Mpc.
+- **IGM truth of the MPG hypercube mocks**: χ² at the truth 160–470 (mpg_central 12) while the minimum
+  reaches 1–3; check whether the 4-node IGM truth matches the snapshot IGM.
 - Old production chains of the uncontaminated mocks (`configs/mocks/run_mock_chains.sh`, jobs
   62898961, 62899329, 62899708, partial 62900574) are superseded by the DR1-contaminant mocks;
   kept for reference only.

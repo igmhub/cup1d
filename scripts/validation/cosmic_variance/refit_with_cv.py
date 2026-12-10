@@ -46,7 +46,9 @@ def scaled_copy(path, scale, out_dir):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("config")
-    parser.add_argument("--extra_cov", required=True, help="npz of cv_covariance.py")
+    parser.add_argument("--extra_cov", default=None, help="npz of cv_covariance.py (none: no cosmic variance, e.g. the MPG mocks)")
+    parser.add_argument("--start_truth", action="store_true",
+                        help="start at the full truth of the mock (MPG mocks: the IGM truth is exact; no --igm_truth)")
     parser.add_argument("--scale", type=float, default=1.0, help="multiply the extra covariance")
     parser.add_argument("--path_out", required=True)
     parser.add_argument("--igm_truth", default=None,
@@ -58,6 +60,10 @@ def main():
                         help="with --igm_truth: start from the minimum of this earlier result "
                              "(minimizer_results.npy) instead of the truth (As, ns kept at the "
                              "truth with --fix_cosmo)")
+    parser.add_argument("--perturb", type=int, default=None,
+                        help="with --igm_truth or --start_truth: random start around the start point (seed)")
+    parser.add_argument("--perturb_width", type=float, default=0.05,
+                        help="Gaussian width of --perturb, in units of each parameter's prior range")
     parser.add_argument("--fix_cosmo", action="store_true",
                         help="with --igm_truth: hold As and ns at the truth (profile chi2 at the "
                              "true cosmology; compare with the free fit)")
@@ -74,8 +80,8 @@ def main():
     from igm_truth import match_histories
     from recovery_targets import recovery
 
-    extra = os.path.expandvars(arguments.extra_cov)
-    if arguments.scale != 1:
+    extra = os.path.expandvars(arguments.extra_cov) if arguments.extra_cov else None
+    if extra and arguments.scale != 1:
         extra = scaled_copy(extra, arguments.scale, arguments.path_out)
     igm_override = {}
     if arguments.fit_igm_nodes is not None:
@@ -88,7 +94,7 @@ def main():
         print(f"emulator resolution correction: {arguments.emu_resolution_correction}", flush=True)
     args = Args.from_yaml(arguments.config, verbose=False, path_out=arguments.path_out,
                           out_folder=None, extra_cov_file=extra, **igm_override)
-    if arguments.igm_truth is None:
+    if arguments.igm_truth is None and not arguments.start_truth:
         analysis = minimize(args, rank=0)
     else:
         import json
@@ -101,11 +107,13 @@ def main():
             value = truth.get(name)
             if value is not None and np.isfinite(value):
                 pars[name]["value"] = float(np.clip(value, pars[name]["min_value"], pars[name]["max_value"]))
-        runs = json.loads(Path(os.path.expandvars(arguments.igm_truth)).read_text())["fits"]
-        start = [f for f in runs if f["n_nodes"] == arguments.igm_nodes][0]
-        pars = match_histories(fitter, start, pars)
+        if arguments.igm_truth:
+            runs = json.loads(Path(os.path.expandvars(arguments.igm_truth)).read_text())["fits"]
+            start = [f for f in runs if f["n_nodes"] == arguments.igm_nodes][0]
+            pars = match_histories(fitter, start, pars)
         point = {n: p["value"] for n, p in pars.items()}
-        print(f"start at the truth (IGM of {arguments.igm_truth}): chi2 {like.get_chi2(point):.2f}", flush=True)
+        print(f"start at the truth (IGM of {arguments.igm_truth or 'the mock'}): chi2 {like.get_chi2(point):.2f}",
+              flush=True)
         if arguments.start_results:
             previous = Analysis.from_results(os.path.expandvars(arguments.start_results))
             best = previous.fitter.parameters_from_sampling_point(previous.fitter.mle_cube)
@@ -115,6 +123,17 @@ def main():
                                                         pars[name]["max_value"]))
             point = {n: p["value"] for n, p in pars.items()}
             print(f"start from {arguments.start_results}: chi2 {like.get_chi2(point):.2f}", flush=True)
+        if arguments.perturb is not None:
+            # random start around the chosen point: each free parameter moved by
+            # N(0, perturb_width x its prior range), clipped to the prior
+            rng = np.random.default_rng(arguments.perturb)
+            for name, p in pars.items():
+                span = p["max_value"] - p["min_value"]
+                p["value"] = float(np.clip(p["value"] + rng.normal(0, arguments.perturb_width * span),
+                                           p["min_value"], p["max_value"]))
+            point = {n: p["value"] for n, p in pars.items()}
+            print(f"start perturbed (seed {arguments.perturb}, width {arguments.perturb_width} of each prior range): "
+                  f"chi2 {like.get_chi2(point):.2f}", flush=True)
         if arguments.fix_cosmo:
             for name in ("As", "ns"):
                 like.free_params[name]["fixed"] = True

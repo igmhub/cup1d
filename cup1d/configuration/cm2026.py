@@ -46,6 +46,7 @@ _CONFIG_GROUPS = (
             "true_syst",
             "apply_smoothing",
             "mock_replace_z",
+            "mock_p1d_file",
             "mock_average_sims",
             "mock_ic_correction",
             "synth_cov_label",

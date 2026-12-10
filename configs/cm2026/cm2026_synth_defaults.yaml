@@ -257,6 +257,9 @@ apply_smoothing: true
 # neighbours (P1D and mean flux in log, T0, gamma, sigT, kF linearly), before
 # the smoothing; null keeps all snapshots.
 mock_replace_z: null
+# npz (z, k_iMpc, P1D_Mpc) replacing the simulation P1D of each snapshot before the
+# smoothing (validation mocks, e.g. emulator x simulation/Arinyo residual); null: off.
+mock_p1d_file: null
 # Other simulations of the same cosmology averaged with the mock simulation
 # (snapshot P1D and mean flux in log, IGM linearly, common redshifts only):
 # {label: redshifts to replace as in mock_replace_z, or null}; null: no average.

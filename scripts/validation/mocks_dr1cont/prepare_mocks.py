@@ -29,11 +29,19 @@ from pathlib import Path
 
 import numpy as np
 
-SIMS = ["mpg_central", "mpg_seed", "nyx_central", "nyx_seed", "accel2"]
-SINGLE_BOX = {"nyx_central", "nyx_seed", "accel2"}
+SIMS = ["mpg_central", "mpg_seed", "nyx_central", "nyx_seed", "accel2", "sherwood"]
+try:  # the simulations of make_sim_configs.py
+    from make_sim_configs import NYX, MPG
+except ImportError:
+    import sys, os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from make_sim_configs import NYX, MPG
+SIMS += NYX + MPG
+SINGLE_BOX = {"nyx_central", "nyx_seed", "accel2", "sherwood"} | set(NYX)
+ONLY = os.environ.get("MOCKS_ONLY", "").split(",") if os.environ.get("MOCKS_ONLY") else None
 BASE = "DESIY1_QMLE3__Karacayli2022_forest_mpg_gp"
-CV_IN = Path(os.path.expandvars("$SCRATCH/cv_covariance_v3"))
-CV_OUT = Path(os.path.expandvars("$SCRATCH/cv_covariance_v3_dr1cont"))
+CV_IN = Path(os.path.expandvars(os.environ.get("CV_IN", "$SCRATCH/cv_covariance_v3")))
+CV_OUT = Path(os.path.expandvars(os.environ.get("CV_OUT", "$SCRATCH/cv_covariance_v3_dr1cont")))
 
 
 def build(path):
@@ -46,7 +54,7 @@ def build(path):
 
 def main():
     CV_OUT.mkdir(parents=True, exist_ok=True)
-    for sim in SIMS:
+    for sim in (s for s in SIMS if ONLY is None or s in ONLY):
         new = build(f"configs/mocks/{sim}/{BASE}_dr1cont.yaml")
         old = build(f"configs/mocks/{sim}/{BASE}.yaml")
         print(f"\n===== {sim}")
