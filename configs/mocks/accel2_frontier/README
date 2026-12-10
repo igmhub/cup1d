@@ -1,0 +1,2 @@
+ACCEL2 frontier boxes as mocks (make_frontier_mocks.py). l320_r100 and l640_r100 are not used
+(2026-12-10): at 100 kpc/h the fits fail (chi2 288-380, n_star at the n_s prior edge).

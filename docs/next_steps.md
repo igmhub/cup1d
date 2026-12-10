@@ -40,7 +40,9 @@ minimizers in `$SCRATCH/mocks_dr1cont_ictc`.
   - ACCEL2 l320_r50 (52 kpc/h, close to the MPG 59 kpc/h by box / particles, and the largest box
     at that resolution): needs no resolution correction in principle. The frontier grid has only
     P1D (`/global/cfs/cdirs/desicollab/users/jjchaves/p1d/accel2/frontier_grid/`), so the IGM
-    truth must be fitted. Frontier minimizers (all 5 boxes, no IC correction) running 2026-12-10.
+    truth must be fitted. Frontier minimizers done 2026-12-10 (no IC, no CV covariance): l160_r25 +1.34/+1.11σ,
+    l160_r50 +2.26/−1.20σ, l320_r50 +1.74/−0.78σ. The 100 kpc/h boxes (l320_r100, l640_r100) are dropped:
+    χ² 288–380 and n★ at the n_s prior edge, resolution too coarse.
 - **Redo without the IC correction** (2026-12-10 decision): the Nyx/ACCEL2 cosmic-variance
   covariances (`cv_covariance_v3_dr1cont`, computed on IC-corrected mocks), then the single-box
   minimizers (nyx_central, nyx_seed, Nyx grid, CGAN, accel2). The IGM truths (`igm_truth_ictc`)
