@@ -197,7 +197,7 @@ class Likelihood(object):
         verbose=None,
         cov_factor=1.0,
         prior_Gauss_rms=None,
-        emu_cov_type="block",
+        emu_cov_type="full",
         covariance_method="inverse",
         min_log_like=None,
         args=None,
@@ -228,8 +228,11 @@ class Likelihood(object):
             Fraction of each parameter's uniform width used for Gaussian
             priors. ``None`` instead uses parameter-specific widths or no
             Gaussian prior.
-        emu_cov_type : {"diagonal", "block", "full"}, default="block"
-            Correlation structure retained from emulator covariance.
+        emu_cov_type : {"diagonal", "block", "full"}, default="full"
+            Correlation structure retained from emulator covariance. With
+            ``"full"`` and several data sets, the emulator errors of different
+            data sets are correlated too (same leave-one-out covariance in
+            (z, k)), and their log likelihood is one joint chi2.
         covariance_method : {"inverse", "cholesky"}, default="inverse"
             Numerical representation used for Gaussian contractions.
         min_log_like : float, optional
@@ -460,6 +463,10 @@ class Likelihood(object):
         self.full_chol_P1D_kms = {}
         self.full_cov_P1D_kms = {}
         self.emu_full_cov_P1D_kms = {}
+        # per data set: (interpolation weights, emulator scale, val_full factor)
+        # of the full emulator covariance, for the cross terms between data sets
+        self._emu_full_projection = {}
+        self._emu_cov_zk = None
 
         # Iterate over both datasets: main dataset (idata = 0) and additional dataset (idata = 1)
         for key in self.data:
@@ -628,6 +635,8 @@ class Likelihood(object):
                     full_emu_cov = (
                         weights @ emu_cov["cov_zk"] @ weights.T
                     ) * np.outer(scale, scale)
+                    self._emu_full_projection[key] = [weights, scale]
+                    self._emu_cov_zk = emu_cov["cov_zk"]
 
                     cov += full_emu_cov
 
@@ -653,8 +662,67 @@ class Likelihood(object):
                 self.full_icov_P1D_kms[key] = np.linalg.inv(cov)
                 self.full_cov_P1D_kms[key] = cov
                 self.emu_full_cov_P1D_kms[key] = full_emu_cov
+                if key in self._emu_full_projection:
+                    fact_full = np.asarray([
+                        self.cov_factor["val_full"][np.argmin(np.abs(self.cov_factor["z"] - z))]
+                        for z in data.full_zs])
+                    self._emu_full_projection[key].append(fact_full)
 
-        self._add_extra_covariance(getattr(self.args, "extra_cov_file", None))
+        # ExternalP1DLikelihood calls set_icov unbound: no extra covariance or
+        # joint data vector there (it keeps one chi2 per data set)
+        if isinstance(self, Likelihood):
+            self._add_extra_covariance(getattr(self.args, "extra_cov_file", None))
+            self._build_joint_covariance()
+
+    def _emulator_cross_covariance(self, key0, key1):
+        """Emulator covariance between the full data vectors of two data sets.
+
+        The leave-one-out emulator error is a function of (z, k), not of the
+        data set: two data sets measuring the same (z, k) share it. Same
+        projection as the full emulator covariance of one data set
+        (``W0 cov_zk W1^T`` times the smooth P1D and the inflation factors).
+        """
+        w0, s0, f0 = self._emu_full_projection[key0]
+        w1, s1, f1 = self._emu_full_projection[key1]
+        return (w0 @ self._emu_cov_zk @ w1.T) * np.outer(s0 * f0, s1 * f1)
+
+    def _build_joint_covariance(self):
+        """Joint covariance of several data sets: one chi2 over all of them.
+
+        Cross blocks: the emulator covariance between data sets (``"full"``
+        emulator covariance) plus the extra covariance between them
+        (``extra_cov_file``, e.g. cosmic variance of a mock). Diagonal blocks:
+        each data set's full covariance (emulator and extra blocks included).
+        """
+        from scipy.linalg import block_diag
+
+        extra_cross = getattr(self, "_extra_cross", {}) or {}
+        emu_keys = [key for key in self.data if key in self._emu_full_projection]
+        labels = list(dict.fromkeys(
+            list(getattr(self, "_extra_labels", None) or [])
+            + (emu_keys if len(emu_keys) > 1 else [])))
+        if len(labels) < 2:
+            return
+        sizes = [len(self.data[key].full_P1D_kms) for key in labels]
+        edges = np.concatenate([[0], np.cumsum(sizes)])
+        joint = block_diag(*[self.full_cov_P1D_kms[key] for key in labels])
+        for i0, k0 in enumerate(labels):
+            for i1, k1 in enumerate(labels):
+                if i0 == i1:
+                    continue
+                block = np.zeros((sizes[i0], sizes[i1]))
+                if k0 in self._emu_full_projection and k1 in self._emu_full_projection:
+                    block += self._emulator_cross_covariance(k0, k1)
+                if (k0, k1) in extra_cross:
+                    block += extra_cross[(k0, k1)]
+                joint[edges[i0]:edges[i0 + 1], edges[i1]:edges[i1 + 1]] = block
+        self.joint_keys = labels
+        self.joint_cov_P1D_kms = joint
+        try:
+            self.joint_chol_P1D_kms = cho_factor(joint, lower=True, check_finite=False)
+        except np.linalg.LinAlgError as error:
+            raise np.linalg.LinAlgError("Joint covariance of the data sets is not positive definite") from error
+        self.joint_icov_P1D_kms = np.linalg.inv(joint)
 
     def _add_extra_covariance(self, path):
         """Add an extra covariance of the data vectors (YAML ``extra_cov_file``).
@@ -665,14 +733,14 @@ class Likelihood(object):
         ``data_labels`` (``sizes`` entries each, ordered as ``full_zs`` and
         ``full_k_ikms``). Each diagonal block is added to the per-redshift and
         full covariances of its data set (after the ``cov_factor`` inflation).
-        With several data sets, the cross-covariance between them is kept: the
-        log likelihood of those data sets is then one chi2 over the joint data
-        vector (``joint_keys``, ``joint_icov_P1D_kms``, ``joint_chol_P1D_kms``).
+        With several data sets, the cross-covariance between them is kept
+        (joint chi2, see :meth:`_build_joint_covariance`).
         """
         from scipy.linalg import block_diag
 
         self.extra_cov_P1D_kms = {}
         self.joint_keys = None
+        self._extra_labels, self._extra_cross = None, {}
         if not path:
             return
         extra = np.load(os.path.expandvars(os.path.expanduser(str(path))), allow_pickle=False)
@@ -711,17 +779,14 @@ class Likelihood(object):
             self.full_chol_P1D_kms[key] = cho_factor(cov, lower=True, check_finite=False)
             self.full_icov_P1D_kms[key] = np.linalg.inv(cov)
         if len(labels) > 1:
-            # cross-covariance between data sets of the same simulation
-            joint = block_diag(*[self.full_cov_P1D_kms[key] for key in labels])
+            # cross-covariance between data sets of the same simulation;
+            # the joint covariance is assembled in _build_joint_covariance
+            self._extra_labels = labels
             for i0, k0 in enumerate(labels):
                 for i1, k1 in enumerate(labels):
                     if i0 != i1:
-                        joint[edges[i0]:edges[i0 + 1], edges[i1]:edges[i1 + 1]] = (
-                            extra["cov"][edges[i0]:edges[i0 + 1], edges[i1]:edges[i1 + 1]])
-            self.joint_keys = labels
-            self.joint_cov_P1D_kms = joint
-            self.joint_chol_P1D_kms = cho_factor(joint, lower=True, check_finite=False)
-            self.joint_icov_P1D_kms = np.linalg.inv(joint)
+                        self._extra_cross[(k0, k1)] = np.asarray(
+                            extra["cov"][edges[i0]:edges[i0 + 1], edges[i1]:edges[i1 + 1]], dtype=float)
 
     def set_free_parameters(self, free_param_names, free_param_limits):
         """Select and optionally limit theory parameters for likelihood fitting.
@@ -1322,7 +1387,7 @@ class Likelihood(object):
 
         if getattr(self, "joint_keys", None) and key in self.joint_keys and zmask is None:
             raise NotImplementedError(
-                "analytic_marg with an extra_cov_file correlating several data sets")
+                "analytic_marg with several correlated data sets (emulator or extra_cov_file)")
 
         data = self.data[key]
         full = self.full_icov_P1D_kms.get(key)
@@ -1593,7 +1658,7 @@ class Likelihood(object):
         per_z = {}
         joint_keys = getattr(self, "joint_keys", None) if zmask is None else None
         if joint_keys:
-            # data sets correlated through extra_cov_file: one joint chi2
+            # correlated data sets (emulator, extra_cov_file): one joint chi2
             residual = np.concatenate([
                 self.data[key].full_P1D_kms[None, :] - np.concatenate(predictions[key], axis=1)
                 for key in joint_keys], axis=1)

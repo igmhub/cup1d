@@ -370,6 +370,11 @@ def set_p1d(args, data_label, archive=None, theory=None):
             cov_data = set_p1d(args, cov_label)
 
         mock_options = {}
+        from cup1d.p1ds.synthetic.single_fluid_ic import has_single_fluid_ic
+        ic_form = getattr(args, "mock_ic_correction", "nyx_team")
+        if ic_form and has_single_fluid_ic(sim_label):
+            mock_options["single_fluid_ic"] = ic_form
+            print(f"mock {sim_label}: corrected from single- to two-fluid initial conditions ({ic_form})")
         if set_p1d_from_mock is data_accel2.Accel2_P1D:
             # ACCEL2 snapshots are 0.4-1.0 apart in z: smooth them, then
             # interpolate the P1D to the data redshifts, each with its own

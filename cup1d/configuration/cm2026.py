@@ -47,6 +47,7 @@ _CONFIG_GROUPS = (
             "apply_smoothing",
             "mock_replace_z",
             "mock_average_sims",
+            "mock_ic_correction",
             "synth_cov_label",
             "add_noise",
             "seed_noise",

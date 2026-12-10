@@ -261,6 +261,13 @@ mock_replace_z: null
 # (snapshot P1D and mean flux in log, IGM linearly, common redshifts only):
 # {label: redshifts to replace as in mock_replace_z, or null}; null: no average.
 mock_average_sims: null
+# Nyx and ACCEL2 simulations (single-fluid initial conditions) corrected to the
+# two-fluid initial conditions of the emulator's training set (and of reality),
+# cup1d.p1ds.synthetic.single_fluid_ic: nyx_team (multiplied by the Nyx team's C,
+# two-fluid / single-fluid at fixed IGM; for truths at the recorded mean flux),
+# native_plateau / native_logistic (ratio at each run's own mean flux; only with a
+# two-fluid mean flux), or false (none).
+mock_ic_correction: nyx_team
 # Dataset used to construct synthetic-data covariance.
 synth_cov_label: Chabanier2019
 # Whether random noise is added to synthetic data.

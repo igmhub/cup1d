@@ -17,7 +17,12 @@ INFERENCE_DEFAULTS = {
     "mcmc": {"init_scale": 1.0, "init_rms": 0.01, "init_max_sigma": 0.05, "init_region_prob": 0.68, "converged_steps_over_tau": 50,
              "convergence_check_every": 500, "convergence_tau_rtol": 0.05,
              "adaptive_burn_in": True, "burn_in_chunk": 250, "burn_in_nsigma": 3.0,
-             "convergence_first_check": 3000, "adaptive_thin": True},
+             # adaptive burn-in of at least this many autocorrelation times
+             "burn_in_min_tau": 3.0,
+             "convergence_first_check": 3000, "adaptive_thin": True,
+             # emcee proposal: "stretch" (emcee default) or "de" (differential
+             # evolution, emcee DEMove; never DESnookerMove, which is biased)
+             "moves": "stretch"},
 }
 
 

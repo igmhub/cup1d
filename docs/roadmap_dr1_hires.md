@@ -21,7 +21,7 @@ Other parameters (kF, contaminants, resolution, HCD) are nuisances: they are
 not validated individually. Check a minimizer result with
 `python scripts/validation/recovery_targets.py <chain_N>/minimizer_results.npy`.
 
-## 1. Forecasts (data vector from the emulator, centre of parameter space)
+## 1. Forecasts (data vector from the emulator, centre of parameter space) — DONE 2026-12-09
 
 Truth: mpg_central cosmology and IGM, no noise. Minimizer first (must recover
 the truth with chi2 ~ 0), then sampler. Compares the constraining power of
@@ -42,6 +42,20 @@ each setup in ideal conditions.
   chi2 0.084 (802 points); all targets within 0.02 sigma;
   sigma(Delta2_star) 0.0268 (-8% vs DR1), sigma(n_star) 0.0090 (-3%).
   Sampler pending.
+- [x] Realistic contaminant truth, forest_mpg_gp, square amplitudes,
+  extended hull, minimizer + 30000-step chains (2026-12-09,
+  `$SCRATCH/forecasts_hcdtest/sq_{dr1cont,basecont}_*`, burn-in >= 3 tau):
+  n_star - truth +0.11 sigma (DR1, DR1 truth), +0.02 sigma (DR1 + hires, DR1
+  truth), -0.13 sigma (DR1 + hires, DR1 + hires truth); Delta2_star within
+  0.2 sigma. The n_star bias of the null-contaminant forecasts (+1.4-1.8
+  sigma, amplitudes at A = 0) is a prior-volume effect of that truth: the
+  model is kept. Chains good to ~0.15 sigma (tau ~ steps/10, a lower bound).
+  `predict_shift.py` overpredicted (+0.76 / +0.25 / +0.12 sigma): only a
+  qualitative indicator of prior-volume effects; not run again for DR1 + hires.
+- [x] Gain from hires (same truth): sigma(Delta2_star) 0.0528 -> 0.0428
+  (x0.81), sigma(n_star) 0.0436 -> 0.0390 (x0.90), Delta2_star-n_star area
+  x0.79 (correlation -0.38 -> -0.19); Gauss-Newton x0.84, x0.91.
+- [x] Sampler: stretch move kept (DEMove correct but not faster here).
 
 Configs: `configs/forecasts/`.
 

@@ -204,3 +204,129 @@ quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
   pipeline): sigma_CV / sigma_DR1 up to 1.2-1.6 at k = 0.0013 s/km, z <= 3;
   median 0.09. The smoothed seed - central difference is ~1.5x the prediction
   in the leading eigenmodes (problems.md #16).
+
+## emcee moves: DESnookerMove is biased, DEMove is 5x faster than stretch (2026-12-09)
+
+- emcee 3.1.6 `DESnookerMove` does not sample the target: its proposal is
+  q = z + lambda (x - z) with Metropolis factor 0.5 (d - 1) log lambda, half the
+  Ter Braak & Vrugt (2008) one, so walkers contract towards each other. On a
+  correlated 53-d Gaussian (512 walkers; exact ln P mean -26.50, std 5.15):
+  stretch -26.51 / 5.16, DEMove -26.51 / 5.13, DE 80% + snooker 20%
+  -20.66 / 5.18, snooker alone -13.83 / 3.43.
+- The DR1 + hires basecont forecast chain with DE 80% + snooker 20% (job
+  62919293) sat at ln P ~ -14.5 against -23 for the stretch chain of the
+  same posterior: the bias shows up as a ln P offset in the trace, while the
+  n_star, Delta2_star marginals looked similar.
+- Same toy, 20000 steps: tau ~ 155 (DEMove) vs ~ 800 (stretch). `mcmc.moves:
+  de` is now pure DEMove. Check any new move on a Gaussian of the chain's
+  dimension, and compare the ln P level with a stretch chain.
+- Short chains cannot measure tau here: the stretch estimate grows as
+  ~ steps / 10 (211 at 4000 steps, 900 at 12000).
+
+## Burn-in of slowly mixing chains, and thinning of the contour plots (2026-12-09)
+
+- `sampler_results.npy` kept the configured burn-in (500) and thinning (20),
+  not those the adaptive rules used: reloaded chains drew "burn-in 500" in
+  `lnprob_full.png`. They are now saved (`chain_burn_in`, `chain_thin`,
+  `sampler_diagnostics`) and restored.
+- The log-posterior burn-in rule (last outlier chunk of the first half)
+  cut the realistic-contaminant productions at 6000 (DR1) and 4000 (DR1 +
+  hires) steps; the median ln P levels off at ~8000 and ~6000 (tau ~ 2400,
+  stretch moves), and with other chunk sizes the DR1 + hires cut jumps to
+  13500. A "first entry into the band" rule gives the same 6000 / 4000. New
+  floor: burn-in >= `mcmc.burn_in_min_tau` (3) x the largest tau, ~7100 for
+  both (emcee: discard a few tau).
+- The stored chain is thinned by tau/2 (~1000 steps: 24 steps x 512
+  walkers), so the Delta2_star-n_star contours were noisy. `star_posterior`
+  re-reads the star parameters from emcee_chain.h5 at ~500 steps per
+  walker: same posterior, smoother contours.
+
+## Simulation mocks with contaminants: bin averaging and mean flux (2026-12-09)
+
+- The mock readers (`data_gadget`, `data_nyx`, `data_accel2`) applied the
+  contaminants at the bin centres, while the likelihood averages its model
+  over each bin. The SiIII oscillation (period ~0.003 s/km) changes within a
+  bin: the contaminated-minus-null residual reached 2% (DESI bins) and 6%
+  (hires bins), chi2 at the truth 14.3 -> 76.8 on mpg_central DR1 + hires.
+  Invisible with null contaminants. The mock is now built as the
+  likelihood builds its model (`BaseMockP1D.observed_binned`): simulation
+  P1D (the loader's own interpolator) on 32 points per bin, observation
+  model, uniform bin average. chi2 at the truth 16.2 (null mock 14.4; it
+  was 14.3 with the Lya P1D at the centres).
+- The metal terms scale with 1 / (1 - mF); the mocks used the mean flux of
+  the `true_igm` history (mpg_central for Nyx and ACCEL2), now the
+  simulation's own (`simulation_mean_flux`, from testing_data). For
+  mpg_central it changes chi2 at the truth by 2 (76.8 vs 78.7 before the
+  binning fix).
+- Cosmic variance of a contaminated single-box mock: the variance is in the
+  Lyman-alpha field and the contaminants multiply it, so the covariance is
+  cov_rel x outer(contaminated mock) (`mocks_dr1cont/prepare_mocks.py`;
+  the stored `cov` is absolute, and the likelihood only checks the grids).
+- One interpolator for every simulation mock (2026-12-09). MPG and ACCEL2
+  interpolated ln P linearly in (z, k), Nyx with a cubic spline of P in k.
+  Dropping every other k of the smoothed P1D (2x the spacing): ln P linear
+  in k rms 0.20% / max 1.31% (MPG), 0.17% / 1.37% (Nyx); cubic spline of ln P
+  in ln k 0.14% / 0.78% and 0.15% / 0.66%, best or tied everywhere (ACCEL2,
+  finer grid: all ~0.09%). At the real spacing the linear version is off by
+  up to 0.38% between nodes (MPG). Now `log_cubic_spline` per snapshot, ln P
+  linear in z between snapshots (`simulation_p1d_at_z`, ACCEL2).
+- Stretch vs DEMove on the real posterior (2026-12-09, DR1 + hires basecont
+  forecast, 4000 steps each, same start): DEMove samples correctly (ln P
+  plateau -22.7, stretch -22.8) and reaches it sooner (~1000 vs ~3000
+  steps), but mixes no faster: tau estimates 290 (DE) and 211 (stretch), both
+  the steps/tau ~ 11 lower bound of a slow collective mode; acceptance 0.07 vs
+  0.14, hull rejections 19% vs 9%. The 5x gain of the Gaussian toy does not
+  carry over. Decision: keep the stretch move (emcee default);
+  `mcmc.moves: de` stays available.
+- IGM truth of non-MPG mocks (2026-12-09): the IGM measured in the
+  simulations cannot be used as the model truth. Mapped onto the model's
+  histories, chi2 at the truth is 283 (nyx_seed), 1488 (accel2), inf
+  (nyx_central: kF at its bound, outside the training hull), against 38, 80
+  and 72 at the fitted IGM truth (4 nodes, simulation mean flux). Report IGM
+  recovery against the fitted truth.
+- `predict_shift.py` is qualitative only (2026-12-09): it predicted n_star
+  shifts of +0.76 / +0.25 / +0.12 sigma for the three realistic-contaminant
+  forecasts, the 30000-step chains measured +0.11 / +0.02 / -0.13 sigma. Use it
+  only as a rough flag of prior-volume effects; the forecast chains settled
+  the question for DR1 + hires, so it is not run again for this analysis.
+- IGM truth of the single-box mocks (2026-12-09): it must be fitted on the
+  same data combination (DR1 + hires) and at the simulation's own cosmology.
+  The old one (DESI-only mock, old mock pipeline, Planck18 cosmology) gave
+  nyx_seed an n_star shift of +0.76 forecast sigma that vanished (+0.08) with
+  the corrected truth. On nyx_central the truth chi2 is flat beyond 3-4 IGM
+  nodes per history (39.8, 38.6, 33.0, 37.3, 30.5 for 3, 4, 5, 6, 8 nodes):
+  4 nodes are enough.
+- Emulator errors are correlated between data sets (2026-12-09). The
+  leave-one-out emulator covariance is a function of (z, k), so DR1 and
+  hires share it: the likelihood now appends the data vectors and uses one
+  joint covariance (`Likelihood._build_joint_covariance`): statistical and
+  systematic errors block-diagonal per data set, emulator covariance full in
+  (z, k) within and between data sets (`W_i cov_zk W_j^T` times the smooth
+  P1Ds), cosmic variance (extra_cov_file) full. Before, DR1 and hires
+  emulator errors were independent (two chi2 summed). Baseline chi2 at its
+  saved minimum 791.70 -> 790.36; nyx_central mock 5.53 -> 5.92. The
+  emulator correlation is high everywhere (median |corr| 0.8 between DR1
+  and hires points), so the leave-one-out error is close to one smooth
+  mode; the expected chi2 of a mismatch drawn from it is tr(C_emu C^-1) =
+  5-7 on nyx_central, against 41 observed at its IGM truth (noiseless).
+  `emu_cov_type` now defaults to "full" in the Likelihood class too.
+
+- **Nyx single-fluid IC correction: what the Nyx team's C is (2026-12-09).** nyx_3
+  (single-fluid IC) / nyx_3_ic (two-fluid, same phases) depends on how the two runs are
+  compared. At the **same mean flux** (archive rescaling #1 of both runs: mF equal to 0.02%,
+  each run's own T0 and gamma, equal to 1% and 0.1%) the ratio is 1.020 (z = 2.2), 1.029 (3.0),
+  1.044 (4.2), 1.047 (4.6) at k > 0.003 s/km, which is 1/C of the Nyx team's
+  `ref_nyx_ic_correction` to < 0.3%, including its turnover toward low k: C is
+  P1D(two-fluid) / P1D(single-fluid) **at fixed IGM**, so `ic_correction: true` (model x C)
+  turns a single-fluid (Nyx-emulator) prediction into a two-fluid one. At z = 4.2 the same-IGM
+  ratio is the same within ~0.5% for all 14 rescalings with equal (mF, T0, gamma) in both runs
+  (mF 0.27-0.47, T0 4600-14000 K, gamma 1.0-1.9). The **native** ratio (each run at its own
+  mean flux; the single-fluid run has a higher mean flux by 0.6% at z = 2.2 to 11% at z = 4.6)
+  is instead 0.976-0.932, below 1: it looked like C only by coincidence of size. For a mock
+  whose IGM truth holds the recorded (single-fluid) mean flux, the consistent correction is
+  the same-mean-flux one (mock x C, or / the fitted same-mF plateau 1.0293 + 0.0121 (z-3)
+  - 0.0010 (z-3)^2); the native one goes with a two-fluid mean flux. Both ratios drop by ~7%
+  on the 2-3 lowest modes of the box (k < 0.003 s/km); dividing the nyx_central mock by the
+  native ratio with that step raised its chi2 at the IGM truth from 42 to 300. An earlier
+  matched-mF attempt that interpolated between rescalings with different T0 and gamma was
+  erratic: not usable.

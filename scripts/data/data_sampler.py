@@ -74,6 +74,9 @@ def parse_arguments():
                         help="With --stage sample: initial walkers drawn from init_scale^2 x "
                         "the Gauss-Newton covariance of the best fit (mcmc.init_scale). "
                         "Only used when the chain starts (not when it continues).")
+    parser.add_argument("--moves", choices=("stretch", "de"), default=None,
+                        help="With --stage sample: emcee proposal (mcmc.moves): 'stretch' "
+                        "(emcee default) or 'de' (differential evolution, emcee DEMove).")
     parser.add_argument("--burn_in", default=None,
                         help="With --stage plot: re-extract the chain from emcee_chain.h5 "
                         "discarding this many steps ('auto': the adaptive rule), re-save "
@@ -97,11 +100,11 @@ def main():
     arguments = parse_arguments()
 
     overrides = {name: getattr(arguments, name)
-                 for name in ("n_steps", "n_burn_in", "n_walkers", "init_scale")
+                 for name in ("n_steps", "n_burn_in", "n_walkers", "init_scale", "moves")
                  if getattr(arguments, name) is not None}
     if (arguments.test or overrides) and arguments.stage != "sample":
-        raise ValueError("--test, --n_steps, --n_burn_in, --n_walkers and --init_scale "
-                         "are only available with --stage sample")
+        raise ValueError("--test, --n_steps, --n_burn_in, --n_walkers, --init_scale and "
+                         "--moves are only available with --stage sample")
     if arguments.stage == "plot" or (arguments.stage == "sample" and arguments.results):
         # every rank checks the input, only rank 0 reports it (no 128 tracebacks)
         name = "minimizer_results.npy" if arguments.stage == "sample" else "sampler_results.npy"
@@ -225,8 +228,9 @@ def chain_products(analysis):
                 close=True)
     full = os.path.join(folder, "emcee_chain.h5")
     if os.path.isfile(full):
-        save_figure(full_lnprob_figure(full, analysis.fitter.nburn), os.path.join(folder, "lnprob_full"),
-                    close=True)
+        save_figure(full_lnprob_figure(full, analysis.fitter.nburn, minimizer_log_prob(analysis),
+                                       n_params=analysis.fitter.ndim),
+                    os.path.join(folder, "lnprob_full"), close=True)
     PosteriorPlotter.from_analysis(analysis).plot_all()
 
 
@@ -270,9 +274,26 @@ def _result_file(results, name):
     return results
 
 
-def full_lnprob_figure(path, burn_in):
+def minimizer_log_prob(analysis):
+    """ln P of the minimizer's best fit, on the chain's scale (``fitter.log_prob``), or None."""
+    cube = getattr(analysis.fitter, "mle_cube", None)
+    if cube is None:
+        return None
+    try:
+        return float(analysis.fitter.log_prob(cube))
+    except Exception as error:  # the trace is still useful without the line
+        print(f"minimizer ln P not computed: {error!r}", flush=True)
+        return None
+
+
+def full_lnprob_figure(path, burn_in, lnp_minimizer=None, n_params=None):
     """Median and 10-90 per cent band of ln P over the walkers, every stored
-    step of ``emcee_chain.h5``, with the burn-in marked (zoom on the end)."""
+    step of ``emcee_chain.h5``, with the burn-in used marked (zoom on the end).
+
+    With ``lnp_minimizer``, the ln P of the minimizer's best fit; with
+    ``n_params`` as well, the expected mean ln P of the samples, minimizer
+    - n_params / 2 (a Gaussian posterior in which every parameter is
+    constrained by the data; parameters set by their priors lower it less)."""
     import h5py
     import matplotlib.pyplot as plt
     import numpy as np
@@ -288,12 +309,24 @@ def full_lnprob_figure(path, burn_in):
     ax.fill_between(steps, low, high, color="C0", alpha=0.3, label="10-90%")
     ax.plot(steps, median, color="C0", label="median")
     ax.axvline(burn_in, color="k", ls="--", label=f"burn-in {burn_in}")
-    span = np.nanmax(high[steps >= min(burn_in, n // 4)]) - np.nanmin(low[steps >= min(burn_in, n // 4)])
-    ax.set_ylim(np.nanmin(low[steps >= min(burn_in, n // 4)]) - 0.5 * span,
-                np.nanmax(high[steps >= min(burn_in, n // 4)]) + 0.2 * span)
+    late = steps >= min(burn_in, n // 4)
+    top = np.nanmax(high[late])
+    if lnp_minimizer is not None and np.isfinite(lnp_minimizer):
+        ax.axhline(lnp_minimizer, color="C3", lw=1.2, label=f"minimizer {lnp_minimizer:.2f}")
+        top = max(top, lnp_minimizer)
+        if n_params:
+            expected = lnp_minimizer - 0.5 * n_params
+            ax.axhline(expected, color="C2", lw=1.2, ls=":",
+                       label=f"expected mean, minimizer $-$ {n_params}/2")
+    bottom = np.nanmin(low[late])
+    if lnp_minimizer is not None and n_params and np.isfinite(lnp_minimizer):
+        bottom = min(bottom, lnp_minimizer - 0.5 * n_params)
+    span = top - bottom
+    # room for the legend below the curves
+    ax.set_ylim(bottom - 0.9 * span, top + 0.15 * span)
     ax.set_xlabel("step")
     ax.set_ylabel(r"$\ln P$")
-    ax.legend(loc="lower right")
+    ax.legend(loc="lower center", ncol=3, fontsize=8)
     fig.tight_layout()
     return fig
 
@@ -316,8 +349,8 @@ def plot_from_results(results, burn_in=None):
 # and explore stay those of the result
 REFRESHED_MCMC = ("n_burn_in", "n_steps", "n_walkers", "thin", "init_scale", "init_rms", "init_max_sigma", "init_region_prob",
                   "mpi_ensemble", "backend", "resume", "converged_steps_over_tau",
-                  "convergence_check_every", "convergence_first_check", "convergence_tau_rtol",
-                  "adaptive_burn_in", "burn_in_chunk", "burn_in_nsigma", "adaptive_thin")
+                  "convergence_check_every", "convergence_first_check", "convergence_tau_rtol", "moves",
+                  "adaptive_burn_in", "burn_in_chunk", "burn_in_nsigma", "burn_in_min_tau", "adaptive_thin")
 
 
 def _recorded_yaml(args):
@@ -386,6 +419,12 @@ def apply_sampler_overrides(analysis, overrides, rank):
         like_args = getattr(fitter.like, "args", None)
         if like_args is not None and like_args is not analysis.args:
             like_args.mcmc["init_scale"] = overrides["init_scale"]
+    if "moves" in overrides:
+        # read by the fitter from the likelihood's configuration
+        mcmc["moves"] = overrides["moves"]
+        like_args = getattr(fitter.like, "args", None)
+        if like_args is not None and like_args is not analysis.args:
+            like_args.mcmc["moves"] = overrides["moves"]
     if rank == 0 and overrides:
         print("Sampler settings from the command line: "
               + ", ".join(f"{name} = {value}" for name, value in overrides.items()), flush=True)

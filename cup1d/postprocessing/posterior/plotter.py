@@ -55,6 +55,9 @@ class PosteriorPlotter:
         File formats written.
     log : callable, default=print
         Progress messages.
+    fitter : cup1d fitter, optional
+        Fitter of the run (likelihood and chain folder), needed by
+        :meth:`best_fit_minimizer`; :meth:`from_analysis` passes it.
     reference : mapping, optional
         Posterior overlaid on ``star_posterior`` (see
         :func:`~cup1d.postprocessing.posterior.star.plot_star_posterior`);
@@ -64,8 +67,9 @@ class PosteriorPlotter:
     def __init__(self, samples, out_folder, igm=None, contaminants=None, syst_znodes=None,
                  z_range=(2.2, 4.2), k_range=(1e-3, 0.04), dkms_diMpc=None, best_fit=None,
                  n_model_samples=4000, seed=0, fontsize=16, formats=("png", "pdf"), log=print,
-                 reference=None, truth=None, star_truth=None, igm_znodes=None):
+                 reference=None, truth=None, star_truth=None, igm_znodes=None, fitter=None):
         self.samples = samples
+        self.fitter = fitter
         self.truth = truth
         self.star_truth = star_truth
         self.reference = reference
@@ -131,6 +135,7 @@ class PosteriorPlotter:
             kwargs["star_truth"] = cls._star_truth(like, samples)
         if "reference" not in kwargs:
             kwargs["reference"] = cls._dr1_reference(like, kwargs.get("log", print))
+        kwargs.setdefault("fitter", analysis.fitter)
         return cls(samples, out_folder or folder, igm=like.theory.model_igm,
                    contaminants=like.theory.model_cont, **kwargs)
 
@@ -178,11 +183,50 @@ class PosteriorPlotter:
 
     # ----- individual figures -------------------------------------------------
 
-    def star_posterior(self):
-        """``star_posterior``: Delta2_star and n_star with 16/50/84 titles."""
-        return self.save(star.plot_star_posterior(self.samples, fontsize=self.fontsize,
+    def star_posterior(self, steps_per_walker=500):
+        """``star_posterior``: Delta2_star and n_star with 16/50/84 titles.
+
+        The stored chain is thinned by ~tau/2 (a few dozen steps per walker in
+        slowly mixing chains), which makes the contours noisy. With the fitter
+        and its ``emcee_chain.h5``, this figure reads the star parameters
+        again from there, after the same burn-in, with ~``steps_per_walker``
+        steps per walker: the same posterior, smoother contours (correlated
+        samples add no information but reduce the histogram noise).
+        """
+        samples = self._fine_star_samples(steps_per_walker) or self.samples
+        return self.save(star.plot_star_posterior(samples, fontsize=self.fontsize,
                                                   reference=self.reference, truth=self.star_truth),
                          "star_posterior")
+
+    def _fine_star_samples(self, steps_per_walker):
+        """Star-parameter samples from ``emcee_chain.h5``, finely thinned, or None."""
+        if self.fitter is None or getattr(self.fitter, "save_directory", None) is None:
+            return None
+        path = Path(self.fitter.save_directory) / "emcee_chain.h5"
+        if not path.is_file():
+            return None
+        import emcee
+        from cup1d.postprocessing.posterior.samples import PosteriorSamples, STAR_PARAMETERS
+        from cup1d.utils.various_dicts import get_blob_value
+
+        try:
+            backend = emcee.backends.HDFBackend(str(path), read_only=True)
+            burn = int(self.fitter.nburn)
+            thin = max(1, (backend.iteration - burn) // steps_per_walker)
+            blobs = backend.get_blobs(discard=burn, thin=thin)
+            log_prob = backend.get_log_prob(discard=burn, thin=thin)
+            names = list(getattr(self.fitter, "blob_names", []) or [])
+            columns = [np.asarray(blobs[..., names.index(name)] if blobs.dtype.names is None and names
+                                  else get_blob_value(blobs, name)).reshape(-1)
+                       for name in STAR_PARAMETERS]
+        except (OSError, ValueError, KeyError) as error:
+            self.log(f"star_posterior: stored chain used, cannot read {path}: {error}")
+            return None
+        self.log(f"star_posterior: {log_prob.shape[0]} steps x {log_prob.shape[1]} walkers "
+                 f"from {path.name} (burn-in {burn}, thin {thin})")
+        return PosteriorSamples(np.column_stack(columns), list(STAR_PARAMETERS),
+                                minuslogpost=-log_prob.reshape(-1), sampled=[],
+                                label=self.samples.label, blinded=self.samples.blinded)
 
     def star_literature(self):
         """``star_literature``: comparison with SDSS/BOSS/eBOSS and DESI DR1 (Gaussian)."""
@@ -285,10 +329,44 @@ class PosteriorPlotter:
             paths += self.save(fig, name)
         return paths
 
+    def best_fit_minimizer(self):
+        """``best_fit_p1d`` and ``best_fit_residuals`` of the minimizer's best fit.
+
+        Uses ``fitter.mle_cube`` (the minimizer result the chain started from);
+        needs ``fitter`` (given by :meth:`from_analysis`). As a check for a
+        missed minimum, the highest-ln P sample of ``emcee_chain.h5`` is
+        compared with it and a warning is logged if its chi2 is lower.
+        """
+        if self.fitter is None or getattr(self.fitter, "mle_cube", None) is None:
+            self.log("best_fit_minimizer skipped: no fitter with a minimizer result")
+            return []
+        from cup1d.postprocessing.p1d import P1DPlotter
+
+        p1d = P1DPlotter(self.fitter.like)
+        bins, chi2, dof = p1d.prepare(self.fitter.parameters_from_sampling_point(self.fitter.mle_cube))
+        path = Path(self.fitter.save_directory) / "emcee_chain.h5"
+        if path.is_file():
+            import emcee
+
+            try:
+                backend = emcee.backends.HDFBackend(str(path), read_only=True)
+                log_prob = backend.get_log_prob()
+                step, walker = np.unravel_index(np.nanargmax(log_prob), log_prob.shape)
+                cube = backend.get_chain()[step, walker]
+            except OSError as error:  # e.g. a chain another job is still writing
+                self.log(f"best_fit_minimizer: chain check skipped, cannot read {path}: {error}")
+            else:
+                sample = self.fitter.parameters_from_sampling_point(cube)
+                chi2_chain = P1DPlotter(self.fitter.like).prepare(sample)[1]
+                if chi2_chain < chi2 - 0.1:
+                    self.log(f"WARNING: the chain's highest-ln P sample (step {step}) has chi2 "
+                             f"{chi2_chain:.2f} < minimizer {chi2:.2f}: the minimizer missed the minimum")
+        return self.best_fit_p1d(bins, chi2, dof, ndata=p1d.ndata, title="best fit (minimizer)")
+
     # ----- everything -----------------------------------------------------------
 
     FIGURES = ("star_posterior", "star_literature", "parameters_vs_star", "correlation",
-               "systematics", "igm_histories", "metals", "hcd")
+               "systematics", "igm_histories", "metals", "hcd", "best_fit_minimizer")
 
     def plot_all(self, skip=()):
         """Write every figure of :attr:`FIGURES` not in ``skip``.

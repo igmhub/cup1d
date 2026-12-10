@@ -71,7 +71,7 @@ class ExternalP1DLikelihood:
     the immutable :class:`PredictionRequest` contract.
     """
 
-    def __init__(self, data, model_cont, model_syst, cov_factor, emulator_covariance, fiducial_conversion, emu_cov_type="block", k_rebin_factor=1, configuration_id=None, include_logdet=False, syst_data_labels=None, shared_k_grid=True, k_rebin_margin=K_REBIN_MARGIN):
+    def __init__(self, data, model_cont, model_syst, cov_factor, emulator_covariance, fiducial_conversion, emu_cov_type="full", k_rebin_factor=1, configuration_id=None, include_logdet=False, syst_data_labels=None, shared_k_grid=True, k_rebin_margin=K_REBIN_MARGIN):
         """Initialize static data response, covariance, and prediction request.
 
         Parameters
@@ -88,7 +88,7 @@ class ExternalP1DLikelihood:
         fiducial_conversion : mapping or array-like
             Fiducial velocity-to-comoving conversion information used to
             project emulator covariance.
-        emu_cov_type : {'diagonal', 'block', 'full'}, default='block'
+        emu_cov_type : {'diagonal', 'block', 'full'}, default='full'
             Emulator covariance approximation.
         k_rebin_factor : int, default=1
             Positive rebinning factor applied to data grids.

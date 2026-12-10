@@ -24,6 +24,7 @@ already found (cold starts gave chi2 20.9 with 4 nodes vs 17.9 with 3).
 """
 
 import argparse
+import os
 import json
 import sys
 from pathlib import Path
@@ -38,7 +39,7 @@ IGM_FAMILIES = ("tau_eff", "sigT_kms", "gamma", "kF_kms")
 
 
 def igm_only_options(config, n_nodes, mean_flux_z=None):
-    """Overrides: fixed cosmology, n nodes for every IGM history, and no free
+    """Overrides: cosmology fixed at the simulation's (true_cosmo_label), n nodes for every IGM history, and no free
     node for contaminants and systematics (fixed at their null values).
 
     ``mean_flux_z``: tau_eff gets one node per redshift (set to the mean flux
@@ -53,6 +54,8 @@ def igm_only_options(config, n_nodes, mean_flux_z=None):
         fid_igm["tau_eff_znodes"] = np.asarray(mean_flux_z, dtype=float)
     return dict(
         fix_cosmo=True,
+        # held at the simulation's own cosmology, not the fiducial (Planck18)
+        fid_cosmo_label=base.true_cosmo_label,
         fid_igm=fid_igm,
         fid_cont={f"n_{name}": 0 for name in base.cont_params},
         fid_syst={f"n_{name}": 0 for name in base.syst_params},
@@ -131,13 +134,15 @@ def fix_mean_flux(fitter, pars, truth):
     return pars
 
 
-def fit(config, n_nodes, path_out, start=None, sim_mean_flux=None):
+def fit(config, n_nodes, path_out, start=None, sim_mean_flux=None, extra_cov=None):
     """Run one IGM-only minimization; return its summary (JSON-serialisable).
 
     ``start``: summary of an earlier fit (another node count) whose IGM
     histories give the starting point (otherwise the fiducial IGM).
     ``sim_mean_flux``: ``{"z", "mF"}`` of the simulation at the data redshifts;
     the mean flux is then held at it and only sigT, gamma and kF are fitted.
+    ``extra_cov``: cosmic-variance covariance (``cv_covariance.py`` npz) added
+    to the data covariance, as in the mock minimizers.
     """
     from cup1d.configuration import Args
     from cup1d.inference import Analysis
@@ -146,6 +151,8 @@ def fit(config, n_nodes, path_out, start=None, sim_mean_flux=None):
 
     options = igm_only_options(config, n_nodes,
                                None if sim_mean_flux is None else sim_mean_flux["z"])
+    if extra_cov is not None:
+        options["extra_cov_file"] = os.path.expandvars(extra_cov)
     args = Args.from_yaml(config, verbose=False, path_out=str(path_out), out_folder=None, **options)
     analysis = Analysis(args, out_folder=args.out_folder)
     pars = analysis.fitter.initial_parameters()
@@ -201,10 +208,16 @@ def main():
     parser.add_argument("--nodes", type=int, nargs="+", default=[2, 3, 4, 5, 6, 8, 11])
     parser.add_argument("--path_out", required=True)
     parser.add_argument("--start_json", default=None,
-                        help="igm_truth.json of an earlier scan: its fits are candidate starting points")
+                        help="igm_truth.json of an earlier scan: its fits with up to the same number "
+                        "of nodes are candidate starting points")
+    parser.add_argument("--extra_cov", default=None,
+                        help="cosmic-variance covariance (npz of cv_covariance.py) added to the data's")
     parser.add_argument("--fit_mean_flux", action="store_true",
                         help="fit tau_eff too (default: mean flux fixed to the simulation's at every "
                         "data redshift, only sigT, gamma and kF fitted)")
+    parser.add_argument("--two_fluid_mean_flux", action="store_true",
+                        help="hold the mean flux at the simulation's divided by the single-fluid / "
+                        "two-fluid ratio of nyx_3 / nyx_3_ic (mocks corrected to two-fluid IC)")
     parser.add_argument("--cold", action="store_true",
                         help="start every fit from the fiducial IGM (default: from the lowest-chi2 "
                         "fit with fewer nodes, so that more nodes never fit worse)")
@@ -214,14 +227,22 @@ def main():
     results = {"config": arguments.config, "fits": []}
     results["simulation"], results["simulation_notes"], mean_flux = simulation_igm(arguments.config)
     results["mean_flux"] = "fitted" if arguments.fit_mean_flux else "simulation (fixed)"
+    if arguments.two_fluid_mean_flux and not arguments.fit_mean_flux:
+        from cup1d.p1ds.synthetic.single_fluid_ic import single_fluid_mean_flux_ratio
+        mean_flux["mF"] = (np.asarray(mean_flux["mF"])
+                           / single_fluid_mean_flux_ratio(np.asarray(mean_flux["z"]))).tolist()
+        results["mean_flux"] = "simulation / single-fluid ratio (two-fluid estimate, fixed)"
+    results["extra_cov"] = arguments.extra_cov
     previous = []
     if arguments.start_json:
         previous = json.loads(Path(arguments.start_json).read_text())["fits"]
     for n in arguments.nodes:
-        fewer = [f for f in previous + results["fits"] if f["n_nodes"] < n]
+        fewer = ([f for f in previous if f["n_nodes"] <= n]
+                 + [f for f in results["fits"] if f["n_nodes"] < n])
         start = None if arguments.cold or not fewer else min(fewer, key=lambda f: f["chi2"])
         summary = fit(arguments.config, n, out / f"igm_n{n}", start=start,
-                      sim_mean_flux=None if arguments.fit_mean_flux else mean_flux)
+                      sim_mean_flux=None if arguments.fit_mean_flux else mean_flux,
+                      extra_cov=arguments.extra_cov)
         print(f"n_nodes {n}: chi2 {summary['chi2']:.2f} dof {summary['dof']} "
               f"prob {summary['prob']:.3g}", flush=True)
         results["fits"].append(summary)

@@ -5,16 +5,25 @@ Delta2_star and n_star (required) and the mean flux, T0 and gamma histories
 (IGM errors propagated linearly from the parameter covariance). See
 docs/roadmap_dr1_hires.md, "Validation targets".
 
-    python scripts/validation/recovery_targets.py <chain_N/minimizer_results.npy>
+    python scripts/validation/recovery_targets.py <chain_N/minimizer_results.npy> \
+        [--igm_truth $SCRATCH/cv_igm_truth_mf/<sim>/igm_truth.json]
+
+``--igm_truth``: IGM truth of a single-box mock (Nyx, ACCEL2), whose mock file
+records mpg_central's IGM: the true IGM parameters are those whose histories
+match the fitted truth (``igm_truth.py``, 4 nodes), as in ``refit_with_cv.py``.
 """
+import argparse
+import json
+import os
 import sys
+from pathlib import Path
 
 import numpy as np
 
 from cup1d.inference.analysis import Analysis
 
 
-def recovery(path):
+def recovery(path, igm_truth=None, igm_nodes=4):
     analysis = Analysis.from_results(path)
     fitter, like = analysis.fitter, analysis.like
     payload = np.load(path, allow_pickle=True).item()
@@ -34,6 +43,21 @@ def recovery(path):
         print(f"  {par:12s} truth {truth[par]:.5f}  min {star[par]:.5f}  "
               f"shift {(star[par] - truth[par]) / errors[par]:+.2f} sigma")
 
+    truth = dict(truth)
+    if igm_truth is not None:
+        sys.path.insert(0, str(Path(__file__).resolve().parent / "cosmic_variance"))
+        from igm_truth import match_histories
+
+        runs = json.loads(Path(os.path.expandvars(igm_truth)).read_text())["fits"]
+        start = [f for f in runs if f["n_nodes"] == igm_nodes][0]
+        pars = fitter.initial_parameters()
+        for n in pars:
+            if n in truth and np.isfinite(truth[n]):
+                pars[n]["value"] = float(np.clip(truth[n], pars[n]["min_value"], pars[n]["max_value"]))
+        pars = match_histories(fitter, start, pars)
+        families = ("tau_eff", "sigT_kms", "gamma", "kF_kms")
+        truth.update({n: p["value"] for n, p in pars.items() if n.rsplit("_", 1)[0] in families})
+        print(f"IGM truth: {igm_truth} ({igm_nodes} nodes)")
     if not all(np.isfinite(truth[n]) for n in names):
         print("\nIGM truth not comparable (true and fiducial IGM differ): use testing_data")
         return
@@ -61,4 +85,8 @@ def recovery(path):
 
 
 if __name__ == "__main__":
-    recovery(sys.argv[1])
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("results")
+    parser.add_argument("--igm_truth", default=None)
+    arguments = parser.parse_args()
+    recovery(arguments.results, igm_truth=arguments.igm_truth)

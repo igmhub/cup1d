@@ -52,6 +52,15 @@ def main():
     parser.add_argument("--igm_truth", default=None,
                         help="igm_truth.json: start at the truth with these IGM histories")
     parser.add_argument("--igm_nodes", type=int, default=4)
+    parser.add_argument("--fit_igm_nodes", type=int, default=None,
+                        help="nodes of every IGM history in the fit (default: the configuration's)")
+    parser.add_argument("--start_results", default=None,
+                        help="with --igm_truth: start from the minimum of this earlier result "
+                             "(minimizer_results.npy) instead of the truth (As, ns kept at the "
+                             "truth with --fix_cosmo)")
+    parser.add_argument("--fix_cosmo", action="store_true",
+                        help="with --igm_truth: hold As and ns at the truth (profile chi2 at the "
+                             "true cosmology; compare with the free fit)")
     arguments = parser.parse_args()
 
     from cup1d.configuration import Args
@@ -63,8 +72,14 @@ def main():
     extra = os.path.expandvars(arguments.extra_cov)
     if arguments.scale != 1:
         extra = scaled_copy(extra, arguments.scale, arguments.path_out)
+    igm_override = {}
+    if arguments.fit_igm_nodes is not None:
+        from igm_truth import IGM_FAMILIES
+
+        igm_override["fid_igm"] = {f"n_{family}": arguments.fit_igm_nodes for family in IGM_FAMILIES}
+        print(f"IGM histories with {arguments.fit_igm_nodes} nodes each", flush=True)
     args = Args.from_yaml(arguments.config, verbose=False, path_out=arguments.path_out,
-                          out_folder=None, extra_cov_file=extra)
+                          out_folder=None, extra_cov_file=extra, **igm_override)
     if arguments.igm_truth is None:
         analysis = minimize(args, rank=0)
     else:
@@ -83,11 +98,26 @@ def main():
         pars = match_histories(fitter, start, pars)
         point = {n: p["value"] for n, p in pars.items()}
         print(f"start at the truth (IGM of {arguments.igm_truth}): chi2 {like.get_chi2(point):.2f}", flush=True)
-        analysis.run_minimizer(pars, restart=True, estimate_errors=True)
+        if arguments.start_results:
+            previous = Analysis.from_results(os.path.expandvars(arguments.start_results))
+            best = previous.fitter.parameters_from_sampling_point(previous.fitter.mle_cube)
+            for name in pars:
+                if name in best and not (arguments.fix_cosmo and name in ("As", "ns")):
+                    pars[name]["value"] = float(np.clip(best[name], pars[name]["min_value"],
+                                                        pars[name]["max_value"]))
+            point = {n: p["value"] for n, p in pars.items()}
+            print(f"start from {arguments.start_results}: chi2 {like.get_chi2(point):.2f}", flush=True)
+        if arguments.fix_cosmo:
+            for name in ("As", "ns"):
+                like.free_params[name]["fixed"] = True
+            print("cosmology held at the truth (As, ns)", flush=True)
+        analysis.run_minimizer(pars, mask_pars=arguments.fix_cosmo, restart=True,
+                               estimate_errors=not arguments.fix_cosmo)
         print(f"Minimizer done: chi2 = {fitter.mle_chi2:.2f}, results in {fitter.save_directory}", flush=True)
     result = Path(analysis.fitter.save_directory) / "minimizer_results.npy"
     print(f"extra_cov_file {extra}")
-    recovery(str(result))
+    if not arguments.fix_cosmo:
+        recovery(str(result))
 
 
 if __name__ == "__main__":

@@ -1341,10 +1341,21 @@ class Fitter(object):
             if storage is not None:
                 storage.reset(self.nwalkers, self.ndim)
         convergence = self._convergence_settings(single)
+        moves = str(inference_setting(getattr(self.like, "args", None), "mcmc", "moves")).lower()
+        if moves == "stretch":
+            emcee_moves = None  # emcee's default StretchMove
+        elif moves == "de":
+            # pure DEMove: emcee 3.1.6's DESnookerMove does not sample the target
+            # (half the Metropolis factor; 53-d Gaussian test, lessons_learned.md)
+            emcee_moves = [(emcee.moves.DEMove(), 1.0)]
+        else:
+            raise ValueError(f"mcmc.moves must be 'stretch' or 'de', not {moves!r}")
         sampler = emcee.EnsembleSampler(
             self.nwalkers, self.ndim, log_func, blobs_dtype=self.blobs_dtype,
-            vectorize=vectorized, backend=storage,
+            vectorize=vectorized, backend=storage, moves=emcee_moves,
         )
+        if moves != "stretch":
+            self.print(f"emcee moves: {moves}")
         self._seed_sampler(sampler)
         if resuming and convergence and convergence["target"] and done >= convergence["first_check"]:
             # tau of the stored chain: the first check after the restart can
@@ -1383,6 +1394,7 @@ class Fitter(object):
         ``burn_in`` (steps) replaces the adaptive or configured burn-in;
         ``single``: one ensemble evaluated by all MPI ranks (no gather).
         """
+        adaptive_burn_in = burn_in is None and convergence is not None and convergence["adaptive"]
         if burn_in is not None:
             self.nburn = int(burn_in)
         elif convergence is not None and convergence["adaptive"]:
@@ -1399,6 +1411,20 @@ class Fitter(object):
             fine = max(1, self.thin // 4)
             tau = sampler.get_autocorr_time(discard=self.nburn, thin=fine, tol=0)
             fine_tau = np.asarray(tau, dtype=float)
+            if adaptive_burn_in:
+                # a slow transient (tau of thousands of steps) ends a few tau
+                # in, while the log-posterior rule cuts it earlier
+                floor = float(convergence.get("min_tau", 0) or 0) * np.nanmax(fine_tau)
+                chunk = max(1, int(convergence.get("chunk", 1)))
+                floor = min(int(np.ceil(floor / chunk) * chunk), sampler.iteration // 2)
+                if floor > self.nburn:
+                    self.print(f"burn-in raised from {self.nburn} to {floor} steps "
+                               f"(mcmc.burn_in_min_tau = {convergence['min_tau']} x tau "
+                               f"{np.nanmax(fine_tau):.0f})")
+                    self.nburn = floor
+                    fine_tau = np.asarray(sampler.get_autocorr_time(
+                        discard=self.nburn, thin=fine, tol=0), dtype=float)
+                    tau = fine_tau
             thin = thin_from_tau(tau)
             self.print(f"thinning the stored chain by {thin} (half the shortest autocorrelation "
                        f"time, {np.nanmin(tau):.0f} steps; configured {self.thin})")
@@ -1479,7 +1505,8 @@ class Fitter(object):
             if burn_in is None and (convergence is None or not convergence["adaptive"]):
                 convergence = dict(convergence or {}, adaptive=True, adaptive_thin=True,
                                    chunk=int(inference_setting(self.like.args, "mcmc", "burn_in_chunk")),
-                                   nsigma=float(inference_setting(self.like.args, "mcmc", "burn_in_nsigma")))
+                                   nsigma=float(inference_setting(self.like.args, "mcmc", "burn_in_nsigma")),
+                                   min_tau=float(inference_setting(self.like.args, "mcmc", "burn_in_min_tau") or 0))
             self.print(f"stored chain {path}: {storage.iteration} steps, {self.nwalkers} walkers")
             return self._finish_chain(sampler, convergence, burn_in=burn_in, single=True)
         finally:
@@ -1506,6 +1533,7 @@ class Fitter(object):
             "first_check": int(inference_setting(args, "mcmc", "convergence_first_check")),
             "adaptive_thin": bool(inference_setting(args, "mcmc", "adaptive_thin")),
             "nsigma": float(inference_setting(args, "mcmc", "burn_in_nsigma")),
+            "min_tau": float(inference_setting(args, "mcmc", "burn_in_min_tau") or 0),
             "previous": None,
         }
 
@@ -2560,6 +2588,11 @@ class Fitter(object):
         # relative to the result file: the folder can be moved (e.g. rsync)
         payload.update({name: path.name for name, path in paths.items()})
         payload["blob_names"] = list(self.blob_names)
+        # what the stored chain used (the configuration keeps the configured
+        # values; the adaptive rules change them)
+        payload["chain_burn_in"] = int(self.nburn)
+        payload["chain_thin"] = int(self.thin)
+        payload["sampler_diagnostics"] = copy.deepcopy(self.sampler_diagnostics)
         out_file = directory / "sampler_results.npy"
         self.print(f"Saving data to {out_file}")
         np.save(out_file, payload)
@@ -2651,6 +2684,9 @@ class Fitter(object):
                     self.chain, payload, conversions, changed
                 )
             self.sampler_diagnostics = payload.get("sampler_diagnostics")
+            if "chain_burn_in" in payload:
+                self.nburn = int(payload["chain_burn_in"])
+                self.thin = int(payload["chain_thin"])
             # Files saved before blob names were recorded hold six columns in
             # the legacy order.
             if "blob_names" in payload:

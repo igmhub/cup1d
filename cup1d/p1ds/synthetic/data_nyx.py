@@ -1,6 +1,6 @@
 import numpy as np
-from scipy.interpolate import interp1d
 
+from cup1d.p1ds.synthetic.base_p1d_mock import log_cubic_spline, p1d_kms_function, simulation_p1d_at_z
 from cup1d.p1ds.synthetic.base_p1d_mock import (
     BaseMockP1D,
     reference_bin_edges,
@@ -27,6 +27,7 @@ class Nyx_P1D(BaseMockP1D):
         p1d_fname=None,
         path_data=None,
         cov_data=None,
+        single_fluid_ic=None,
     ):
         """Initialize a Nyx P1D mock using simulation P1D records.
 
@@ -99,15 +100,18 @@ class Nyx_P1D(BaseMockP1D):
 
         # apply the observation model at the fiducial nuisance values, as the
         # theory does: (C_HCD C_mul IC P + C_add) C_res
-        mF = theory.model_igm.models["F_model"].get_mean_flux(zs)
+        # the simulation's own mean flux (the metal terms depend on it)
+        mF = self.simulation_mean_flux(zs, theory.model_igm.models["F_model"].get_mean_flux(zs))
         # one value per data redshift (fid_cosmo["dkms_diMpc"] also has z_star)
         dkms_diMpc = theory.fid_cosmo["cosmo"].get_dkms_dMpc(zs)
-        P1D_kms, _ = apply_observation_model(
-            theory.model_cont, theory.model_syst, zs, k_ikms, P1D_kms, mF, dkms_diMpc
-        )
-        full_P1D_kms = np.concatenate(P1D_kms)
         # bin edges of the reference measurement (rebinning of the model)
         k_ikms_min, k_ikms_max = reference_bin_edges(self.reference, zs, k_ikms)
+        # contaminants averaged over the bins, as the likelihood's model
+        # single-fluid initial conditions of the simulation corrected to two-fluid
+        self.single_fluid_ic = single_fluid_ic
+        P1D_kms = self.observed_binned(theory, zs, k_ikms, P1D_kms, k_ikms_min, k_ikms_max,
+                                       mF, dkms_diMpc)
+        full_P1D_kms = np.concatenate(P1D_kms)
         # do not carry the (observed, possibly blinded) reference P1D along
         self.cov_data = None
         self.reference = None
@@ -199,6 +203,7 @@ class Nyx_P1D(BaseMockP1D):
             ``s / km``, total/statistical covariance blocks in ``(km / s)**2``,
             and concatenated representations.
         """
+        self._p1d_functions = []  # P1D interpolator per output redshift
         data = reference_layout(
             self.data_cov_label, self.cov_data, self.add_syst, p1d_fname
         )
@@ -245,13 +250,14 @@ class Nyx_P1D(BaseMockP1D):
                 sim_k_iMpc = sim_k_iMpc[1:]
                 sim_P1D_Mpc = sim_P1D_Mpc[1:]
 
-            interp_sim_Mpc = interp1d(sim_k_iMpc, sim_P1D_Mpc, "cubic")
+            interp_sim_Mpc = log_cubic_spline(sim_k_iMpc, sim_P1D_Mpc)
             sim_P1D_kms = interp_sim_Mpc(data_k_iMpc) * self.dkms_diMpc[iz]
 
             # append redshift, p1d and covar
             zs_native.append(z)
             zs_cov.append(data.z[iz_data])
             P1D_kms.append(sim_P1D_kms)
+            self._p1d_functions.append(p1d_kms_function(interp_sim_Mpc, sim_k_iMpc, self.dkms_diMpc[iz]))
             # # Now get covariance from the nearest z bin in data
             cov.append(data.cov_P1D_kms[iz_data][Ncull:, Ncull:])
             cov_stat.append(data.cov_stat_P1D_kms[iz_data][Ncull:, Ncull:])

@@ -49,6 +49,97 @@ def reference_layout(data_cov_label, cov_data=None, add_syst=True, p1d_fname=Non
     raise ValueError("Unknown data_cov_label", data_cov_label)
 
 
+def log_cubic_spline(k_iMpc, p1d_Mpc):
+    """P1D interpolator of one snapshot: cubic spline of ln P in ln k (k > 0).
+
+    The single interpolator of every simulation mock (checked 2026-12-09 on
+    MPG, Nyx and ACCEL2 by dropping every other k: the most accurate or tied,
+    rms 0.09-0.15%, against up to 0.20% (max 1.4%) for ln P linear in k).
+    Defined on the snapshot's k range; :func:`p1d_kms_function` extends it.
+    """
+    from scipy.interpolate import CubicSpline
+
+    k, p = np.asarray(k_iMpc, dtype=float), np.asarray(p1d_Mpc, dtype=float)
+    ok = (k > 0) & np.isfinite(p) & (p > 0)
+    return _LogCubicSpline(CubicSpline(np.log(k[ok]), np.log(p[ok])))
+
+
+# The interpolators below are classes, not closures: the mock data are pickled
+# when the likelihood is broadcast to the MPI ranks of the sampler.
+class _LogCubicSpline:
+    def __init__(self, spline):
+        self.spline = spline
+
+    def __call__(self, x):
+        return np.exp(self.spline(np.log(np.asarray(x, dtype=float))))
+
+
+class _LogLinearInZ:
+    def __init__(self, s0, s1, w):
+        self.s0, self.s1, self.w = s0, s1, w
+
+    def __call__(self, x):
+        return np.exp((1 - self.w) * np.log(self.s0(x)) + self.w * np.log(self.s1(x)))
+
+
+class _P1DkmsFunction:
+    def __init__(self, p1d_Mpc, lo, lo2, hi2, hi, dkms_diMpc):
+        self.p1d_Mpc, self.dkms_diMpc = p1d_Mpc, dkms_diMpc
+        self.lo, self.lo2, self.hi2, self.hi = lo, lo2, hi2, hi
+
+    def __call__(self, k_ikms):
+        k_Mpc = np.asarray(k_ikms, dtype=float) * self.dkms_diMpc
+        out = np.empty_like(k_Mpc)
+        inside = (k_Mpc >= self.lo) & (k_Mpc <= self.hi)
+        out[inside] = self.p1d_Mpc(k_Mpc[inside])
+        for mask, (k0, k1) in ((k_Mpc < self.lo, (self.lo, self.lo2)), (k_Mpc > self.hi, (self.hi2, self.hi))):
+            if mask.any():
+                p0, p1 = self.p1d_Mpc(np.array([k0, k1]))
+                slope = np.log(p1 / p0) / np.log(k1 / k0)
+                out[mask] = p0 * (k_Mpc[mask] / k0) ** slope
+        return out * self.dkms_diMpc
+
+
+def simulation_p1d_at_z(records, z, k_max_iMpc=10.0):
+    """P1D interpolator (Mpc units) of simulation snapshots at redshift ``z``.
+
+    :func:`log_cubic_spline` of each snapshot; between snapshots, ln P linear
+    in z (ACCEL2, whose snapshots are not at the data redshifts). Returns the
+    callable and the k grid on which it is defined.
+    """
+    z_sim = np.array([float(r["z"]) for r in records])
+    order = np.argsort(z_sim)
+    z_sim = z_sim[order]
+    records = [records[i] for i in order]
+
+    def grid(r):
+        k = np.asarray(r["k_iMpc"], dtype=float)
+        return k[(k > 0) & (k < k_max_iMpc)], np.asarray(r["P1D_Mpc"], dtype=float)[(k > 0) & (k < k_max_iMpc)]
+
+    exact = np.flatnonzero(np.isclose(z_sim, z, atol=1e-4))
+    if len(exact):
+        k, p = grid(records[exact[0]])
+        return log_cubic_spline(k, p), k
+    i = int(np.clip(np.searchsorted(z_sim, z), 1, len(z_sim) - 1))
+    (k0, p0), (k1, p1) = grid(records[i - 1]), grid(records[i])
+    s0, s1 = log_cubic_spline(k0, p0), log_cubic_spline(k1, p1)
+    w = (z - z_sim[i - 1]) / (z_sim[i] - z_sim[i - 1])
+    k = k0[(k0 >= max(k0.min(), k1.min())) & (k0 <= min(k0.max(), k1.max()))]
+    return _LogLinearInZ(s0, s1, w), k
+
+
+def p1d_kms_function(p1d_Mpc, k_iMpc_grid, dkms_diMpc):
+    """P1D [km/s] at any k [s/km] from a simulation P1D interpolator in Mpc units.
+
+    ``p1d_Mpc`` is the interpolator a mock loader uses for the bin centres;
+    beyond the simulation grid ``k_iMpc_grid`` (bin edges can reach past it)
+    the P1D is extended as a power law from its two outermost points.
+    """
+    grid = np.asarray(k_iMpc_grid, dtype=float)
+    grid = np.sort(grid[grid > 0])
+    return _P1DkmsFunction(p1d_Mpc, grid[0], grid[1], grid[-2], grid[-1], dkms_diMpc)
+
+
 def reference_bin_edges(reference, zs, k_ikms):
     """Bin edges of the reference data set for a mock's redshifts and k.
 
@@ -199,6 +290,79 @@ class BaseMockP1D(BaseDataP1D):
                 Pk_iz_perturb.append(_)
 
         return Pk_iz_perturb
+
+    def observed_binned(self, theory, zs, k_ikms, P1D_kms, k_ikms_min, k_ikms_max, mean_flux,
+                        dkms_diMpc, n_fine=32):
+        """Mock P1D as the likelihood builds its model: fine grid, then bin average.
+
+        Within each data bin, the simulation P1D is evaluated at ``n_fine``
+        points (the interpolator of the loader, ``self._p1d_functions``),
+        multiplied by the observation model of the true theory (contaminants,
+        resolution), and averaged uniformly in k, as
+        :class:`cup1d.utils.rebinning.Rebinning` averages the model (its
+        ``k_rebin_factor`` is 32 by default). Contaminants oscillate within a
+        bin (SiIII: period ~0.003 s/km, against bins of 0.0005 (DESI) and
+        0.002-0.01 s/km (hires)), and the P1D curves over the wide hires bins.
+        Without bin edges: the model at the bin centres. With
+        ``self.single_fluid_ic`` set to a form of :func:`single_fluid_ic_ratio`,
+        the simulation P1D is first divided by it (Nyx and ACCEL2 simulations to
+        two-fluid initial conditions, as the emulator's training set).
+        """
+        from cup1d.models.observation import apply_observation_model
+        from cup1d.p1ds.synthetic.single_fluid_ic import single_fluid_ic_ratio
+
+        def two_fluid(z, k, p):
+            form = getattr(self, "single_fluid_ic", None)
+            if not form:
+                return p
+            return np.asarray(p, dtype=float) / single_fluid_ic_ratio(k, z, form)
+
+        functions = getattr(self, "_p1d_functions", None) or []
+        if k_ikms_min is None or k_ikms_max is None or len(functions) != len(zs):
+            if k_ikms_min is not None:
+                print("mock: no simulation P1D interpolator per redshift; model at the bin centres")
+            P1D_kms = [two_fluid(z, k, p) for z, k, p in zip(zs, k_ikms, P1D_kms)]
+            return apply_observation_model(theory.model_cont, theory.model_syst, zs, k_ikms,
+                                           P1D_kms, mean_flux, dkms_diMpc)[0]
+        u = (np.arange(n_fine) + 0.5) / n_fine
+        fine_k, fine_p, sizes = [], [], []
+        for iz in range(len(zs)):
+            k_min, k_max = np.asarray(k_ikms_min[iz], float), np.asarray(k_ikms_max[iz], float)
+            kf = (k_min[:, None] + u[None, :] * (k_max - k_min)[:, None]).ravel()
+            fine_k.append(kf)
+            fine_p.append(two_fluid(zs[iz], kf, functions[iz](kf)))
+            sizes.append(len(k_min))
+        observed = apply_observation_model(theory.model_cont, theory.model_syst, zs, fine_k,
+                                           fine_p, mean_flux, dkms_diMpc)[0]
+        # only needed to build the mock: not kept, so that the data sent to the
+        # MPI ranks (pickled by Analysis) are the arrays alone
+        del self._p1d_functions
+        return [np.asarray(observed[iz]).reshape(n_k, n_fine).mean(axis=1)
+                for iz, n_k in enumerate(sizes)]
+
+    def simulation_mean_flux(self, zs, fallback):
+        """Mean flux of the simulation at ``zs``, for the contaminant terms.
+
+        The multiplicative metal terms scale with ``1 / (1 - mF)``; a mock
+        contaminated with another history's mean flux (the ``true_igm`` labels,
+        mpg_central for Nyx and ACCEL2) is not the model of the fit at the
+        simulation truth. Interpolates (linearly in z) the ``mF`` of
+        ``self.testing_data``; ``fallback`` (the true theory) wherever the
+        snapshots do not cover ``zs`` or have no finite ``mF``.
+        """
+        records = [(float(r["z"]), float(r["mF"])) for r in (getattr(self, "testing_data", None) or [])
+                   if "mF" in r and np.isfinite(r["mF"]) and r["mF"] > 0]
+        fallback = np.asarray(fallback, dtype=float)
+        if len(records) < 2:
+            print("mock contaminants: no simulation mean flux, using the true IGM's")
+            return fallback
+        z_sim, f_sim = np.array(sorted(records)).T
+        zs = np.asarray(zs, dtype=float)
+        covered = (zs >= z_sim[0] - 1e-3) & (zs <= z_sim[-1] + 1e-3)
+        out = np.where(covered, np.interp(zs, z_sim, f_sim), fallback)
+        if not covered.all():
+            print(f"mock contaminants: true IGM mean flux at z = {zs[~covered]} (outside the snapshots)")
+        return out
 
     def set_smoothing_Mpc(self, emulator, list_data_Mpc, fprint=print):
         """Smooth externally supplied P1D arrays expressed in comoving units.
