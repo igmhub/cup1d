@@ -41,10 +41,10 @@ minimizers in `$SCRATCH/mocks_dr1cont_ictc`.
     at that resolution): needs no resolution correction in principle. The frontier grid has only
     P1D (`/global/cfs/cdirs/desicollab/users/jjchaves/p1d/accel2/frontier_grid/`), so the IGM
     truth must be fitted. Frontier minimizers (all 5 boxes, no IC correction) running 2026-12-10.
-- **Redo without the IC correction** (2026-12-10 decision): the Nyx/ACCEL2 inputs made with it, i.e.
-  the cosmic-variance covariances (`cv_covariance_v3_dr1cont`, computed on IC-corrected mocks), the
-  IGM truths fitted on IC-corrected mocks (`igm_truth_ictc`), the IC-corrected start points, and
-  the single-box minimizers (nyx_central, nyx_seed, accel2) in `$SCRATCH/mocks_dr1cont_ictc`.
+- **Redo without the IC correction** (2026-12-10 decision): the Nyx/ACCEL2 cosmic-variance
+  covariances (`cv_covariance_v3_dr1cont`, computed on IC-corrected mocks), then the single-box
+  minimizers (nyx_central, nyx_seed, Nyx grid, CGAN, accel2). The IGM truths (`igm_truth_ictc`)
+  and start points are kept.
 - **What the single-box Δ²★ misses may be** (2026-12-10; resolution ruled out, see lessons_learned):
   1. Box-to-box scatter missing from the covariance: nyx_central and nyx_seed (same cosmology and IGM,
      other seed) differ by 1.8σ in Δ²★ (−2.02 vs −0.19), while the Gaussian CV covariance barely widens
