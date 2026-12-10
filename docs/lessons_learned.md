@@ -476,9 +476,10 @@ quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
   chi2 1960): it ends at -2lnP 7.68 on `xtol` with |gradient| ~1e7. That is the hull wall: the point sits next
   to it, some finite-difference steps cross it (residuals 1e3), the Jacobian is garbage and the trust region
   collapses. Restarts end at the same point; a 3-point Jacobian (7.68) or diff_step 1e-2 (7.71) do not help.
-  Without the wall it converges properly (optimality 2e-3) to 3.21 outside the hull. The constrained minimum is
-  on the hull boundary, where Nelder-Mead slides along the wall (5.23 after 11k calls, 450 s). Tolerances are
-  not the issue: the hard wall is not differentiable.
+  With `xtol` switched off it runs all 200 steps without moving (every trial step rejected), and a restart from
+  its end does the same. Without the wall it converges properly (optimality 2e-3) to 3.21 outside the hull. The
+  constrained minimum is on the hull boundary, where Nelder-Mead slides along the wall (5.23 after 11k calls,
+  450 s). Tolerances are not the issue: the hard wall is not differentiable.
 
 ## Emulator accuracy on the MPG mocks at small scales (2026-12-10)
 

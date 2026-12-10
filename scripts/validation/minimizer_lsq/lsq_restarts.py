@@ -20,6 +20,7 @@ VARIANTS = {
     "diff_step 1e-2": dict(jac="2-point", diff_step=1e-2, hull=True),
     "3-point Jacobian": dict(jac="3-point", diff_step=1e-3, hull=True),
     "no hull wall": dict(jac="2-point", diff_step=1e-3, hull=False),
+    "xtol off": dict(jac="2-point", diff_step=1e-3, hull=True, xtol=None),
 }
 
 
@@ -62,7 +63,7 @@ def main():
         for rnd in range(args_cli.rounds):
             stats.update(wall=0, calls=0)
             sol = least_squares(fun, x, bounds=(0, 1), method="trf", x_scale="jac", jac=v["jac"],
-                                diff_step=v["diff_step"], max_nfev=200, ftol=1e-10, xtol=1e-10, gtol=1e-10)
+                                diff_step=v["diff_step"], max_nfev=200, ftol=1e-10, xtol=v.get("xtol", 1e-10), gtol=1e-10)
             at_bound = [names[i] for i in np.where((sol.x < 1e-4) | (sol.x > 1 - 1e-4))[0]]
             chi2_hull = like.get_chi2(fitter._values_from_input(sol.x))
             print(f"  round {rnd + 1}: -2lnP {2 * sol.cost:.3f} (chi2 with hull {chi2_hull:.3f}), {sol.nfev} steps, "
