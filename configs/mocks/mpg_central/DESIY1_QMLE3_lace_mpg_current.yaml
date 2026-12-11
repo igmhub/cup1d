@@ -2,7 +2,7 @@
 # DR1-only version of DESIY1_QMLE3__Karacayli2022_forest_mpg_gp.yaml (same
 # settings, without the Karacayli et al. (2022) mock). Original header:
 # DR1 + high-resolution simulation mock: recover the true cosmology from the
-# MPG central simulation (Cabayol23 post-processing of the LaCE MPG archive).
+# MPG central simulation (Cabayol23_fixp3d post-processing of the LaCE MPG archive).
 # Two noiseless mocks of the simulation P1D, one on the grids, bin edges and
 # covariance of DESI DR1 QMLE3 and one on those of Karacayli et al. (2022),
 # both with the scale cuts of configs/hires (kmax_ikms 0.07). Fitted with

@@ -8,14 +8,12 @@ page in `docs/reports/` lists the next steps and open problems of its date.
 
 ## Mocks (roadmap step 2)
 
-- **JAX/GPU production chain of mpg_central** (2026-12-11): 100k steps, 1024 walkers, emcee on an A100 (~30 ms/step,
-  ~1 h), to compare with the NumPy production chain. Needs the go-ahead.
+- **JAX/GPU production chains of mpg_central** (2026-12-11, submitted): 100k steps, 1024 walkers, emcee on an A100,
+  stretch and DE moves (`scripts/validation/jax/run_gpu_production.sh`, outputs `$SCRATCH/mocks_dr1cont_jax{,_de}/`).
+  Compare both with the NumPy production chain (posteriors, tau in steps, wall time).
 - **emcee moves on GPU** (after that chain): stretch vs DE mix (`mcmc.moves`) and 530 vs 1024 vs 2048 walkers, ~20k
   steps each, compared by tau in steps. The CPU attempt (2026-12-09) used DE + snooker, and emcee's snooker move is
   biased; pure DEMove (`moves: de`) had a 5x shorter tau on a 53-d Gaussian but was never run on the real posterior.
-- **Fast MPG archive load** (LaCE): `GadgetArchive(postproc=...)` reads 7,063 JSON files from CFS, 80 s on a login node
-  and ~280 s on a compute node: most of the 5-7 min setup of every mock chain. A one-file cache (written once, e.g.
-  npz in $SCRATCH or next to the JSONs) would make it seconds.
 - **JAX samplers that tolerate the hard hull support** (decision 2026-12-11: keep emcee, JAX batch posterior, for
   production): implement and compare nested sampling (jaxns or blackjax) and tempered SMC (blackjax), both vectorizable
   on GPU, against emcee on mpg_central. NUTS fails at the hull wall (lessons_learned 2026-12-11).

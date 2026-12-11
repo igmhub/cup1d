@@ -321,7 +321,7 @@ FIG_Z = (2.25, 3.0, 3.75)
 def mock_records(sim, lace_archive):
     """Snapshots exactly as cup1d builds an MPG mock (p1ds/factory.py + data_gadget.py).
 
-    LaCE GadgetArchive(postproc="Cabayol23").get_testing_data(sim) (axis/phase average,
+    LaCE GadgetArchive(postproc="Cabayol23_fixp3d").get_testing_data(sim) (axis/phase average,
     default ind_rescaling), deep-copied, then BaseMockP1D.set_smoothing_Mpc with the
     ForestFlow P1DEmulator (CH24_mpgcen_gpr smoothing up to 0.7 kmax, blended to the raw
     P1D at 0.95 kmax, kmax = 4.25 /Mpc).
@@ -341,7 +341,7 @@ def mock_records(sim, lace_archive):
 def main_mocks(results_fit=None):
     from lace.archive.gadget_archive import GadgetArchive
 
-    lace_archive = GadgetArchive(postproc="Cabayol23")
+    lace_archive = GadgetArchive(postproc="Cabayol23_fixp3d")
     ff_archive = GadgetArchive3D(postproc="Cabayol23_fixp3d", addcentral=True)
     full = load_emulator("forest_mpg_gp")
     labels = list(full.input_labels)
@@ -384,7 +384,7 @@ def main_mocks(results_fit=None):
         model = ArinyoModel(cosmology.Cosmology(cosmo_params_dict=raw[0]["cosmo_params"]))
         zs = np.array([r["z"] for r in raw])
         linear = model.linear.get_linear_theory(zs)
-        # emulator inputs: the mock's own (LaCE Cabayol23 archive) values, as cup1d's truth
+        # emulator inputs: the mock's own (LaCE Cabayol23_fixp3d archive) values, as cup1d's truth
         emu_in = [emulator_input(r, labels) for r in raw]
         pf = full.evaluate(emu_in)
         pl = l1o.evaluate(emu_in) if l1o else None
@@ -517,7 +517,7 @@ EXACT_OUT = OUT.parent / "emu_exact"
 def main_exact(check_box="mpg_7", check_z=(2.25, 3.0, 4.0)):
     """Full-GP P1D at every snapshot of the cup1d MPG mock records, at the box's own inputs.
 
-    Records = LaCE GadgetArchive(postproc="Cabayol23").get_testing_data(box), as
+    Records = LaCE GadgetArchive(postproc="Cabayol23_fixp3d").get_testing_data(box), as
     cup1d/p1ds/factory.py builds the mock (all snapshots, z = 2.0 ... 4.5). The file holds the
     P1D on that archive k grid, 0 < k < 10 /Mpc; override_snapshots keeps the ratio to the
     simulation constant beyond it (never used: data_gadget keeps k < 10 /Mpc).
@@ -529,7 +529,7 @@ def main_exact(check_box="mpg_7", check_z=(2.25, 3.0, 4.0)):
     from cup1d.p1ds.synthetic.base_p1d_mock import BaseMockP1D, simulation_p1d_at_z
 
     EXACT_OUT.mkdir(parents=True, exist_ok=True)
-    lace_archive = GadgetArchive(postproc="Cabayol23")
+    lace_archive = GadgetArchive(postproc="Cabayol23_fixp3d")
     full = load_emulator("forest_mpg_gp")
     labels = list(full.input_labels)
     zmax_emu = full.metadata.get("model_domain", {}).get("zmax", np.inf)

@@ -42,7 +42,7 @@ def build():
 
     res = {"k": K}
     # --- MPG rescalings
-    arch = set_archive(training_set="Cabayol23")
+    arch = set_archive(training_set="Cabayol23_fixp3d")
     groups = {}
     for e in arch.data:
         if e["sim_label"] == "mpg_central":

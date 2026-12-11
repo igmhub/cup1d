@@ -8,9 +8,9 @@ import numpy as np
 
 
 _TRAINING_SETS = {
-    "lace_mpg": "Cabayol23",
+    "lace_mpg": "Cabayol23_fixp3d",
     "lace_nyx": "models_Nyx_Sept2025_include_Nyx_fid_rseed",
-    "CH24_mpgcen_gpr": "Cabayol23",
+    "CH24_mpgcen_gpr": "Cabayol23_fixp3d",
     "CH24_nyxcen_gpr": "models_Nyx_Sept2025_include_Nyx_fid_rseed",
 }
 
@@ -28,13 +28,15 @@ def get_training_set(emulator_label):
     Returns
     -------
     str
-        Archive label. Unknown MPG-like labels select ``"Cabayol23"`` and
+        Archive label. Unknown MPG-like labels select ``"Cabayol23_fixp3d"`` (the
+        Cabayol23 post-processing with the corrected P3D; P1D and IGM
+        parameters are identical to ``"Cabayol23"``) and
         all other labels select ``"Pedersen21"``.
     """
 
     return _TRAINING_SETS.get(
         emulator_label,
-        "Cabayol23" if "mpg" in emulator_label else "Pedersen21",
+        "Cabayol23_fixp3d" if "mpg" in emulator_label else "Pedersen21",
     )
 
 

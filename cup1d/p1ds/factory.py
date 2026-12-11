@@ -188,7 +188,7 @@ def _mock_archive(suite):
     """LaCE archive of the simulation mocks of ``suite`` ("mpg" or "nyx")."""
     if suite not in _MOCK_ARCHIVES:
         if suite == "mpg":
-            _MOCK_ARCHIVES[suite] = set_archive(training_set="Cabayol23")
+            _MOCK_ARCHIVES[suite] = set_archive(training_set="Cabayol23_fixp3d")
         else:
             from lace.archive.nyx_archive import NyxArchive
 
@@ -326,7 +326,7 @@ def set_p1d(args, data_label, archive=None, theory=None):
         of :data:`SCALE_CUT_READERS`.
     archive : object, optional
         Already loaded simulation archive.  A compatible archive is reused;
-        otherwise MPG mocks read the Cabayol23 archive and Nyx, ACCEL2 and
+        otherwise MPG mocks read the Cabayol23_fixp3d archive and Nyx, ACCEL2 and
         Sherwood mocks the Nyx archive :data:`NYX_MOCK_VERSION`.
     theory : object, optional
         Theory object required for synthetic labels and used to generate mock
@@ -361,7 +361,7 @@ def set_p1d(args, data_label, archive=None, theory=None):
         if archive is not None and sim_label in archive.list_sim:
             archive_mock = archive
         else:
-            # MPG: Cabayol23 post-processing; Nyx, ACCEL2 and Sherwood: the
+            # MPG: Cabayol23_fixp3d post-processing; Nyx, ACCEL2 and Sherwood: the
             # LaCE Nyx archive NYX_MOCK_VERSION
             archive_mock = _mock_archive("mpg" if sim_label.startswith("mpg") else "nyx")
 

@@ -578,3 +578,16 @@ quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
   SLURM_STEP_NUM_TASKS ... > 1; CUP1D_MPI=1/0 forces), else a serial communicator without importing mpi4py. A
   single-process JAX/GPU run or a notebook no longer initializes MPI.
 
+## MPG archive: one-file cache, and Cabayol23_fixp3d everywhere (2026-12-11)
+
+- LaCE's GadgetArchive reads a single-file cache (`data/sim_suites/post_768/archive_cache_<postproc>.npy`, git-ignored)
+  when it exists; it had never been built, so every run parsed 7,063 JSON files (80 s on a login node, ~280 s on a
+  compute node). Built for Cabayol23 and Cabayol23_fixp3d with `LaCE/scripts/developers/save_gadget_archive_cache.py`
+  (rebuild it whenever the post-processed files change): the archive now loads in < 1 s, and rebuilding the mpg_central
+  analysis from its minimizer result takes 19 s on a login node.
+- Cabayol23 has a bug in its P3D (up to 77% off); Cabayol23_fixp3d corrects it. Over all 12,210 rows, P1D_Mpc, mF, T0,
+  gamma, sigT, kF, Delta2_p, n_p, alpha_p and f_p agree to < 5e-13: cup1d never reads P3D_Mpc from the archive (it
+  drops it from the mock rows), so no cup1d result was affected. cup1d now uses Cabayol23_fixp3d for every MPG archive
+  (mocks, `get_training_set`, `set_archive`); ForestFlow already trains on it. The hull cache file name keeps the
+  "Cabayol23" label (its inputs are identical).
+
