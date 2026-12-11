@@ -15,6 +15,8 @@ with identical support decisions. Measured on 14 CPU cores:
 - **NUTS on the DR1+hires baseline fails:**
   - 1997 of 2000 transitions are divergent, R-hat is 1.61 and ESS is 7.
   - The posterior lies against the training-hull wall (`hull_reject: true`): the edge is a median 0.33σ away along random posterior directions. Every trajectory hits the `-inf` wall.
+  - The mpg_central DR1+hires mock does a little better but still fails: 77% of transitions are divergent, max R-hat 1.04, min tail ESS 47 in 4 × 2000 draws (6100 s). Every draw lies within 0.02 of a hull face.
+  - Δ²★ and n★ do pass R-hat and ESS there: σ = 0.0358 and 0.0255 (Gauss–Newton 0.0331 and 0.0282).
   - Use emcee there; changing the support (soft hull, wider margin) would be a separate decision.
 - **Quadrature and grids:** doubling the k–mu Gauss–Legendre nodes, widening k_perp, doubling n_k_emu or doubling the rebin factor moves chi2 by at most 0.04. The quadrature is converged for DR1+hires.
 

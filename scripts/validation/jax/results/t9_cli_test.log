@@ -1,0 +1,1374 @@
+=== hires_forestflow_jax
+Using user-provided for data_label: ['DESIY1_QMLE3', 'Karacayli2022']
+Using default for data_bias: 1.0
+Using default for z_min: 2.2
+Using default for z_max: 4.2
+Using default for zbin_width: 0.2
+Using default for k_rebin_factor: 32
+Using default for k_rebin_margin: 0.05
+Using default for n_k_emu: 64
+Using default for shared_k_grid: True
+Using default for kmin_ikms: None
+Using user-provided for kmax_ikms: 0.07
+Using default for kmax_nyquist_fraction: None
+Using default for reader_scale_cuts.DESIY1.kmin_ikms: 0.001
+Using default for reader_scale_cuts.DESIY1.kmax_ikms: None
+Using default for reader_scale_cuts.DESIY1.kmax_nyquist_fraction: 0.5
+Using default for reader_scale_cuts.DESIY1.max_cov: 1000.0
+Using default for reader_scale_cuts.Karacayli2024.kmax_ikms: None
+Using default for reader_scale_cuts.Karacayli2024.kmax_nyquist_fraction: 0.5
+Using default for reader_scale_cuts.Karacayli2022.kmin_ikms: None
+Using default for reader_scale_cuts.Karacayli2022.kmax_ikms: 0.1
+Using default for reader_scale_cuts.Walther2018.kmax_ikms: 1.0
+Using default for p1d_fname: None
+Using default for p1d_cov_fname: None
+Using default for path_data: None
+Using user-provided for emulator_label: forest_mpg_gp
+Using default for projection.rule: k_mu
+Using default for projection.k_perp_min_iMpc: 0.0001
+Using default for projection.k_perp_max_iMpc: 100.0
+Using default for projection.k_split_iMpc: 0.4
+Using default for projection.n_low: 32
+Using default for projection.n_high: 32
+Using default for projection.n_k_perp: 99
+Using default for projection.method: simpson
+Using default for emu_resolution_correction: None
+Using default for fid_cosmo_label: Planck18_wonu
+Using default for z_star: 3
+Using default for kp_kms: 0.009
+Using default for fix_cosmo: False
+Using default for vary_alphas: False
+Using default for cobaya_H0_domain: [65.0, 70.0]
+Using default for cobaya_snapshot_nodes: 4096
+Using default for cobaya_camb_extra_args.WantCls: False
+Using default for cobaya_camb_extra_args.Want_CMB: False
+Using default for cobaya_camb_extra_args.nonlinear: False
+Using default for cobaya_camb_extra_args.neutrino_hierarchy: degenerate
+Using default for cobaya_camb_extra_args.num_massive_neutrinos: 1
+Using default for igm_params: ['tau_eff', 'sigT_kms', 'gamma', 'kF_kms']
+Using default for fid_igm.z_0: 3.0
+Using default for fid_igm.priors: 1.0
+Using default for fid_igm.tau_prior_rescalings: False
+Using default for fid_igm.tau_training_rescalings: [0.9, 0.95, 1.0, 1.05, 1.1]
+Using default for fid_igm.prior_z_pivot: 3.0
+Using default for fid_igm.prior_percentile: 95.0
+Using default for fid_igm.prior_margin: 0.05
+Using default for fid_igm.prior_slope_factor: 2.0
+Using default for fid_igm.fiducial_values.tau_eff: 0.0
+Using default for fid_igm.fiducial_values.sigT_kms: 1.0
+Using default for fid_igm.fiducial_values.gamma: 1.0
+Using default for fid_igm.fiducial_values.kF_kms: 1.0
+Using default for fid_igm.fixed_values.tau_eff: 0.0
+Using default for fid_igm.fixed_values.sigT_kms: 1.0
+Using default for fid_igm.fixed_values.gamma: 1.0
+Using default for fid_igm.fixed_values.kF_kms: 1.0
+Using default for fid_igm.label_mF: mpg_central
+Using default for fid_igm.label_T: mpg_central
+Using default for fid_igm.label_kF: mpg_central
+Using default for fid_igm.n_tau_eff: 4
+Using default for fid_igm.n_sigT_kms: 4
+Using default for fid_igm.n_gamma: 4
+Using default for fid_igm.n_kF_kms: 4
+Using default for fid_igm.tau_eff_ztype: interp_lin
+Using default for fid_igm.tau_eff_otype: exp
+Using default for fid_igm.tau_eff_fixed: False
+Using default for fid_igm.sigT_kms_ztype: interp_lin
+Using default for fid_igm.sigT_kms_otype: const
+Using default for fid_igm.sigT_kms_fixed: False
+Using default for fid_igm.gamma_ztype: interp_lin
+Using default for fid_igm.gamma_otype: const
+Using default for fid_igm.gamma_fixed: False
+Using default for fid_igm.kF_kms_ztype: interp_lin
+Using default for fid_igm.kF_kms_otype: const
+Using default for fid_igm.kF_kms_fixed: False
+Using default for fid_igm.tau_eff_znodes: [2.2        2.72917605 3.38563722 4.2       ]
+Using default for fid_igm.sigT_kms_znodes: [2.2        2.72917605 3.38563722 4.2       ]
+Using default for fid_igm.gamma_znodes: [2.2        2.72917605 3.38563722 4.2       ]
+Using default for fid_igm.kF_kms_znodes: [2.2        2.72917605 3.38563722 4.2       ]
+Using default for fid_cont.hcd_model_type: new_rogers
+Using default for fid_cont.hcd_z_0: 3.0
+Using default for fid_cont.metal_z_0: 3.0
+Using default for fid_cont.metal_model_type: McDonald
+Using default for fid_cont.kaiser_dv_max_kms: 26000.0
+Using default for fid_cont.kaiser_damping: gaussian
+Using default for fid_cont.n_f_Lya_SiIII: 2
+Using default for fid_cont.f_Lya_SiIII_ztype: interp_lin
+Using user-provided for fid_cont.f_Lya_SiIII_otype: square
+Using default for fid_cont.f_Lya_SiIII_fixed: False
+Using default for fid_cont.n_s_Lya_SiIII: 2
+Using default for fid_cont.s_Lya_SiIII_ztype: interp_lin
+Using default for fid_cont.s_Lya_SiIII_otype: exp
+Using default for fid_cont.s_Lya_SiIII_fixed: False
+Using default for fid_cont.n_f_Lya_SiII: 2
+Using default for fid_cont.f_Lya_SiII_ztype: interp_lin
+Using user-provided for fid_cont.f_Lya_SiII_otype: square
+Using default for fid_cont.f_Lya_SiII_fixed: False
+Using default for fid_cont.n_s_Lya_SiII: 2
+Using default for fid_cont.s_Lya_SiII_ztype: interp_lin
+Using default for fid_cont.s_Lya_SiII_otype: exp
+Using default for fid_cont.s_Lya_SiII_fixed: False
+Using default for fid_cont.n_f_SiIIa_SiIIb: 2
+Using default for fid_cont.f_SiIIa_SiIIb_ztype: interp_lin
+Using user-provided for fid_cont.f_SiIIa_SiIIb_otype: square
+Using default for fid_cont.f_SiIIa_SiIIb_fixed: False
+Using default for fid_cont.n_s_SiIIa_SiIIb: 2
+Using default for fid_cont.s_SiIIa_SiIIb_ztype: interp_lin
+Using default for fid_cont.s_SiIIa_SiIIb_otype: exp
+Using default for fid_cont.s_SiIIa_SiIIb_fixed: False
+Using default for fid_cont.n_f_SiIIa_SiIII: 2
+Using default for fid_cont.f_SiIIa_SiIII_ztype: interp_lin
+Using default for fid_cont.f_SiIIa_SiIII_otype: exp
+Using default for fid_cont.f_SiIIa_SiIII_fixed: False
+Using default for fid_cont.n_f_SiIIb_SiIII: 2
+Using default for fid_cont.f_SiIIb_SiIII_ztype: interp_lin
+Using default for fid_cont.f_SiIIb_SiIII_otype: exp
+Using default for fid_cont.f_SiIIb_SiIII_fixed: False
+Using default for fid_cont.n_HCD_damp1: 2
+Using default for fid_cont.HCD_damp1_ztype: interp_lin
+Using user-provided for fid_cont.HCD_damp1_otype: square
+Using default for fid_cont.HCD_damp1_fixed: False
+Using default for fid_cont.n_HCD_damp2: 2
+Using default for fid_cont.HCD_damp2_ztype: interp_lin
+Using user-provided for fid_cont.HCD_damp2_otype: square
+Using default for fid_cont.HCD_damp2_fixed: False
+Using default for fid_cont.n_HCD_damp3: 2
+Using default for fid_cont.HCD_damp3_ztype: interp_lin
+Using user-provided for fid_cont.HCD_damp3_otype: square
+Using default for fid_cont.HCD_damp3_fixed: False
+Using default for fid_cont.n_HCD_damp4: 2
+Using default for fid_cont.HCD_damp4_ztype: interp_lin
+Using user-provided for fid_cont.HCD_damp4_otype: square
+Using default for fid_cont.HCD_damp4_fixed: False
+Using default for fid_cont.n_HCD_const: 0
+Using default for fid_cont.HCD_const_ztype: pivot
+Using default for fid_cont.HCD_const_otype: const
+Using default for fid_cont.HCD_const_fixed: True
+Using default for fid_cont.n_b_SiIII: 0
+Using default for fid_cont.b_SiIII_ztype: pivot
+Using default for fid_cont.b_SiIII_otype: exp
+Using default for fid_cont.b_SiIII_fixed: True
+Using default for fid_cont.n_b_SiIIa: 0
+Using default for fid_cont.b_SiIIa_ztype: pivot
+Using default for fid_cont.b_SiIIa_otype: exp
+Using default for fid_cont.b_SiIIa_fixed: True
+Using default for fid_cont.n_b_SiIIb: 0
+Using default for fid_cont.b_SiIIb_ztype: pivot
+Using default for fid_cont.b_SiIIb_otype: exp
+Using default for fid_cont.b_SiIIb_fixed: True
+Using default for fid_cont.n_b_SiIIc: 0
+Using default for fid_cont.b_SiIIc_ztype: pivot
+Using default for fid_cont.b_SiIIc_otype: exp
+Using default for fid_cont.b_SiIIc_fixed: True
+Using default for fid_cont.n_beta_SiIII: 0
+Using default for fid_cont.beta_SiIII_ztype: pivot
+Using default for fid_cont.beta_SiIII_otype: const
+Using default for fid_cont.beta_SiIII_fixed: True
+Using default for fid_cont.n_beta_SiII: 0
+Using default for fid_cont.beta_SiII_ztype: pivot
+Using default for fid_cont.beta_SiII_otype: const
+Using default for fid_cont.beta_SiII_fixed: True
+Using default for fid_cont.n_sig_SiIII: 0
+Using default for fid_cont.sig_SiIII_ztype: pivot
+Using default for fid_cont.sig_SiIII_otype: exp
+Using default for fid_cont.sig_SiIII_fixed: True
+Using default for fid_cont.n_sig_SiII: 0
+Using default for fid_cont.sig_SiII_ztype: pivot
+Using default for fid_cont.sig_SiII_otype: exp
+Using default for fid_cont.sig_SiII_fixed: True
+Using default for fid_cont.n_f_SiIIxSiII: 0
+Using default for fid_cont.f_SiIIxSiII_ztype: pivot
+Using default for fid_cont.f_SiIIxSiII_otype: exp
+Using default for fid_cont.f_SiIIxSiII_fixed: True
+Using default for fid_cont.n_sig_SiIIxSiII: 0
+Using default for fid_cont.sig_SiIIxSiII_ztype: pivot
+Using default for fid_cont.sig_SiIIxSiII_otype: exp
+Using default for fid_cont.sig_SiIIxSiII_fixed: True
+Using default for fid_cont.flat_priors.f_Lya_SiIII: [[-1, 1], [-6, -2]]
+Using default for fid_cont.flat_priors.s_Lya_SiIII: [[-1, 1], [2, 7]]
+Using default for fid_cont.flat_priors.f_Lya_SiII: [[-1, 1], [-6, -2]]
+Using default for fid_cont.flat_priors.s_Lya_SiII: [[-1, 1], [2, 7]]
+Using default for fid_cont.flat_priors.f_SiIIa_SiIIb: [[-1, 4], [-3, 3]]
+Using default for fid_cont.flat_priors.s_SiIIa_SiIIb: [[-1, 3], [0, 7.5]]
+Using default for fid_cont.flat_priors.f_SiIIa_SiIII: [[-1, 2], [-1, 3]]
+Using default for fid_cont.flat_priors.f_SiIIb_SiIII: [[-1, 1], [-1, 5]]
+Using default for fid_cont.flat_priors.HCD_damp1: [[-0.5, 0.5], [-10.0, -0.03]]
+Using default for fid_cont.flat_priors.HCD_damp2: [[-0.5, 0.5], [-10.0, -1.0]]
+Using default for fid_cont.flat_priors.HCD_damp3: [[-0.5, 0.5], [-10.0, -1.0]]
+Using default for fid_cont.flat_priors.HCD_damp4: [[-0.5, 0.5], [-10.0, -1.0]]
+Using default for fid_cont.flat_priors.HCD_const: [[-1, 1], [-0.2, 0.2]]
+Using default for fid_cont.flat_priors.b_SiIII: [[-1, 1], [-12.0, -2.0]]
+Using default for fid_cont.flat_priors.b_SiIIa: [[-1, 1], [-12.0, -2.0]]
+Using default for fid_cont.flat_priors.b_SiIIb: [[-1, 1], [-12.0, -2.0]]
+Using default for fid_cont.flat_priors.b_SiIIc: [[-1, 1], [-12.0, -2.0]]
+Using default for fid_cont.flat_priors.beta_SiIII: [[-1, 1], [0.0, 3.0]]
+Using default for fid_cont.flat_priors.beta_SiII: [[-1, 1], [0.0, 3.0]]
+Using default for fid_cont.flat_priors.sig_SiIII: [[-1, 1], [0.0, 7.0]]
+Using default for fid_cont.flat_priors.sig_SiII: [[-1, 1], [0.0, 7.0]]
+Using default for fid_cont.flat_priors.f_SiIIxSiII: [[-1, 1], [-5.0, 5.0]]
+Using default for fid_cont.flat_priors.sig_SiIIxSiII: [[-1, 1], [0.0, 7.0]]
+Using default for fid_cont.fiducial_values.f_Lya_SiIII: -4.0
+Using default for fid_cont.fiducial_values.s_Lya_SiIII: 5.0
+Using default for fid_cont.fiducial_values.f_Lya_SiII: -4.0
+Using default for fid_cont.fiducial_values.s_Lya_SiII: 5.5
+Using default for fid_cont.fiducial_values.f_SiIIa_SiIIb: 0.5
+Using default for fid_cont.fiducial_values.s_SiIIa_SiIIb: 4.0
+Using default for fid_cont.fiducial_values.f_SiIIa_SiIII: 1.0
+Using default for fid_cont.fiducial_values.f_SiIIb_SiIII: 1.0
+Using default for fid_cont.fiducial_values.HCD_damp1: -1.4
+Using default for fid_cont.fiducial_values.HCD_damp2: -6.0
+Using default for fid_cont.fiducial_values.HCD_damp3: -5.0
+Using default for fid_cont.fiducial_values.HCD_damp4: -5.0
+Using default for fid_cont.fiducial_values.HCD_const: 0.0
+Using default for fid_cont.fiducial_values.b_SiIII: -4.906
+Using default for fid_cont.fiducial_values.b_SiIIa: -5.259
+Using default for fid_cont.fiducial_values.b_SiIIb: -6.032
+Using default for fid_cont.fiducial_values.b_SiIIc: -5.382
+Using default for fid_cont.fiducial_values.beta_SiIII: 0.5
+Using default for fid_cont.fiducial_values.beta_SiII: 0.5
+Using default for fid_cont.fiducial_values.sig_SiIII: 4.605
+Using default for fid_cont.fiducial_values.sig_SiII: 4.605
+Using default for fid_cont.fiducial_values.f_SiIIxSiII: 0.0
+Using default for fid_cont.fiducial_values.sig_SiIIxSiII: 4.605
+Using default for fid_cont.fixed_values.f_Lya_SiIII: -10.0
+Using default for fid_cont.fixed_values.s_Lya_SiIII: 2.1
+Using default for fid_cont.fixed_values.f_Lya_SiII: -10.0
+Using default for fid_cont.fixed_values.s_Lya_SiII: 2.1
+Using default for fid_cont.fixed_values.f_SiIIa_SiIIb: -10.0
+Using default for fid_cont.fixed_values.s_SiIIa_SiIIb: 0.1
+Using default for fid_cont.fixed_values.f_SiIIa_SiIII: 0.0
+Using default for fid_cont.fixed_values.f_SiIIb_SiIII: 0.0
+Using default for fid_cont.fixed_values.HCD_damp1: -10.0
+Using default for fid_cont.fixed_values.HCD_damp2: -10.0
+Using default for fid_cont.fixed_values.HCD_damp3: -10.0
+Using default for fid_cont.fixed_values.HCD_damp4: -10.0
+Using default for fid_cont.fixed_values.HCD_const: 0.0
+Using default for fid_cont.fixed_values.b_SiIII: -20.0
+Using default for fid_cont.fixed_values.b_SiIIa: -20.0
+Using default for fid_cont.fixed_values.b_SiIIb: -20.0
+Using default for fid_cont.fixed_values.b_SiIIc: -20.0
+Using default for fid_cont.fixed_values.beta_SiIII: 0.5
+Using default for fid_cont.fixed_values.beta_SiII: 0.5
+Using default for fid_cont.fixed_values.sig_SiIII: -20.0
+Using default for fid_cont.fixed_values.sig_SiII: -20.0
+Using default for fid_cont.fixed_values.f_SiIIxSiII: 0.0
+Using default for fid_cont.fixed_values.sig_SiIIxSiII: -20.0
+Using default for fid_cont.const_otype_defaults.HCD_damp1.prior: [[-0.97, 0.97], [0.0, 0.97]]
+Using default for fid_cont.const_otype_defaults.HCD_damp1.fiducial: 0.25
+Using default for fid_cont.const_otype_defaults.HCD_damp1.fixed: 0.0
+Using default for fid_cont.const_otype_defaults.HCD_damp2.prior: [[-0.37, 0.37], [0.0, 0.37]]
+Using default for fid_cont.const_otype_defaults.HCD_damp2.fiducial: 0.0025
+Using default for fid_cont.const_otype_defaults.HCD_damp2.fixed: 0.0
+Using default for fid_cont.const_otype_defaults.HCD_damp3.prior: [[-0.37, 0.37], [0.0, 0.37]]
+Using default for fid_cont.const_otype_defaults.HCD_damp3.fiducial: 0.0067
+Using default for fid_cont.const_otype_defaults.HCD_damp3.fixed: 0.0
+Using default for fid_cont.const_otype_defaults.HCD_damp4.prior: [[-0.37, 0.37], [0.0, 0.37]]
+Using default for fid_cont.const_otype_defaults.HCD_damp4.fiducial: 0.0067
+Using default for fid_cont.const_otype_defaults.HCD_damp4.fixed: 0.0
+Using default for fid_cont.f_Lya_SiIII_znodes: [2.2 4.2]
+Using default for fid_cont.s_Lya_SiIII_znodes: [2.2 4.2]
+Using default for fid_cont.f_Lya_SiII_znodes: [2.2 4.2]
+Using default for fid_cont.s_Lya_SiII_znodes: [2.2 4.2]
+Using default for fid_cont.f_SiIIa_SiIIb_znodes: [2.2 4.2]
+Using default for fid_cont.s_SiIIa_SiIIb_znodes: [2.2 4.2]
+Using default for fid_cont.f_SiIIa_SiIII_znodes: [2.2 4.2]
+Using default for fid_cont.f_SiIIb_SiIII_znodes: [2.2 4.2]
+Using default for fid_cont.HCD_damp1_znodes: [2.2 4.2]
+Using default for fid_cont.HCD_damp2_znodes: [2.2 4.2]
+Using default for fid_cont.HCD_damp3_znodes: [2.2 4.2]
+Using default for fid_cont.HCD_damp4_znodes: [2.2 4.2]
+Using default for fid_syst.z_0: 3.0
+Using default for fid_syst.R_form: exponential
+Using default for fid_syst.n_R_coeff: 11
+Using default for fid_syst.R_coeff_ztype: interp_lin
+Using default for fid_syst.R_coeff_otype: const
+Using default for fid_syst.R_coeff_fixed: False
+Using default for fid_syst.flat_priors.R_coeff: [[-0.5, 0.5], [-0.1, 0.1]]
+Using default for fid_syst.fiducial_values.R_coeff: 0.0
+Using default for fid_syst.fixed_values.R_coeff: 0.0
+Using default for fid_syst.R_coeff_znodes: [2.2 2.4 2.6 2.8 3.  3.2 3.4 3.6 3.8 4.  4.2]
+Using user-provided for syst_data_labels: ['DESIY1_QMLE3']
+Using default for ic_correction: False
+Using default for smooth_p1d.lam_factor: 0.3
+Using default for smooth_p1d.n_iterations: 4
+Using default for smooth_p1d.z_median_width: 3
+Using default for smooth_p1d.gcv_grid: [-8.0, 2.0, 41]
+Using default for smooth_p1d.gcv_refine_half_width: 0.25
+Using default for include_logdet: False
+Using default for cov_syst_type: red
+Using default for emu_cov_type: full
+Using default for covariance_method: inverse
+Using default for extra_cov_file: None
+Using default for cov_factor.val_stat: [1.05 1.05 1.05 1.05 1.05 1.05 1.05 1.05 1.05 1.05 1.05]
+Using default for cov_factor.val_syst: [1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1.]
+Using default for cov_factor.val_emu: [1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1.]
+Using default for cov_factor.val_full: [1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1.]
+Using default for cov_factor.z: [2.2 2.4 2.6 2.8 3.  3.2 3.4 3.6 3.8 4.  4.2]
+Using default for use_star_priors: None
+Using default for prior_Gauss_rms: None
+Using default for cont_log_amp_min: None
+Using default for Gauss_priors: None
+Using default for cosmo_prior_nsigma: 2.0
+Using default for cosmo_prior_expansion: 1.25
+Using default for nrun_prior_half_width: 0.05
+Using default for cosmo_priors.ombh2: [0.018, 0.026]
+Using default for cosmo_priors.omch2: [0.1, 0.14]
+Using default for cosmo_priors.As: None
+Using default for cosmo_priors.ns: None
+Using default for cosmo_priors.mnu: [0.0, 1.0]
+Using default for cosmo_priors.nrun: None
+Using default for cosmo_priors.H0: [50.0, 100.0]
+Using default for use_hull: True
+Using default for hull_margin: 0.05
+Using default for hull_reject: True
+Using user-provided for hull_extend.n_p: 0.08
+Using user-provided for hull_extend.Delta2_p: 0.2
+Using default for fit_type: global_opt
+Using default for min_log_like: -1e+100
+Using default for minimizer.neval: 1000
+Using default for minimizer.chi2_tol: 0.1
+Using default for minimizer.xatol: 1e-06
+Using default for minimizer.max_restarts: None
+Using default for minimizer.n_bisect: 20
+Using default for minimizer.method: least_squares
+Using default for minimizer.lsq_max_nfev: 200
+Using default for minimizer.lsq_diff_step: 0.001
+Using default for minimizer.check_nelder_mead: True
+Using default for errors.method: gauss_newton
+Using default for errors.step: 0.0001
+Using default for errors.flat_prior_curvature: True
+Using default for mcmc.seed: None
+Using default for mcmc.explore: True
+Using default for mcmc.parallel: True
+Using default for mcmc.n_burn_in: 500
+Using default for mcmc.n_steps: 20000
+Using default for mcmc.n_walkers: 10
+Using default for mcmc.mpi_ensemble: single
+Using default for mcmc.backend: True
+Using default for mcmc.resume: True
+Using default for mcmc.thin: 20
+Using default for mcmc.init_scale: 1.0
+Using default for mcmc.init_rms: 0.01
+Using default for mcmc.init_max_sigma: 0.05
+Using default for mcmc.init_region_prob: 0.68
+Using default for mcmc.converged_steps_over_tau: 50
+Using default for mcmc.convergence_check_every: 500
+Using default for mcmc.convergence_first_check: 3000
+Using default for mcmc.convergence_tau_rtol: 0.05
+Using default for mcmc.adaptive_burn_in: True
+Using default for mcmc.burn_in_chunk: 250
+Using default for mcmc.burn_in_nsigma: 3.0
+Using default for mcmc.adaptive_thin: True
+Using default for mcmc.stored_steps_per_walker: 250
+Using user-provided for numerical_backend: jax
+Using user-provided for sampler: emcee
+Using default for nuts.num_warmup: 1000
+Using default for nuts.num_samples: 1000
+Using default for nuts.num_chains: 4
+Using default for nuts.seed: 0
+Using default for nuts.target_accept_prob: 0.8
+Using default for nuts.max_tree_depth: 10
+Using default for nuts.dense_mass: True
+Using default for nuts.chain_method: parallel
+Using default for file_ic: DESIY1_QMLE3_lace_mpg_ic_global.npy
+Using default for path_ic: /home/jchaves/Proyectos/projects/lya/igmhub/cup1d/data/ics
+Using user-provided for out_folder: /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp
+Using user-provided for path_out: /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax
+Using default for verbose: True
+Using default for name_variation: None
+No minimizer_results.npy in /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_*: running the minimizer first
+----------
+Setting emulator forest_mpg_gp
+Done setting emulator
+----------
+----------
+Setting P1Ds
+Setting P1D for DESIY1_QMLE3
+Setting P1D for Karacayli2022
+Done setting P1Ds
+----------
+likelihood setup with 53 free parameters
+53 free parameters
+will not store truth, working with real data
+Loading ICs from /home/jchaves/Proyectos/projects/lya/igmhub/cup1d/data/ics/DESIY1_QMLE3_Karacayli2022_forest_mpg_gp_ic_global.npy
+Setting ICs from global fit
+As 	 2.3157590650919624e-09
+ns 	 0.9390958585309602
+tau_eff_0 	 0.032 	 -0.221 	 0.224 	 None False
+tau_eff_1 	 -0.043 	 -0.221 	 0.224 	 None False
+tau_eff_2 	 -0.121 	 -0.221 	 0.224 	 None False
+tau_eff_3 	 -0.211 	 -0.221 	 0.224 	 None False
+sigT_kms_0 	 1.034 	 0.794 	 1.273 	 None False
+sigT_kms_1 	 1.042 	 0.794 	 1.273 	 None False
+sigT_kms_2 	 1.035 	 0.794 	 1.273 	 None False
+sigT_kms_3 	 1.169 	 0.794 	 1.273 	 None False
+gamma_0 	 1.159 	 0.764 	 1.265 	 None False
+gamma_1 	 1.168 	 0.764 	 1.265 	 None False
+gamma_2 	 1.087 	 0.764 	 1.265 	 None False
+gamma_3 	 1.014 	 0.764 	 1.265 	 None False
+kF_kms_0 	 0.891 	 0.813 	 1.296 	 None False
+kF_kms_1 	 0.828 	 0.813 	 1.296 	 None False
+kF_kms_2 	 1.012 	 0.813 	 1.296 	 None False
+kF_kms_3 	 1.146 	 0.813 	 1.296 	 None False
+f_Lya_SiIII_0 	 0.124 	 0.0 	 0.368 	 None False
+f_Lya_SiIII_1 	 0.138 	 0.0 	 0.368 	 None False
+s_Lya_SiIII_0 	 4.9 	 2 	 7 	 None False
+s_Lya_SiIII_1 	 4.871 	 2 	 7 	 None False
+f_Lya_SiII_0 	 0.157 	 0.0 	 0.368 	 None False
+f_Lya_SiII_1 	 0.117 	 0.0 	 0.368 	 None False
+s_Lya_SiII_0 	 5.6 	 2 	 7 	 None False
+s_Lya_SiII_1 	 4.812 	 2 	 7 	 None False
+f_SiIIa_SiIIb_0 	 1.192 	 0.0 	 4.482 	 None False
+f_SiIIa_SiIIb_1 	 1.642 	 0.0 	 4.482 	 None False
+s_SiIIa_SiIIb_0 	 4.351 	 0 	 7.5 	 None False
+s_SiIIa_SiIIb_1 	 5.359 	 0 	 7.5 	 None False
+f_SiIIa_SiIII_0 	 0.82 	 -1 	 3 	 None False
+f_SiIIa_SiIII_1 	 0.762 	 -1 	 3 	 None False
+f_SiIIb_SiIII_0 	 0.638 	 -1 	 5 	 None False
+f_SiIIb_SiIII_1 	 2.831 	 -1 	 5 	 None False
+HCD_damp1_0 	 0.435 	 0.0 	 0.985 	 None False
+HCD_damp1_1 	 0.402 	 0.0 	 0.985 	 None False
+HCD_damp2_0 	 0.009 	 0.0 	 0.608 	 None False
+HCD_damp2_1 	 0.165 	 0.0 	 0.608 	 None False
+HCD_damp3_0 	 0.109 	 0.0 	 0.608 	 None False
+HCD_damp3_1 	 0.158 	 0.0 	 0.608 	 None False
+HCD_damp4_0 	 0.1 	 0.0 	 0.608 	 None False
+HCD_damp4_1 	 0.009 	 0.0 	 0.608 	 None False
+R_coeff_0 	 0.002 	 -0.1 	 0.1 	 None False
+R_coeff_1 	 0.012 	 -0.1 	 0.1 	 None False
+R_coeff_2 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_3 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_4 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_5 	 0.017 	 -0.1 	 0.1 	 None False
+R_coeff_6 	 0.019 	 -0.1 	 0.1 	 None False
+R_coeff_7 	 0.035 	 -0.1 	 0.1 	 None False
+R_coeff_8 	 0.018 	 -0.1 	 0.1 	 None False
+R_coeff_9 	 0.022 	 -0.1 	 0.1 	 None False
+R_coeff_10 	 0.036 	 -0.1 	 0.1 	 None False
+orig tau_eff [np.float64(0.0), np.float64(0.0), np.float64(0.0), np.float64(0.0)]
+new tau_eff [np.float64(0.03184027310795451), np.float64(-0.042662975527942876), np.float64(-0.1208781601521486), np.float64(-0.21068202224006274)]
+orig sigT_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new sigT_kms [np.float64(1.033526443583953), np.float64(1.0421632885675942), np.float64(1.0346586533102882), np.float64(1.169461546224084)]
+orig gamma [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new gamma [np.float64(1.1593459411950453), np.float64(1.1680155295990757), np.float64(1.0874033646270758), np.float64(1.014145060975657)]
+orig kF_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new kF_kms [np.float64(0.8912904768852843), np.float64(0.8283518825376913), np.float64(1.012092626543619), np.float64(1.1462731410123967)]
+orig HCD_damp1 [np.float64(0.5), np.float64(0.5)]
+new HCD_damp1 [np.float64(0.4346909715913731), np.float64(0.4015404965522218)]
+orig HCD_damp2 [np.float64(0.05), np.float64(0.05)]
+new HCD_damp2 [np.float64(0.009229225203192833), np.float64(0.1652500529209889)]
+orig HCD_damp3 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp3 [np.float64(0.10851977568119864), np.float64(0.15796831714545218)]
+orig HCD_damp4 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp4 [np.float64(0.1002798854496784), np.float64(0.00852380267064483)]
+orig HCD_const [np.float64(0.0)]
+orig f_Lya_SiIII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiIII [np.float64(0.12356000339418757), np.float64(0.13752076078156353)]
+orig s_Lya_SiIII [np.float64(5.0), np.float64(5.0)]
+new s_Lya_SiIII [np.float64(4.899815634467371), np.float64(4.871417152989322)]
+orig f_Lya_SiII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiII [np.float64(0.1573293005370206), np.float64(0.11746378958672345)]
+orig s_Lya_SiII [np.float64(5.5), np.float64(5.5)]
+new s_Lya_SiII [np.float64(5.599742807170481), np.float64(4.812101164714428)]
+orig f_SiIIa_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIa_SiIII [np.float64(0.8196147949244619), np.float64(0.7619102285763661)]
+orig f_SiIIb_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIb_SiIII [np.float64(0.6379751505255493), np.float64(2.8309018777236004)]
+orig f_SiIIa_SiIIb [np.float64(1.2840254166877414), np.float64(1.2840254166877414)]
+new f_SiIIa_SiIIb [np.float64(1.1921423333242371), np.float64(1.642044296811904)]
+orig s_SiIIa_SiIIb [np.float64(4.0), np.float64(4.0)]
+new s_SiIIa_SiIIb [np.float64(4.351296359054557), np.float64(5.358692011265007)]
+Created directory: /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1
+setup with  1  ranks,  530  walkers, and  20000  steps
+combined steps  10865000 useful steps  10600000
+----------
+Running minimizer
+Starting least-squares minimization, chi2 = 802.2336
+least squares: -2 ln P 793.3756 after 33 steps, 33 likelihood calls (supplied Jacobian, 13 Jacobians; Both `ftol` and `xtol` termination conditions are satisfied.)
+least squares: chi2 802.2336 -> 793.3756
+Nelder-Mead check, chi2 = 793.3756
+restart 1: -2 log posterior 787.4716, improvement 5.9039, 1001 evaluations, 5.1 s
+restart 2: -2 log posterior 786.6868, improvement 0.7849, 2001 evaluations, 10.0 s
+restart 3: -2 log posterior 786.2265, improvement 0.4603, 3001 evaluations, 14.9 s
+restart 4: -2 log posterior 785.9052, improvement 0.3213, 4001 evaluations, 20.0 s
+restart 5: -2 log posterior 785.6468, improvement 0.2584, 5001 evaluations, 25.0 s
+restart 6: -2 log posterior 785.5272, improvement 0.1195, 6001 evaluations, 30.0 s
+restart 7: -2 log posterior 785.4484, improvement 0.0788, 7001 evaluations, 35.0 s
+restart 8: -2 log posterior 785.4257, improvement 0.0227, 8001 evaluations, 40.0 s
+Nelder-Mead check: -2 ln P lower by 7.9499
+two restarts improved -2 log posterior by less than 0.1
+chi2 802.2336 -> 785.4257
+Passed out: 785.4257089046367
+Parameters within 5% of the prior range from a bound:
+training hull: the emulator inputs are inside
+updating mle from  10000000000.0 to 785.4257089046367
+Fit params cube: [0.54071838 0.37280199 0.55486601 0.38081879 0.20454404 0.01699854
+ 0.46750112 0.44156888 0.44716957 0.72009049 0.8389902  0.85484083
+ 0.67708015 0.56419812 0.17085566 0.02614816 0.36194662 0.68000546
+ 0.33515761 0.37505448 0.58043979 0.57707118 0.42450451 0.29027494
+ 0.72000336 0.53349877 0.26521401 0.34857068 0.58026669 0.71207706
+ 0.45355632 0.43461554 0.27496493 0.65665023 0.47316877 0.40590941
+ 0.02492099 0.29022449 0.17022713 0.22531814 0.16836164 0.02102731
+ 0.51122613 0.56631247 0.62816402 0.6305931  0.62871273 0.57644493
+ 0.59091746 0.6730452  0.58337491 0.6045617  0.6617374 ]
+Results are blinded
+MLE
+Delta2_star 0.40529
+n_star -2.31204
+alpha_star -0.2184
+Saving the results to folder /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1
+Saving data to /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/minimizer_results.npy
+Saving the results to folder /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1
+Saving data to /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/minimizer_results.npy
+Minimizer done: chi2 = 785.43, results in /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1
+----------
+Setting emulator forest_mpg_gp
+Done setting emulator
+----------
+----------
+Setting P1Ds
+Setting P1D for DESIY1_QMLE3
+Setting P1D for Karacayli2022
+Done setting P1Ds
+----------
+likelihood setup with 53 free parameters
+53 free parameters
+will not store truth, working with real data
+Loading ICs from /home/jchaves/Proyectos/projects/lya/igmhub/cup1d/data/ics/DESIY1_QMLE3_Karacayli2022_forest_mpg_gp_ic_global.npy
+Setting ICs from global fit
+As 	 2.3157590650919624e-09
+ns 	 0.9390958585309602
+tau_eff_0 	 0.032 	 -0.221 	 0.224 	 None False
+tau_eff_1 	 -0.043 	 -0.221 	 0.224 	 None False
+tau_eff_2 	 -0.121 	 -0.221 	 0.224 	 None False
+tau_eff_3 	 -0.211 	 -0.221 	 0.224 	 None False
+sigT_kms_0 	 1.034 	 0.794 	 1.273 	 None False
+sigT_kms_1 	 1.042 	 0.794 	 1.273 	 None False
+sigT_kms_2 	 1.035 	 0.794 	 1.273 	 None False
+sigT_kms_3 	 1.169 	 0.794 	 1.273 	 None False
+gamma_0 	 1.159 	 0.764 	 1.265 	 None False
+gamma_1 	 1.168 	 0.764 	 1.265 	 None False
+gamma_2 	 1.087 	 0.764 	 1.265 	 None False
+gamma_3 	 1.014 	 0.764 	 1.265 	 None False
+kF_kms_0 	 0.891 	 0.813 	 1.296 	 None False
+kF_kms_1 	 0.828 	 0.813 	 1.296 	 None False
+kF_kms_2 	 1.012 	 0.813 	 1.296 	 None False
+kF_kms_3 	 1.146 	 0.813 	 1.296 	 None False
+f_Lya_SiIII_0 	 0.124 	 0.0 	 0.368 	 None False
+f_Lya_SiIII_1 	 0.138 	 0.0 	 0.368 	 None False
+s_Lya_SiIII_0 	 4.9 	 2 	 7 	 None False
+s_Lya_SiIII_1 	 4.871 	 2 	 7 	 None False
+f_Lya_SiII_0 	 0.157 	 0.0 	 0.368 	 None False
+f_Lya_SiII_1 	 0.117 	 0.0 	 0.368 	 None False
+s_Lya_SiII_0 	 5.6 	 2 	 7 	 None False
+s_Lya_SiII_1 	 4.812 	 2 	 7 	 None False
+f_SiIIa_SiIIb_0 	 1.192 	 0.0 	 4.482 	 None False
+f_SiIIa_SiIIb_1 	 1.642 	 0.0 	 4.482 	 None False
+s_SiIIa_SiIIb_0 	 4.351 	 0 	 7.5 	 None False
+s_SiIIa_SiIIb_1 	 5.359 	 0 	 7.5 	 None False
+f_SiIIa_SiIII_0 	 0.82 	 -1 	 3 	 None False
+f_SiIIa_SiIII_1 	 0.762 	 -1 	 3 	 None False
+f_SiIIb_SiIII_0 	 0.638 	 -1 	 5 	 None False
+f_SiIIb_SiIII_1 	 2.831 	 -1 	 5 	 None False
+HCD_damp1_0 	 0.435 	 0.0 	 0.985 	 None False
+HCD_damp1_1 	 0.402 	 0.0 	 0.985 	 None False
+HCD_damp2_0 	 0.009 	 0.0 	 0.608 	 None False
+HCD_damp2_1 	 0.165 	 0.0 	 0.608 	 None False
+HCD_damp3_0 	 0.109 	 0.0 	 0.608 	 None False
+HCD_damp3_1 	 0.158 	 0.0 	 0.608 	 None False
+HCD_damp4_0 	 0.1 	 0.0 	 0.608 	 None False
+HCD_damp4_1 	 0.009 	 0.0 	 0.608 	 None False
+R_coeff_0 	 0.002 	 -0.1 	 0.1 	 None False
+R_coeff_1 	 0.012 	 -0.1 	 0.1 	 None False
+R_coeff_2 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_3 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_4 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_5 	 0.017 	 -0.1 	 0.1 	 None False
+R_coeff_6 	 0.019 	 -0.1 	 0.1 	 None False
+R_coeff_7 	 0.035 	 -0.1 	 0.1 	 None False
+R_coeff_8 	 0.018 	 -0.1 	 0.1 	 None False
+R_coeff_9 	 0.022 	 -0.1 	 0.1 	 None False
+R_coeff_10 	 0.036 	 -0.1 	 0.1 	 None False
+orig tau_eff [np.float64(0.0), np.float64(0.0), np.float64(0.0), np.float64(0.0)]
+new tau_eff [np.float64(0.03184027310795451), np.float64(-0.042662975527942876), np.float64(-0.1208781601521486), np.float64(-0.21068202224006274)]
+orig sigT_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new sigT_kms [np.float64(1.033526443583953), np.float64(1.0421632885675942), np.float64(1.0346586533102882), np.float64(1.169461546224084)]
+orig gamma [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new gamma [np.float64(1.1593459411950453), np.float64(1.1680155295990757), np.float64(1.0874033646270758), np.float64(1.014145060975657)]
+orig kF_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new kF_kms [np.float64(0.8912904768852843), np.float64(0.8283518825376913), np.float64(1.012092626543619), np.float64(1.1462731410123967)]
+orig HCD_damp1 [np.float64(0.5), np.float64(0.5)]
+new HCD_damp1 [np.float64(0.4346909715913731), np.float64(0.4015404965522218)]
+orig HCD_damp2 [np.float64(0.05), np.float64(0.05)]
+new HCD_damp2 [np.float64(0.009229225203192833), np.float64(0.1652500529209889)]
+orig HCD_damp3 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp3 [np.float64(0.10851977568119864), np.float64(0.15796831714545218)]
+orig HCD_damp4 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp4 [np.float64(0.1002798854496784), np.float64(0.00852380267064483)]
+orig HCD_const [np.float64(0.0)]
+orig f_Lya_SiIII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiIII [np.float64(0.12356000339418757), np.float64(0.13752076078156353)]
+orig s_Lya_SiIII [np.float64(5.0), np.float64(5.0)]
+new s_Lya_SiIII [np.float64(4.899815634467371), np.float64(4.871417152989322)]
+orig f_Lya_SiII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiII [np.float64(0.1573293005370206), np.float64(0.11746378958672345)]
+orig s_Lya_SiII [np.float64(5.5), np.float64(5.5)]
+new s_Lya_SiII [np.float64(5.599742807170481), np.float64(4.812101164714428)]
+orig f_SiIIa_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIa_SiIII [np.float64(0.8196147949244619), np.float64(0.7619102285763661)]
+orig f_SiIIb_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIb_SiIII [np.float64(0.6379751505255493), np.float64(2.8309018777236004)]
+orig f_SiIIa_SiIIb [np.float64(1.2840254166877414), np.float64(1.2840254166877414)]
+new f_SiIIa_SiIIb [np.float64(1.1921423333242371), np.float64(1.642044296811904)]
+orig s_SiIIa_SiIIb [np.float64(4.0), np.float64(4.0)]
+new s_SiIIa_SiIIb [np.float64(4.351296359054557), np.float64(5.358692011265007)]
+setup with  1  ranks,  530  walkers, and  20000  steps
+combined steps  10865000 useful steps  10600000
+Fit params cube: [0.54071838 0.37280199 0.55486601 0.38081879 0.20454404 0.01699854
+ 0.46750112 0.44156888 0.44716957 0.72009049 0.8389902  0.85484083
+ 0.67708015 0.56419812 0.17085566 0.02614816 0.36194662 0.68000546
+ 0.33515761 0.37505448 0.58043979 0.57707118 0.42450451 0.29027494
+ 0.72000336 0.53349877 0.26521401 0.34857068 0.58026669 0.71207706
+ 0.45355632 0.43461554 0.27496493 0.65665023 0.47316877 0.40590941
+ 0.02492099 0.29022449 0.17022713 0.22531814 0.16836164 0.02102731
+ 0.51122613 0.56631247 0.62816402 0.6305931  0.62871273 0.57644493
+ 0.59091746 0.6730452  0.58337491 0.6045617  0.6617374 ]
+Results are blinded
+MLE
+Delta2_star 0.40529
+n_star -2.31204
+alpha_star -0.2184
+Sampler settings: current defaults + /home/jchaves/Proyectos/projects/lya/igmhub/cup1d/configs/hires/hires_forestflow_jax.yaml: n_burn_in = 500, n_steps = 20000, n_walkers = 10, init_scale = 1.0, thin = 20
+Backend jax, sampler emcee
+Sampling from /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/minimizer_results.npy (chi2 = 785.43), TEST run: 10 burn-in + 20 steps in /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test
+----------
+Running sampler
+initial spread capped at 0.05 (unit cube) for 34 parameters: As, ns, tau_eff_0, tau_eff_1, tau_eff_2, tau_eff_3, sigT_kms_0, sigT_kms_1, sigT_kms_2, sigT_kms_3, gamma_0, gamma_1, gamma_2, gamma_3, kF_kms_0, kF_kms_1, kF_kms_2, kF_kms_3, f_Lya_SiII_1, s_Lya_SiII_1, f_SiIIa_SiIIb_1, s_SiIIa_SiIIb_1, f_SiIIa_SiIII_0, f_SiIIa_SiIII_1, f_SiIIb_SiIII_1, HCD_damp1_0, HCD_damp1_1, HCD_damp2_0, HCD_damp2_1, HCD_damp3_0, HCD_damp3_1, HCD_damp4_0, HCD_damp4_1, R_coeff_10
+set 530 walkers around the initial point (1.0 x the Gauss-Newton covariance)
+initial walkers within the 68% region of the posterior: ln P > -421.3 (best fit -392.7)
+replaced 492 rejected initial walkers: 30 rounds of new draws, then 12 halving rounds towards the best fit
+Running MCMC with 530 walkers, 53 dimensions, at most 20 steps and 10 burn-in
+Traceback (most recent call last):
+ValueError: cannot convert float NaN to integer
+Command exited with non-zero status 1
+	Command being timed: "systemd-run --user --scope -q -p MemoryMax=10G taskset -c 0-13 python scripts/data/data_sampler.py configs/hires/hires_forestflow_jax.yaml --stage sample --test --path_out /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax"
+	User time (seconds): 630.30
+	System time (seconds): 13.79
+	Percent of CPU this job got: 532%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 2:00.98
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 2193180
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 40
+	Minor (reclaiming a frame) page faults: 2612848
+	Voluntary context switches: 603286
+	Involuntary context switches: 27962
+	Swaps: 0
+	File system inputs: 2016
+	File system outputs: 0
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1
+=== hires_forestflow_jax_nuts
+Using user-provided for data_label: ['DESIY1_QMLE3', 'Karacayli2022']
+Using default for data_bias: 1.0
+Using default for z_min: 2.2
+Using default for z_max: 4.2
+Using default for zbin_width: 0.2
+Using default for k_rebin_factor: 32
+Using default for k_rebin_margin: 0.05
+Using default for n_k_emu: 64
+Using default for shared_k_grid: True
+Using default for kmin_ikms: None
+Using user-provided for kmax_ikms: 0.07
+Using default for kmax_nyquist_fraction: None
+Using default for reader_scale_cuts.DESIY1.kmin_ikms: 0.001
+Using default for reader_scale_cuts.DESIY1.kmax_ikms: None
+Using default for reader_scale_cuts.DESIY1.kmax_nyquist_fraction: 0.5
+Using default for reader_scale_cuts.DESIY1.max_cov: 1000.0
+Using default for reader_scale_cuts.Karacayli2024.kmax_ikms: None
+Using default for reader_scale_cuts.Karacayli2024.kmax_nyquist_fraction: 0.5
+Using default for reader_scale_cuts.Karacayli2022.kmin_ikms: None
+Using default for reader_scale_cuts.Karacayli2022.kmax_ikms: 0.1
+Using default for reader_scale_cuts.Walther2018.kmax_ikms: 1.0
+Using default for p1d_fname: None
+Using default for p1d_cov_fname: None
+Using default for path_data: None
+Using user-provided for emulator_label: forest_mpg_gp
+Using default for projection.rule: k_mu
+Using default for projection.k_perp_min_iMpc: 0.0001
+Using default for projection.k_perp_max_iMpc: 100.0
+Using default for projection.k_split_iMpc: 0.4
+Using default for projection.n_low: 32
+Using default for projection.n_high: 32
+Using default for projection.n_k_perp: 99
+Using default for projection.method: simpson
+Using default for emu_resolution_correction: None
+Using default for fid_cosmo_label: Planck18_wonu
+Using default for z_star: 3
+Using default for kp_kms: 0.009
+Using default for fix_cosmo: False
+Using default for vary_alphas: False
+Using default for cobaya_H0_domain: [65.0, 70.0]
+Using default for cobaya_snapshot_nodes: 4096
+Using default for cobaya_camb_extra_args.WantCls: False
+Using default for cobaya_camb_extra_args.Want_CMB: False
+Using default for cobaya_camb_extra_args.nonlinear: False
+Using default for cobaya_camb_extra_args.neutrino_hierarchy: degenerate
+Using default for cobaya_camb_extra_args.num_massive_neutrinos: 1
+Using default for igm_params: ['tau_eff', 'sigT_kms', 'gamma', 'kF_kms']
+Using default for fid_igm.z_0: 3.0
+Using default for fid_igm.priors: 1.0
+Using default for fid_igm.tau_prior_rescalings: False
+Using default for fid_igm.tau_training_rescalings: [0.9, 0.95, 1.0, 1.05, 1.1]
+Using default for fid_igm.prior_z_pivot: 3.0
+Using default for fid_igm.prior_percentile: 95.0
+Using default for fid_igm.prior_margin: 0.05
+Using default for fid_igm.prior_slope_factor: 2.0
+Using default for fid_igm.fiducial_values.tau_eff: 0.0
+Using default for fid_igm.fiducial_values.sigT_kms: 1.0
+Using default for fid_igm.fiducial_values.gamma: 1.0
+Using default for fid_igm.fiducial_values.kF_kms: 1.0
+Using default for fid_igm.fixed_values.tau_eff: 0.0
+Using default for fid_igm.fixed_values.sigT_kms: 1.0
+Using default for fid_igm.fixed_values.gamma: 1.0
+Using default for fid_igm.fixed_values.kF_kms: 1.0
+Using default for fid_igm.label_mF: mpg_central
+Using default for fid_igm.label_T: mpg_central
+Using default for fid_igm.label_kF: mpg_central
+Using default for fid_igm.n_tau_eff: 4
+Using default for fid_igm.n_sigT_kms: 4
+Using default for fid_igm.n_gamma: 4
+Using default for fid_igm.n_kF_kms: 4
+Using default for fid_igm.tau_eff_ztype: interp_lin
+Using default for fid_igm.tau_eff_otype: exp
+Using default for fid_igm.tau_eff_fixed: False
+Using default for fid_igm.sigT_kms_ztype: interp_lin
+Using default for fid_igm.sigT_kms_otype: const
+Using default for fid_igm.sigT_kms_fixed: False
+Using default for fid_igm.gamma_ztype: interp_lin
+Using default for fid_igm.gamma_otype: const
+Using default for fid_igm.gamma_fixed: False
+Using default for fid_igm.kF_kms_ztype: interp_lin
+Using default for fid_igm.kF_kms_otype: const
+Using default for fid_igm.kF_kms_fixed: False
+Using default for fid_igm.tau_eff_znodes: [2.2        2.72917605 3.38563722 4.2       ]
+Using default for fid_igm.sigT_kms_znodes: [2.2        2.72917605 3.38563722 4.2       ]
+Using default for fid_igm.gamma_znodes: [2.2        2.72917605 3.38563722 4.2       ]
+Using default for fid_igm.kF_kms_znodes: [2.2        2.72917605 3.38563722 4.2       ]
+Using default for fid_cont.hcd_model_type: new_rogers
+Using default for fid_cont.hcd_z_0: 3.0
+Using default for fid_cont.metal_z_0: 3.0
+Using default for fid_cont.metal_model_type: McDonald
+Using default for fid_cont.kaiser_dv_max_kms: 26000.0
+Using default for fid_cont.kaiser_damping: gaussian
+Using default for fid_cont.n_f_Lya_SiIII: 2
+Using default for fid_cont.f_Lya_SiIII_ztype: interp_lin
+Using user-provided for fid_cont.f_Lya_SiIII_otype: square
+Using default for fid_cont.f_Lya_SiIII_fixed: False
+Using default for fid_cont.n_s_Lya_SiIII: 2
+Using default for fid_cont.s_Lya_SiIII_ztype: interp_lin
+Using default for fid_cont.s_Lya_SiIII_otype: exp
+Using default for fid_cont.s_Lya_SiIII_fixed: False
+Using default for fid_cont.n_f_Lya_SiII: 2
+Using default for fid_cont.f_Lya_SiII_ztype: interp_lin
+Using user-provided for fid_cont.f_Lya_SiII_otype: square
+Using default for fid_cont.f_Lya_SiII_fixed: False
+Using default for fid_cont.n_s_Lya_SiII: 2
+Using default for fid_cont.s_Lya_SiII_ztype: interp_lin
+Using default for fid_cont.s_Lya_SiII_otype: exp
+Using default for fid_cont.s_Lya_SiII_fixed: False
+Using default for fid_cont.n_f_SiIIa_SiIIb: 2
+Using default for fid_cont.f_SiIIa_SiIIb_ztype: interp_lin
+Using user-provided for fid_cont.f_SiIIa_SiIIb_otype: square
+Using default for fid_cont.f_SiIIa_SiIIb_fixed: False
+Using default for fid_cont.n_s_SiIIa_SiIIb: 2
+Using default for fid_cont.s_SiIIa_SiIIb_ztype: interp_lin
+Using default for fid_cont.s_SiIIa_SiIIb_otype: exp
+Using default for fid_cont.s_SiIIa_SiIIb_fixed: False
+Using default for fid_cont.n_f_SiIIa_SiIII: 2
+Using default for fid_cont.f_SiIIa_SiIII_ztype: interp_lin
+Using default for fid_cont.f_SiIIa_SiIII_otype: exp
+Using default for fid_cont.f_SiIIa_SiIII_fixed: False
+Using default for fid_cont.n_f_SiIIb_SiIII: 2
+Using default for fid_cont.f_SiIIb_SiIII_ztype: interp_lin
+Using default for fid_cont.f_SiIIb_SiIII_otype: exp
+Using default for fid_cont.f_SiIIb_SiIII_fixed: False
+Using default for fid_cont.n_HCD_damp1: 2
+Using default for fid_cont.HCD_damp1_ztype: interp_lin
+Using user-provided for fid_cont.HCD_damp1_otype: square
+Using default for fid_cont.HCD_damp1_fixed: False
+Using default for fid_cont.n_HCD_damp2: 2
+Using default for fid_cont.HCD_damp2_ztype: interp_lin
+Using user-provided for fid_cont.HCD_damp2_otype: square
+Using default for fid_cont.HCD_damp2_fixed: False
+Using default for fid_cont.n_HCD_damp3: 2
+Using default for fid_cont.HCD_damp3_ztype: interp_lin
+Using user-provided for fid_cont.HCD_damp3_otype: square
+Using default for fid_cont.HCD_damp3_fixed: False
+Using default for fid_cont.n_HCD_damp4: 2
+Using default for fid_cont.HCD_damp4_ztype: interp_lin
+Using user-provided for fid_cont.HCD_damp4_otype: square
+Using default for fid_cont.HCD_damp4_fixed: False
+Using default for fid_cont.n_HCD_const: 0
+Using default for fid_cont.HCD_const_ztype: pivot
+Using default for fid_cont.HCD_const_otype: const
+Using default for fid_cont.HCD_const_fixed: True
+Using default for fid_cont.n_b_SiIII: 0
+Using default for fid_cont.b_SiIII_ztype: pivot
+Using default for fid_cont.b_SiIII_otype: exp
+Using default for fid_cont.b_SiIII_fixed: True
+Using default for fid_cont.n_b_SiIIa: 0
+Using default for fid_cont.b_SiIIa_ztype: pivot
+Using default for fid_cont.b_SiIIa_otype: exp
+Using default for fid_cont.b_SiIIa_fixed: True
+Using default for fid_cont.n_b_SiIIb: 0
+Using default for fid_cont.b_SiIIb_ztype: pivot
+Using default for fid_cont.b_SiIIb_otype: exp
+Using default for fid_cont.b_SiIIb_fixed: True
+Using default for fid_cont.n_b_SiIIc: 0
+Using default for fid_cont.b_SiIIc_ztype: pivot
+Using default for fid_cont.b_SiIIc_otype: exp
+Using default for fid_cont.b_SiIIc_fixed: True
+Using default for fid_cont.n_beta_SiIII: 0
+Using default for fid_cont.beta_SiIII_ztype: pivot
+Using default for fid_cont.beta_SiIII_otype: const
+Using default for fid_cont.beta_SiIII_fixed: True
+Using default for fid_cont.n_beta_SiII: 0
+Using default for fid_cont.beta_SiII_ztype: pivot
+Using default for fid_cont.beta_SiII_otype: const
+Using default for fid_cont.beta_SiII_fixed: True
+Using default for fid_cont.n_sig_SiIII: 0
+Using default for fid_cont.sig_SiIII_ztype: pivot
+Using default for fid_cont.sig_SiIII_otype: exp
+Using default for fid_cont.sig_SiIII_fixed: True
+Using default for fid_cont.n_sig_SiII: 0
+Using default for fid_cont.sig_SiII_ztype: pivot
+Using default for fid_cont.sig_SiII_otype: exp
+Using default for fid_cont.sig_SiII_fixed: True
+Using default for fid_cont.n_f_SiIIxSiII: 0
+Using default for fid_cont.f_SiIIxSiII_ztype: pivot
+Using default for fid_cont.f_SiIIxSiII_otype: exp
+Using default for fid_cont.f_SiIIxSiII_fixed: True
+Using default for fid_cont.n_sig_SiIIxSiII: 0
+Using default for fid_cont.sig_SiIIxSiII_ztype: pivot
+Using default for fid_cont.sig_SiIIxSiII_otype: exp
+Using default for fid_cont.sig_SiIIxSiII_fixed: True
+Using default for fid_cont.flat_priors.f_Lya_SiIII: [[-1, 1], [-6, -2]]
+Using default for fid_cont.flat_priors.s_Lya_SiIII: [[-1, 1], [2, 7]]
+Using default for fid_cont.flat_priors.f_Lya_SiII: [[-1, 1], [-6, -2]]
+Using default for fid_cont.flat_priors.s_Lya_SiII: [[-1, 1], [2, 7]]
+Using default for fid_cont.flat_priors.f_SiIIa_SiIIb: [[-1, 4], [-3, 3]]
+Using default for fid_cont.flat_priors.s_SiIIa_SiIIb: [[-1, 3], [0, 7.5]]
+Using default for fid_cont.flat_priors.f_SiIIa_SiIII: [[-1, 2], [-1, 3]]
+Using default for fid_cont.flat_priors.f_SiIIb_SiIII: [[-1, 1], [-1, 5]]
+Using default for fid_cont.flat_priors.HCD_damp1: [[-0.5, 0.5], [-10.0, -0.03]]
+Using default for fid_cont.flat_priors.HCD_damp2: [[-0.5, 0.5], [-10.0, -1.0]]
+Using default for fid_cont.flat_priors.HCD_damp3: [[-0.5, 0.5], [-10.0, -1.0]]
+Using default for fid_cont.flat_priors.HCD_damp4: [[-0.5, 0.5], [-10.0, -1.0]]
+Using default for fid_cont.flat_priors.HCD_const: [[-1, 1], [-0.2, 0.2]]
+Using default for fid_cont.flat_priors.b_SiIII: [[-1, 1], [-12.0, -2.0]]
+Using default for fid_cont.flat_priors.b_SiIIa: [[-1, 1], [-12.0, -2.0]]
+Using default for fid_cont.flat_priors.b_SiIIb: [[-1, 1], [-12.0, -2.0]]
+Using default for fid_cont.flat_priors.b_SiIIc: [[-1, 1], [-12.0, -2.0]]
+Using default for fid_cont.flat_priors.beta_SiIII: [[-1, 1], [0.0, 3.0]]
+Using default for fid_cont.flat_priors.beta_SiII: [[-1, 1], [0.0, 3.0]]
+Using default for fid_cont.flat_priors.sig_SiIII: [[-1, 1], [0.0, 7.0]]
+Using default for fid_cont.flat_priors.sig_SiII: [[-1, 1], [0.0, 7.0]]
+Using default for fid_cont.flat_priors.f_SiIIxSiII: [[-1, 1], [-5.0, 5.0]]
+Using default for fid_cont.flat_priors.sig_SiIIxSiII: [[-1, 1], [0.0, 7.0]]
+Using default for fid_cont.fiducial_values.f_Lya_SiIII: -4.0
+Using default for fid_cont.fiducial_values.s_Lya_SiIII: 5.0
+Using default for fid_cont.fiducial_values.f_Lya_SiII: -4.0
+Using default for fid_cont.fiducial_values.s_Lya_SiII: 5.5
+Using default for fid_cont.fiducial_values.f_SiIIa_SiIIb: 0.5
+Using default for fid_cont.fiducial_values.s_SiIIa_SiIIb: 4.0
+Using default for fid_cont.fiducial_values.f_SiIIa_SiIII: 1.0
+Using default for fid_cont.fiducial_values.f_SiIIb_SiIII: 1.0
+Using default for fid_cont.fiducial_values.HCD_damp1: -1.4
+Using default for fid_cont.fiducial_values.HCD_damp2: -6.0
+Using default for fid_cont.fiducial_values.HCD_damp3: -5.0
+Using default for fid_cont.fiducial_values.HCD_damp4: -5.0
+Using default for fid_cont.fiducial_values.HCD_const: 0.0
+Using default for fid_cont.fiducial_values.b_SiIII: -4.906
+Using default for fid_cont.fiducial_values.b_SiIIa: -5.259
+Using default for fid_cont.fiducial_values.b_SiIIb: -6.032
+Using default for fid_cont.fiducial_values.b_SiIIc: -5.382
+Using default for fid_cont.fiducial_values.beta_SiIII: 0.5
+Using default for fid_cont.fiducial_values.beta_SiII: 0.5
+Using default for fid_cont.fiducial_values.sig_SiIII: 4.605
+Using default for fid_cont.fiducial_values.sig_SiII: 4.605
+Using default for fid_cont.fiducial_values.f_SiIIxSiII: 0.0
+Using default for fid_cont.fiducial_values.sig_SiIIxSiII: 4.605
+Using default for fid_cont.fixed_values.f_Lya_SiIII: -10.0
+Using default for fid_cont.fixed_values.s_Lya_SiIII: 2.1
+Using default for fid_cont.fixed_values.f_Lya_SiII: -10.0
+Using default for fid_cont.fixed_values.s_Lya_SiII: 2.1
+Using default for fid_cont.fixed_values.f_SiIIa_SiIIb: -10.0
+Using default for fid_cont.fixed_values.s_SiIIa_SiIIb: 0.1
+Using default for fid_cont.fixed_values.f_SiIIa_SiIII: 0.0
+Using default for fid_cont.fixed_values.f_SiIIb_SiIII: 0.0
+Using default for fid_cont.fixed_values.HCD_damp1: -10.0
+Using default for fid_cont.fixed_values.HCD_damp2: -10.0
+Using default for fid_cont.fixed_values.HCD_damp3: -10.0
+Using default for fid_cont.fixed_values.HCD_damp4: -10.0
+Using default for fid_cont.fixed_values.HCD_const: 0.0
+Using default for fid_cont.fixed_values.b_SiIII: -20.0
+Using default for fid_cont.fixed_values.b_SiIIa: -20.0
+Using default for fid_cont.fixed_values.b_SiIIb: -20.0
+Using default for fid_cont.fixed_values.b_SiIIc: -20.0
+Using default for fid_cont.fixed_values.beta_SiIII: 0.5
+Using default for fid_cont.fixed_values.beta_SiII: 0.5
+Using default for fid_cont.fixed_values.sig_SiIII: -20.0
+Using default for fid_cont.fixed_values.sig_SiII: -20.0
+Using default for fid_cont.fixed_values.f_SiIIxSiII: 0.0
+Using default for fid_cont.fixed_values.sig_SiIIxSiII: -20.0
+Using default for fid_cont.const_otype_defaults.HCD_damp1.prior: [[-0.97, 0.97], [0.0, 0.97]]
+Using default for fid_cont.const_otype_defaults.HCD_damp1.fiducial: 0.25
+Using default for fid_cont.const_otype_defaults.HCD_damp1.fixed: 0.0
+Using default for fid_cont.const_otype_defaults.HCD_damp2.prior: [[-0.37, 0.37], [0.0, 0.37]]
+Using default for fid_cont.const_otype_defaults.HCD_damp2.fiducial: 0.0025
+Using default for fid_cont.const_otype_defaults.HCD_damp2.fixed: 0.0
+Using default for fid_cont.const_otype_defaults.HCD_damp3.prior: [[-0.37, 0.37], [0.0, 0.37]]
+Using default for fid_cont.const_otype_defaults.HCD_damp3.fiducial: 0.0067
+Using default for fid_cont.const_otype_defaults.HCD_damp3.fixed: 0.0
+Using default for fid_cont.const_otype_defaults.HCD_damp4.prior: [[-0.37, 0.37], [0.0, 0.37]]
+Using default for fid_cont.const_otype_defaults.HCD_damp4.fiducial: 0.0067
+Using default for fid_cont.const_otype_defaults.HCD_damp4.fixed: 0.0
+Using default for fid_cont.f_Lya_SiIII_znodes: [2.2 4.2]
+Using default for fid_cont.s_Lya_SiIII_znodes: [2.2 4.2]
+Using default for fid_cont.f_Lya_SiII_znodes: [2.2 4.2]
+Using default for fid_cont.s_Lya_SiII_znodes: [2.2 4.2]
+Using default for fid_cont.f_SiIIa_SiIIb_znodes: [2.2 4.2]
+Using default for fid_cont.s_SiIIa_SiIIb_znodes: [2.2 4.2]
+Using default for fid_cont.f_SiIIa_SiIII_znodes: [2.2 4.2]
+Using default for fid_cont.f_SiIIb_SiIII_znodes: [2.2 4.2]
+Using default for fid_cont.HCD_damp1_znodes: [2.2 4.2]
+Using default for fid_cont.HCD_damp2_znodes: [2.2 4.2]
+Using default for fid_cont.HCD_damp3_znodes: [2.2 4.2]
+Using default for fid_cont.HCD_damp4_znodes: [2.2 4.2]
+Using default for fid_syst.z_0: 3.0
+Using default for fid_syst.R_form: exponential
+Using default for fid_syst.n_R_coeff: 11
+Using default for fid_syst.R_coeff_ztype: interp_lin
+Using default for fid_syst.R_coeff_otype: const
+Using default for fid_syst.R_coeff_fixed: False
+Using default for fid_syst.flat_priors.R_coeff: [[-0.5, 0.5], [-0.1, 0.1]]
+Using default for fid_syst.fiducial_values.R_coeff: 0.0
+Using default for fid_syst.fixed_values.R_coeff: 0.0
+Using default for fid_syst.R_coeff_znodes: [2.2 2.4 2.6 2.8 3.  3.2 3.4 3.6 3.8 4.  4.2]
+Using user-provided for syst_data_labels: ['DESIY1_QMLE3']
+Using default for ic_correction: False
+Using default for smooth_p1d.lam_factor: 0.3
+Using default for smooth_p1d.n_iterations: 4
+Using default for smooth_p1d.z_median_width: 3
+Using default for smooth_p1d.gcv_grid: [-8.0, 2.0, 41]
+Using default for smooth_p1d.gcv_refine_half_width: 0.25
+Using default for include_logdet: False
+Using default for cov_syst_type: red
+Using default for emu_cov_type: full
+Using default for covariance_method: inverse
+Using default for extra_cov_file: None
+Using default for cov_factor.val_stat: [1.05 1.05 1.05 1.05 1.05 1.05 1.05 1.05 1.05 1.05 1.05]
+Using default for cov_factor.val_syst: [1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1.]
+Using default for cov_factor.val_emu: [1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1.]
+Using default for cov_factor.val_full: [1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1.]
+Using default for cov_factor.z: [2.2 2.4 2.6 2.8 3.  3.2 3.4 3.6 3.8 4.  4.2]
+Using default for use_star_priors: None
+Using default for prior_Gauss_rms: None
+Using default for cont_log_amp_min: None
+Using default for Gauss_priors: None
+Using default for cosmo_prior_nsigma: 2.0
+Using default for cosmo_prior_expansion: 1.25
+Using default for nrun_prior_half_width: 0.05
+Using default for cosmo_priors.ombh2: [0.018, 0.026]
+Using default for cosmo_priors.omch2: [0.1, 0.14]
+Using default for cosmo_priors.As: None
+Using default for cosmo_priors.ns: None
+Using default for cosmo_priors.mnu: [0.0, 1.0]
+Using default for cosmo_priors.nrun: None
+Using default for cosmo_priors.H0: [50.0, 100.0]
+Using default for use_hull: True
+Using default for hull_margin: 0.05
+Using default for hull_reject: True
+Using user-provided for hull_extend.n_p: 0.08
+Using user-provided for hull_extend.Delta2_p: 0.2
+Using default for fit_type: global_opt
+Using default for min_log_like: -1e+100
+Using default for minimizer.neval: 1000
+Using default for minimizer.chi2_tol: 0.1
+Using default for minimizer.xatol: 1e-06
+Using default for minimizer.max_restarts: None
+Using default for minimizer.n_bisect: 20
+Using default for minimizer.method: least_squares
+Using default for minimizer.lsq_max_nfev: 200
+Using default for minimizer.lsq_diff_step: 0.001
+Using default for minimizer.check_nelder_mead: True
+Using default for errors.method: gauss_newton
+Using default for errors.step: 0.0001
+Using default for errors.flat_prior_curvature: True
+Using default for mcmc.seed: None
+Using default for mcmc.explore: True
+Using default for mcmc.parallel: True
+Using default for mcmc.n_burn_in: 500
+Using default for mcmc.n_steps: 20000
+Using default for mcmc.n_walkers: 10
+Using default for mcmc.mpi_ensemble: single
+Using default for mcmc.backend: True
+Using default for mcmc.resume: True
+Using default for mcmc.thin: 20
+Using default for mcmc.init_scale: 1.0
+Using default for mcmc.init_rms: 0.01
+Using default for mcmc.init_max_sigma: 0.05
+Using default for mcmc.init_region_prob: 0.68
+Using default for mcmc.converged_steps_over_tau: 50
+Using default for mcmc.convergence_check_every: 500
+Using default for mcmc.convergence_first_check: 3000
+Using default for mcmc.convergence_tau_rtol: 0.05
+Using default for mcmc.adaptive_burn_in: True
+Using default for mcmc.burn_in_chunk: 250
+Using default for mcmc.burn_in_nsigma: 3.0
+Using default for mcmc.adaptive_thin: True
+Using default for mcmc.stored_steps_per_walker: 250
+Using user-provided for numerical_backend: jax
+Using user-provided for sampler: nuts
+Using user-provided for nuts.num_warmup: 1000
+Using user-provided for nuts.num_samples: 1000
+Using user-provided for nuts.num_chains: 4
+Using user-provided for nuts.seed: 0
+Using default for nuts.target_accept_prob: 0.8
+Using default for nuts.max_tree_depth: 10
+Using default for nuts.dense_mass: True
+Using default for nuts.chain_method: parallel
+Using default for file_ic: DESIY1_QMLE3_lace_mpg_ic_global.npy
+Using default for path_ic: /home/jchaves/Proyectos/projects/lya/igmhub/cup1d/data/ics
+Using user-provided for out_folder: /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp
+Using user-provided for path_out: /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts
+Using default for verbose: True
+Using default for name_variation: None
+No minimizer_results.npy in /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_*: running the minimizer first
+----------
+Setting emulator forest_mpg_gp
+Done setting emulator
+----------
+----------
+Setting P1Ds
+Setting P1D for DESIY1_QMLE3
+Setting P1D for Karacayli2022
+Done setting P1Ds
+----------
+likelihood setup with 53 free parameters
+53 free parameters
+will not store truth, working with real data
+Loading ICs from /home/jchaves/Proyectos/projects/lya/igmhub/cup1d/data/ics/DESIY1_QMLE3_Karacayli2022_forest_mpg_gp_ic_global.npy
+Setting ICs from global fit
+As 	 2.3157590650919624e-09
+ns 	 0.9390958585309602
+tau_eff_0 	 0.032 	 -0.221 	 0.224 	 None False
+tau_eff_1 	 -0.043 	 -0.221 	 0.224 	 None False
+tau_eff_2 	 -0.121 	 -0.221 	 0.224 	 None False
+tau_eff_3 	 -0.211 	 -0.221 	 0.224 	 None False
+sigT_kms_0 	 1.034 	 0.794 	 1.273 	 None False
+sigT_kms_1 	 1.042 	 0.794 	 1.273 	 None False
+sigT_kms_2 	 1.035 	 0.794 	 1.273 	 None False
+sigT_kms_3 	 1.169 	 0.794 	 1.273 	 None False
+gamma_0 	 1.159 	 0.764 	 1.265 	 None False
+gamma_1 	 1.168 	 0.764 	 1.265 	 None False
+gamma_2 	 1.087 	 0.764 	 1.265 	 None False
+gamma_3 	 1.014 	 0.764 	 1.265 	 None False
+kF_kms_0 	 0.891 	 0.813 	 1.296 	 None False
+kF_kms_1 	 0.828 	 0.813 	 1.296 	 None False
+kF_kms_2 	 1.012 	 0.813 	 1.296 	 None False
+kF_kms_3 	 1.146 	 0.813 	 1.296 	 None False
+f_Lya_SiIII_0 	 0.124 	 0.0 	 0.368 	 None False
+f_Lya_SiIII_1 	 0.138 	 0.0 	 0.368 	 None False
+s_Lya_SiIII_0 	 4.9 	 2 	 7 	 None False
+s_Lya_SiIII_1 	 4.871 	 2 	 7 	 None False
+f_Lya_SiII_0 	 0.157 	 0.0 	 0.368 	 None False
+f_Lya_SiII_1 	 0.117 	 0.0 	 0.368 	 None False
+s_Lya_SiII_0 	 5.6 	 2 	 7 	 None False
+s_Lya_SiII_1 	 4.812 	 2 	 7 	 None False
+f_SiIIa_SiIIb_0 	 1.192 	 0.0 	 4.482 	 None False
+f_SiIIa_SiIIb_1 	 1.642 	 0.0 	 4.482 	 None False
+s_SiIIa_SiIIb_0 	 4.351 	 0 	 7.5 	 None False
+s_SiIIa_SiIIb_1 	 5.359 	 0 	 7.5 	 None False
+f_SiIIa_SiIII_0 	 0.82 	 -1 	 3 	 None False
+f_SiIIa_SiIII_1 	 0.762 	 -1 	 3 	 None False
+f_SiIIb_SiIII_0 	 0.638 	 -1 	 5 	 None False
+f_SiIIb_SiIII_1 	 2.831 	 -1 	 5 	 None False
+HCD_damp1_0 	 0.435 	 0.0 	 0.985 	 None False
+HCD_damp1_1 	 0.402 	 0.0 	 0.985 	 None False
+HCD_damp2_0 	 0.009 	 0.0 	 0.608 	 None False
+HCD_damp2_1 	 0.165 	 0.0 	 0.608 	 None False
+HCD_damp3_0 	 0.109 	 0.0 	 0.608 	 None False
+HCD_damp3_1 	 0.158 	 0.0 	 0.608 	 None False
+HCD_damp4_0 	 0.1 	 0.0 	 0.608 	 None False
+HCD_damp4_1 	 0.009 	 0.0 	 0.608 	 None False
+R_coeff_0 	 0.002 	 -0.1 	 0.1 	 None False
+R_coeff_1 	 0.012 	 -0.1 	 0.1 	 None False
+R_coeff_2 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_3 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_4 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_5 	 0.017 	 -0.1 	 0.1 	 None False
+R_coeff_6 	 0.019 	 -0.1 	 0.1 	 None False
+R_coeff_7 	 0.035 	 -0.1 	 0.1 	 None False
+R_coeff_8 	 0.018 	 -0.1 	 0.1 	 None False
+R_coeff_9 	 0.022 	 -0.1 	 0.1 	 None False
+R_coeff_10 	 0.036 	 -0.1 	 0.1 	 None False
+orig tau_eff [np.float64(0.0), np.float64(0.0), np.float64(0.0), np.float64(0.0)]
+new tau_eff [np.float64(0.03184027310795451), np.float64(-0.042662975527942876), np.float64(-0.1208781601521486), np.float64(-0.21068202224006274)]
+orig sigT_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new sigT_kms [np.float64(1.033526443583953), np.float64(1.0421632885675942), np.float64(1.0346586533102882), np.float64(1.169461546224084)]
+orig gamma [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new gamma [np.float64(1.1593459411950453), np.float64(1.1680155295990757), np.float64(1.0874033646270758), np.float64(1.014145060975657)]
+orig kF_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new kF_kms [np.float64(0.8912904768852843), np.float64(0.8283518825376913), np.float64(1.012092626543619), np.float64(1.1462731410123967)]
+orig HCD_damp1 [np.float64(0.5), np.float64(0.5)]
+new HCD_damp1 [np.float64(0.4346909715913731), np.float64(0.4015404965522218)]
+orig HCD_damp2 [np.float64(0.05), np.float64(0.05)]
+new HCD_damp2 [np.float64(0.009229225203192833), np.float64(0.1652500529209889)]
+orig HCD_damp3 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp3 [np.float64(0.10851977568119864), np.float64(0.15796831714545218)]
+orig HCD_damp4 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp4 [np.float64(0.1002798854496784), np.float64(0.00852380267064483)]
+orig HCD_const [np.float64(0.0)]
+orig f_Lya_SiIII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiIII [np.float64(0.12356000339418757), np.float64(0.13752076078156353)]
+orig s_Lya_SiIII [np.float64(5.0), np.float64(5.0)]
+new s_Lya_SiIII [np.float64(4.899815634467371), np.float64(4.871417152989322)]
+orig f_Lya_SiII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiII [np.float64(0.1573293005370206), np.float64(0.11746378958672345)]
+orig s_Lya_SiII [np.float64(5.5), np.float64(5.5)]
+new s_Lya_SiII [np.float64(5.599742807170481), np.float64(4.812101164714428)]
+orig f_SiIIa_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIa_SiIII [np.float64(0.8196147949244619), np.float64(0.7619102285763661)]
+orig f_SiIIb_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIb_SiIII [np.float64(0.6379751505255493), np.float64(2.8309018777236004)]
+orig f_SiIIa_SiIIb [np.float64(1.2840254166877414), np.float64(1.2840254166877414)]
+new f_SiIIa_SiIIb [np.float64(1.1921423333242371), np.float64(1.642044296811904)]
+orig s_SiIIa_SiIIb [np.float64(4.0), np.float64(4.0)]
+new s_SiIIa_SiIIb [np.float64(4.351296359054557), np.float64(5.358692011265007)]
+Created directory: /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1
+setup with  1  ranks,  530  walkers, and  20000  steps
+combined steps  10865000 useful steps  10600000
+----------
+Running minimizer
+Starting least-squares minimization, chi2 = 802.2336
+least squares: -2 ln P 793.3756 after 33 steps, 33 likelihood calls (supplied Jacobian, 13 Jacobians; Both `ftol` and `xtol` termination conditions are satisfied.)
+least squares: chi2 802.2336 -> 793.3756
+Nelder-Mead check, chi2 = 793.3756
+restart 1: -2 log posterior 787.4716, improvement 5.9039, 1001 evaluations, 6.3 s
+restart 2: -2 log posterior 786.6868, improvement 0.7849, 2001 evaluations, 12.6 s
+restart 3: -2 log posterior 786.2265, improvement 0.4603, 3001 evaluations, 18.9 s
+restart 4: -2 log posterior 785.9052, improvement 0.3213, 4001 evaluations, 25.3 s
+restart 5: -2 log posterior 785.6468, improvement 0.2584, 5001 evaluations, 31.6 s
+restart 6: -2 log posterior 785.5272, improvement 0.1195, 6001 evaluations, 37.9 s
+restart 7: -2 log posterior 785.4484, improvement 0.0788, 7001 evaluations, 44.2 s
+restart 8: -2 log posterior 785.4257, improvement 0.0227, 8001 evaluations, 50.5 s
+Nelder-Mead check: -2 ln P lower by 7.9499
+two restarts improved -2 log posterior by less than 0.1
+chi2 802.2336 -> 785.4257
+Passed out: 785.4257089046367
+Parameters within 5% of the prior range from a bound:
+training hull: the emulator inputs are inside
+updating mle from  10000000000.0 to 785.4257089046367
+Fit params cube: [0.54071838 0.37280199 0.55486601 0.38081879 0.20454404 0.01699854
+ 0.46750112 0.44156888 0.44716957 0.72009049 0.8389902  0.85484083
+ 0.67708015 0.56419812 0.17085566 0.02614816 0.36194662 0.68000546
+ 0.33515761 0.37505448 0.58043979 0.57707118 0.42450451 0.29027494
+ 0.72000336 0.53349877 0.26521401 0.34857068 0.58026669 0.71207706
+ 0.45355632 0.43461554 0.27496493 0.65665023 0.47316877 0.40590941
+ 0.02492099 0.29022449 0.17022713 0.22531814 0.16836164 0.02102731
+ 0.51122613 0.56631247 0.62816402 0.6305931  0.62871273 0.57644493
+ 0.59091746 0.6730452  0.58337491 0.6045617  0.6617374 ]
+Results are blinded
+MLE
+Delta2_star 0.40529
+n_star -2.31204
+alpha_star -0.2184
+Saving the results to folder /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1
+Saving data to /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/minimizer_results.npy
+Saving the results to folder /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1
+Saving data to /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/minimizer_results.npy
+Minimizer done: chi2 = 785.43, results in /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1
+----------
+Setting emulator forest_mpg_gp
+Done setting emulator
+----------
+----------
+Setting P1Ds
+Setting P1D for DESIY1_QMLE3
+Setting P1D for Karacayli2022
+Done setting P1Ds
+----------
+likelihood setup with 53 free parameters
+53 free parameters
+will not store truth, working with real data
+Loading ICs from /home/jchaves/Proyectos/projects/lya/igmhub/cup1d/data/ics/DESIY1_QMLE3_Karacayli2022_forest_mpg_gp_ic_global.npy
+Setting ICs from global fit
+As 	 2.3157590650919624e-09
+ns 	 0.9390958585309602
+tau_eff_0 	 0.032 	 -0.221 	 0.224 	 None False
+tau_eff_1 	 -0.043 	 -0.221 	 0.224 	 None False
+tau_eff_2 	 -0.121 	 -0.221 	 0.224 	 None False
+tau_eff_3 	 -0.211 	 -0.221 	 0.224 	 None False
+sigT_kms_0 	 1.034 	 0.794 	 1.273 	 None False
+sigT_kms_1 	 1.042 	 0.794 	 1.273 	 None False
+sigT_kms_2 	 1.035 	 0.794 	 1.273 	 None False
+sigT_kms_3 	 1.169 	 0.794 	 1.273 	 None False
+gamma_0 	 1.159 	 0.764 	 1.265 	 None False
+gamma_1 	 1.168 	 0.764 	 1.265 	 None False
+gamma_2 	 1.087 	 0.764 	 1.265 	 None False
+gamma_3 	 1.014 	 0.764 	 1.265 	 None False
+kF_kms_0 	 0.891 	 0.813 	 1.296 	 None False
+kF_kms_1 	 0.828 	 0.813 	 1.296 	 None False
+kF_kms_2 	 1.012 	 0.813 	 1.296 	 None False
+kF_kms_3 	 1.146 	 0.813 	 1.296 	 None False
+f_Lya_SiIII_0 	 0.124 	 0.0 	 0.368 	 None False
+f_Lya_SiIII_1 	 0.138 	 0.0 	 0.368 	 None False
+s_Lya_SiIII_0 	 4.9 	 2 	 7 	 None False
+s_Lya_SiIII_1 	 4.871 	 2 	 7 	 None False
+f_Lya_SiII_0 	 0.157 	 0.0 	 0.368 	 None False
+f_Lya_SiII_1 	 0.117 	 0.0 	 0.368 	 None False
+s_Lya_SiII_0 	 5.6 	 2 	 7 	 None False
+s_Lya_SiII_1 	 4.812 	 2 	 7 	 None False
+f_SiIIa_SiIIb_0 	 1.192 	 0.0 	 4.482 	 None False
+f_SiIIa_SiIIb_1 	 1.642 	 0.0 	 4.482 	 None False
+s_SiIIa_SiIIb_0 	 4.351 	 0 	 7.5 	 None False
+s_SiIIa_SiIIb_1 	 5.359 	 0 	 7.5 	 None False
+f_SiIIa_SiIII_0 	 0.82 	 -1 	 3 	 None False
+f_SiIIa_SiIII_1 	 0.762 	 -1 	 3 	 None False
+f_SiIIb_SiIII_0 	 0.638 	 -1 	 5 	 None False
+f_SiIIb_SiIII_1 	 2.831 	 -1 	 5 	 None False
+HCD_damp1_0 	 0.435 	 0.0 	 0.985 	 None False
+HCD_damp1_1 	 0.402 	 0.0 	 0.985 	 None False
+HCD_damp2_0 	 0.009 	 0.0 	 0.608 	 None False
+HCD_damp2_1 	 0.165 	 0.0 	 0.608 	 None False
+HCD_damp3_0 	 0.109 	 0.0 	 0.608 	 None False
+HCD_damp3_1 	 0.158 	 0.0 	 0.608 	 None False
+HCD_damp4_0 	 0.1 	 0.0 	 0.608 	 None False
+HCD_damp4_1 	 0.009 	 0.0 	 0.608 	 None False
+R_coeff_0 	 0.002 	 -0.1 	 0.1 	 None False
+R_coeff_1 	 0.012 	 -0.1 	 0.1 	 None False
+R_coeff_2 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_3 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_4 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_5 	 0.017 	 -0.1 	 0.1 	 None False
+R_coeff_6 	 0.019 	 -0.1 	 0.1 	 None False
+R_coeff_7 	 0.035 	 -0.1 	 0.1 	 None False
+R_coeff_8 	 0.018 	 -0.1 	 0.1 	 None False
+R_coeff_9 	 0.022 	 -0.1 	 0.1 	 None False
+R_coeff_10 	 0.036 	 -0.1 	 0.1 	 None False
+orig tau_eff [np.float64(0.0), np.float64(0.0), np.float64(0.0), np.float64(0.0)]
+new tau_eff [np.float64(0.03184027310795451), np.float64(-0.042662975527942876), np.float64(-0.1208781601521486), np.float64(-0.21068202224006274)]
+orig sigT_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new sigT_kms [np.float64(1.033526443583953), np.float64(1.0421632885675942), np.float64(1.0346586533102882), np.float64(1.169461546224084)]
+orig gamma [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new gamma [np.float64(1.1593459411950453), np.float64(1.1680155295990757), np.float64(1.0874033646270758), np.float64(1.014145060975657)]
+orig kF_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new kF_kms [np.float64(0.8912904768852843), np.float64(0.8283518825376913), np.float64(1.012092626543619), np.float64(1.1462731410123967)]
+orig HCD_damp1 [np.float64(0.5), np.float64(0.5)]
+new HCD_damp1 [np.float64(0.4346909715913731), np.float64(0.4015404965522218)]
+orig HCD_damp2 [np.float64(0.05), np.float64(0.05)]
+new HCD_damp2 [np.float64(0.009229225203192833), np.float64(0.1652500529209889)]
+orig HCD_damp3 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp3 [np.float64(0.10851977568119864), np.float64(0.15796831714545218)]
+orig HCD_damp4 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp4 [np.float64(0.1002798854496784), np.float64(0.00852380267064483)]
+orig HCD_const [np.float64(0.0)]
+orig f_Lya_SiIII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiIII [np.float64(0.12356000339418757), np.float64(0.13752076078156353)]
+orig s_Lya_SiIII [np.float64(5.0), np.float64(5.0)]
+new s_Lya_SiIII [np.float64(4.899815634467371), np.float64(4.871417152989322)]
+orig f_Lya_SiII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiII [np.float64(0.1573293005370206), np.float64(0.11746378958672345)]
+orig s_Lya_SiII [np.float64(5.5), np.float64(5.5)]
+new s_Lya_SiII [np.float64(5.599742807170481), np.float64(4.812101164714428)]
+orig f_SiIIa_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIa_SiIII [np.float64(0.8196147949244619), np.float64(0.7619102285763661)]
+orig f_SiIIb_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIb_SiIII [np.float64(0.6379751505255493), np.float64(2.8309018777236004)]
+orig f_SiIIa_SiIIb [np.float64(1.2840254166877414), np.float64(1.2840254166877414)]
+new f_SiIIa_SiIIb [np.float64(1.1921423333242371), np.float64(1.642044296811904)]
+orig s_SiIIa_SiIIb [np.float64(4.0), np.float64(4.0)]
+new s_SiIIa_SiIIb [np.float64(4.351296359054557), np.float64(5.358692011265007)]
+setup with  1  ranks,  530  walkers, and  20000  steps
+combined steps  10865000 useful steps  10600000
+Fit params cube: [0.54071838 0.37280199 0.55486601 0.38081879 0.20454404 0.01699854
+ 0.46750112 0.44156888 0.44716957 0.72009049 0.8389902  0.85484083
+ 0.67708015 0.56419812 0.17085566 0.02614816 0.36194662 0.68000546
+ 0.33515761 0.37505448 0.58043979 0.57707118 0.42450451 0.29027494
+ 0.72000336 0.53349877 0.26521401 0.34857068 0.58026669 0.71207706
+ 0.45355632 0.43461554 0.27496493 0.65665023 0.47316877 0.40590941
+ 0.02492099 0.29022449 0.17022713 0.22531814 0.16836164 0.02102731
+ 0.51122613 0.56631247 0.62816402 0.6305931  0.62871273 0.57644493
+ 0.59091746 0.6730452  0.58337491 0.6045617  0.6617374 ]
+Results are blinded
+MLE
+Delta2_star 0.40529
+n_star -2.31204
+alpha_star -0.2184
+Sampler settings: current defaults + /home/jchaves/Proyectos/projects/lya/igmhub/cup1d/configs/hires/hires_forestflow_jax_nuts.yaml: n_burn_in = 500, n_steps = 20000, n_walkers = 10, init_scale = 1.0, thin = 20
+Backend jax, sampler nuts, NUTS settings {'num_warmup': 1000, 'num_samples': 1000, 'num_chains': 4, 'seed': 0, 'target_accept_prob': 0.8, 'max_tree_depth': 10, 'dense_mass': True, 'chain_method': 'parallel'}
+Sampling from /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/minimizer_results.npy (chi2 = 785.43), TEST run: 10 burn-in + 20 steps in /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test
+----------
+Running sampler
+initial spread capped at 0.05 (unit cube) for 34 parameters: As, ns, tau_eff_0, tau_eff_1, tau_eff_2, tau_eff_3, sigT_kms_0, sigT_kms_1, sigT_kms_2, sigT_kms_3, gamma_0, gamma_1, gamma_2, gamma_3, kF_kms_0, kF_kms_1, kF_kms_2, kF_kms_3, f_Lya_SiII_1, s_Lya_SiII_1, f_SiIIa_SiIIb_1, s_SiIIa_SiIIb_1, f_SiIIa_SiIII_0, f_SiIIa_SiIII_1, f_SiIIb_SiIII_1, HCD_damp1_0, HCD_damp1_1, HCD_damp2_0, HCD_damp2_1, HCD_damp3_0, HCD_damp3_1, HCD_damp4_0, HCD_damp4_1, R_coeff_10
+set 4 walkers around the initial point (1.0 x the Gauss-Newton covariance)
+initial walkers within the 68% region of the posterior: ln P > -421.3 (best fit -392.7)
+replaced 4 rejected initial walkers: 23 rounds of new draws
+Running NUTS: 4 chains, 10 warmup and 20 draws each (parallel)
+NUTS: 4 chains x (10 warmup + 20 draws) in 38.2 s; divergences 80, max tree depth reached 0 times
+NUTS diagnostics: max rank R-hat 2.8694, min bulk ESS 5, min tail ESS 12, 80 divergences, 0 saturated trees, 38 s
+Sampler run in 45.78 s
+----------
+Saving data
+Saving data to /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/sampler_results.npy
+wrote /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/star_posterior.{png,pdf}
+star_literature skipped: the star parameters are blinded (unblind to compare)
+wrote /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/params_vs_star_mean_flux.{png,pdf}
+wrote /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/params_vs_star_thermal_broadening.{png,pdf}
+wrote /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/params_vs_star_temperature_density_slope.{png,pdf}
+wrote /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/params_vs_star_pressure_smoothing.{png,pdf}
+wrote /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/params_vs_star_ly_alpha_si_metals_0.{png,pdf}
+wrote /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/params_vs_star_ly_alpha_si_metals_1.{png,pdf}
+wrote /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/params_vs_star_si_si_metals_0.{png,pdf}
+wrote /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/params_vs_star_si_si_metals_1.{png,pdf}
+wrote /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/params_vs_star_hcd_0.{png,pdf}
+wrote /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/params_vs_star_hcd_1.{png,pdf}
+wrote /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/params_vs_star_resolution_0.{png,pdf}
+wrote /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/params_vs_star_resolution_1.{png,pdf}
+wrote /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/correlation_matrix.{png,pdf}
+wrote /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/systematics_vs_z.{png,pdf}
+wrote /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/igm_histories.{png,pdf}
+wrote /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/metals_z3.{png,pdf}
+wrote /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/hcd_z3.{png,pdf}
+wrote /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/best_fit_residuals.{png,pdf}
+wrote /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_1/sampler_test/best_fit_p1d.{png,pdf}
+	Command being timed: "systemd-run --user --scope -q -p MemoryMax=10G taskset -c 0-13 python scripts/data/data_sampler.py configs/hires/hires_forestflow_jax_nuts.yaml --stage sample --test --path_out /tmp/claude-1000/s/908922852214/scratchpad/t9_cli/hires_forestflow_jax_nuts"
+	User time (seconds): 719.91
+	System time (seconds): 15.86
+	Percent of CPU this job got: 484%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 2:31.78
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 2236748
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 58
+	Minor (reclaiming a frame) page faults: 1843625
+	Voluntary context switches: 953587
+	Involuntary context switches: 35440
+	Swaps: 0
+	File system inputs: 276432
+	File system outputs: 0
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
