@@ -163,30 +163,27 @@ class CompiledResiduals:
         return [np.concatenate([np.asarray(row)[0] for row in jac[key]], axis=0) for key in keys]
 
 
-def gauss_newton_hessian(fitter, compiled, cube=None, joint=False):
+def gauss_newton_hessian(fitter, compiled, cube=None):
     """Gauss--Newton curvature in unit-cube coordinates from the JAX Jacobian.
 
-    ``joint=False`` uses the covariance blocks of
-    :func:`cup1d.inference.curvature.p1d_blocks` (the convention of
-    :meth:`Fitter._gauss_newton_hessian`); ``joint=True`` uses the joint
-    covariance of the likelihood, including cross-data-set terms. Gaussian
-    prior curvature is added as in the Fitter; flat-prior curvature is added
-    by the error estimator, not here. No hull check (model derivatives only).
+    Same covariance blocks as :meth:`Fitter._gauss_newton_hessian`
+    (:func:`cup1d.inference.curvature.p1d_blocks`): the joint covariance of
+    the chi2, including the DESI x hires cross-covariance (shared emulator
+    error). Gaussian prior curvature is added as in the Fitter; flat-prior
+    curvature is added by the error estimator, not here. No hull check (model
+    derivatives only).
     """
     from cup1d.inference.curvature import gauss_newton_curvature, p1d_blocks
 
     like = fitter.like
     cube = fitter.mle_cube if cube is None else np.asarray(cube, dtype=float)
-    if joint:
-        keys = list(like.joint_keys)
-        jac = np.concatenate(compiled.prediction_jacobians(cube, keys), axis=0)
-        hessian = jac.T @ np.asarray(like.joint_icov_P1D_kms) @ jac
-    else:
-        blocks = p1d_blocks(like)
-        if any(len(block.indices) != len(like.data[block.key].z) for block in blocks):
-            raise ValueError("the JAX Gauss-Newton expects full-covariance blocks")
-        jacobians = compiled.prediction_jacobians(cube, [block.key for block in blocks])
-        hessian = gauss_newton_curvature(jacobians, [block.solve for block in blocks])
+    blocks = p1d_blocks(like)
+    if any(len(indices) != len(like.data[key].z) for block in blocks for key, indices in block.members):
+        raise ValueError("the JAX Gauss-Newton expects full-covariance blocks")
+    keys = [key for block in blocks for key, _ in block.members]
+    by_key = dict(zip(keys, compiled.prediction_jacobians(cube, keys)))
+    jacobians = [np.concatenate([by_key[key] for key, _ in block.members], axis=0) for block in blocks]
+    hessian = gauss_newton_curvature(jacobians, [block.solve for block in blocks])
     if like.Gauss_priors is not None:
         scales = np.asarray([p["max_value"] - p["min_value"] for p in like.free_params.values()])
         hessian = hessian + np.diag((scales / like.Gauss_priors) ** 2)

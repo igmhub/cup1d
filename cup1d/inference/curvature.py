@@ -5,9 +5,10 @@ independent Gaussian block ``b`` of the data) plus the prior curvature, in
 unit-cube coordinates. This module holds the pieces every caller needs:
 
 * :func:`p1d_blocks` and :func:`flatten_p1d`: split a P1D prediction into the
-  same covariance blocks the likelihood uses (the full covariance of a data
-  set when it has one, so cross-redshift correlations are kept; otherwise
-  per-redshift blocks);
+  same covariance blocks the likelihood uses (the joint covariance of
+  correlated data sets, e.g. DESI x hires with their shared emulator error;
+  else the full covariance of a data set when it has one, so cross-redshift
+  correlations are kept; otherwise per-redshift blocks);
 * :func:`finite_difference_jacobian`: central differences, inward one-sided
   ones at the cube edges;
 * :func:`gauss_newton_curvature`: ``sum J^T C^-1 J``;
@@ -36,12 +37,20 @@ class P1DBlock:
 
     ``key``: data set; ``indices``: its redshift bins in the block (in order);
     ``factor``: Cholesky factor (``scipy.linalg.cho_factor``) of the block
-    covariance.
+    covariance. A joint block over several data sets (``key`` ``"joint"``)
+    lists them in ``parts``, ``((key, indices), ...)`` in the order of the
+    joint covariance.
     """
 
     key: str
     indices: tuple
     factor: tuple
+    parts: tuple = ()
+
+    @property
+    def members(self):
+        """``((key, indices), ...)`` of the data in this block, in order."""
+        return self.parts or ((self.key, self.indices),)
 
     def solve(self, matrix):
         """``C^-1 @ matrix``."""
@@ -68,7 +77,15 @@ def p1d_blocks(likelihood, zmask=None):
     """
     blocks = []
     full_factors = getattr(likelihood, "full_chol_P1D_kms", {}) or {}
+    joint_keys = getattr(likelihood, "joint_keys", None) if zmask is None else None
+    if joint_keys:
+        # data sets correlated by the joint covariance (DESI x hires: shared emulator
+        # error): one block, as the chi2 does
+        parts = tuple((key, tuple(range(len(likelihood.data[key].z)))) for key in joint_keys)
+        blocks.append(P1DBlock("joint", (), likelihood.joint_chol_P1D_kms, parts))
     for key, data in likelihood.data.items():
+        if joint_keys and key in joint_keys:
+            continue
         z = np.asarray(data.z)
         if zmask is None:
             indices = np.arange(len(z))
@@ -89,7 +106,8 @@ def p1d_blocks(likelihood, zmask=None):
 
 def flatten_p1d(predictions, blocks):
     """One model vector per block from ``{key: [P1D of each redshift]}``."""
-    return [np.concatenate([np.asarray(predictions[block.key][i]).reshape(-1) for i in block.indices])
+    return [np.concatenate([np.asarray(predictions[key][i]).reshape(-1)
+                            for key, indices in block.members for i in indices])
             for block in blocks]
 
 

@@ -781,7 +781,7 @@ class Fitter(object):
 
         compiled = getattr(self, "compiled_residuals", None)
         if compiled is not None and zmask is None:
-            # JAX backend: exact model Jacobian in cube coordinates, same blocks
+            # JAX backend: exact model Jacobian in cube coordinates, same (joint) blocks
             from cup1d.numerics.minimize import gauss_newton_hessian
 
             return gauss_newton_hessian(self, compiled)
@@ -863,8 +863,8 @@ class Fitter(object):
                                  "rejected by the star priors")
             return result[0]
 
-        # J^T C^-1 J with the covariance blocks the likelihood uses (the full
-        # covariance of a data set when it has one)
+        # J^T C^-1 J with the covariance blocks the likelihood uses (the joint
+        # covariance of correlated data sets, else the full covariance of a data set)
         hessian = p1d_gauss_newton(self.like, predict, hessian_point, hessian_step, zmask=zmask)
         hessian = hessian * np.outer(cube_scale, cube_scale)
         priors = self.like.Gauss_priors

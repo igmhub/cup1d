@@ -165,9 +165,8 @@ Two independent options leave every scientific setting unchanged
   tree-depth saturation and E-BFMI, and a warning lists the gates not met
   (R-hat < 1.01, ESS >= 400, no divergences). On the DR1 + hires baseline (and,
   less badly, on the mpg_central mock) the posterior lies against the
-  training-hull wall and NUTS fails these gates
-  (``scripts/validation/jax/T8_REPORT.md``, ``T10_REPORT.md``): use emcee
-  (with ``jax``) there. ``scripts/validation/jax/compare_chain_errors.py``
+  training-hull wall and NUTS fails these gates (``docs/numerical_backends.rst``):
+  use emcee (with ``jax``) there. ``scripts/validation/jax/compare_chain_errors.py``
   compares the posterior widths of a NUTS and an emcee chain.
 
 Every result records ``numerics`` (backend, dtype, device, versions, config

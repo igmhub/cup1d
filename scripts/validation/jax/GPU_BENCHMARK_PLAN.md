@@ -1,6 +1,8 @@
 # GPU benchmark plan (Perlmutter, to run at NERSC)
 
-Status: plan only; nothing here has been run. CPU numbers to compare with are in `T10_REPORT.md` (14 cores, float64).
+Status: plan only; nothing here has been run.
+
+CPU reference (laptop, 14 of 16 cores, float64, 2026-12-11; jax 0.12.1): JAX value 4.7 ms (NumPy 70 ms); value + reverse gradient 11.8 ms; residual + `jacfwd` Jacobian (802 x 53) 97 ms; batch of 64 in 61 ms, of 512 in 441 ms (0.86 ms per point); compilation 1.5-4.3 s per function; peak RSS 2.07 GB. Least-squares minimization 21-41 s. emcee about 0.7 s per step with 530 walkers. NUTS on the mpg_central mock: 4 x (1000 + 2000) draws in 6104 s.
 
 ## Questions to answer
 
@@ -20,7 +22,7 @@ Status: plan only; nothing here has been run. CPU numbers to compare with are in
 ## Steps
 
 1. **Correctness on GPU** (debug QOS, about 15 min):
-   - `pytest -q tests/test_jax_*.py tests/test_numpyro_sampler.py` (they compare against NumPy on the host).
+   - `pytest -q tests/test_jax_likelihood.py` (JAX chi2 equals the NumPy baseline chi2).
    - `python scripts/validation/jax/t10_mock_check.py out.json`: support decisions must match exactly, with max |Δ ln P| < 1e-6.
    - `python scripts/validation/jax/t0_reference.py scripts/validation/jax/t0_reference.json --verify`: NumPy only; it checks that the install is the right one.
    - Initial chi2 from `CompiledResiduals`: must equal 802.2335942886596 to about 1e-9.

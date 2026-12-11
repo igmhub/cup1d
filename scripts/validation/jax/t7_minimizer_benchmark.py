@@ -81,12 +81,10 @@ def main(path):
     fitter.mle_cube = np.asarray(results["runs"]["ic/jax"]["cube"])
     fitter.compiled_residuals = None
     fd = fitter._gauss_newton_hessian(1e-4)
-    blocks = gauss_newton_hessian(fitter, compiled)
-    joint = gauss_newton_hessian(fitter, compiled, joint=True)
+    automatic = gauss_newton_hessian(fitter, compiled)
     err = lambda h: np.sqrt(np.diag(np.linalg.inv(h + 12.0 * np.eye(len(h)))))
     results["gauss_newton_errors"] = {"names": list(analysis.like.free_params),
-                                      "finite_difference_blocks": err(fd).tolist(),
-                                      "jax_blocks": err(blocks).tolist(), "jax_joint": err(joint).tolist()}
+                                      "finite_difference": err(fd).tolist(), "jax": err(automatic).tolist()}
     json.dump(results, open(path, "w"), indent=1)
 
 

@@ -95,10 +95,12 @@ pass that Jacobian to the existing bounded trust-region least squares
 compiled legacy log posterior; bounds, admissible starts, fixed coordinates,
 the Nelder-Mead comparison and result saving are unchanged. A redshift mask
 keeps the NumPy route. ``gauss_newton_hessian(fitter, compiled)`` gives the
-Gauss-Newton curvature from the exact Jacobian with the convention of
-``Fitter._gauss_newton_hessian`` (per-data-set covariance blocks);
-``joint=True`` uses the joint covariance of the chi2 instead (see
-``docs/problems.md``).
+Gauss-Newton curvature from the exact Jacobian with the blocks of
+``Fitter._gauss_newton_hessian`` (``cup1d.inference.curvature.p1d_blocks``):
+the joint covariance of the chi2, including the DESI x hires
+cross-covariance (shared emulator error), for both backends. Before
+2026-12-11 each data set was whitened with its own block, which ignored that
+cross-covariance and underestimated the ``R_coeff`` errors by up to 16%.
 
 ``minimizer.method: lbfgsb`` (JAX backend only; ``minimizer.lbfgsb_maxiter``,
 default 2000) runs SciPy's bounded L-BFGS-B on the same cost ``0.5 |r|^2``
@@ -109,7 +111,7 @@ starts of T7, L-BFGS-B stops 1.5-3.6 above the least-squares chi2 (projected
 gradient 9-51: it stalls against the training-hull wall, with up to 461 of
 1229 trial points rejected); with the Nelder-Mead check it reaches 785.28-785.49,
 like least squares (785.32-785.47), but in 52-115 s against 21-41 s.
-Least squares stays the default (``scripts/validation/jax/T7_REPORT.md``).
+Least squares stays the default.
 
 T8 adds ``cup1d.inference.numpyro_sampler`` (NumPyro NUTS, optional
 ``numpyro`` dependency). The model samples the free unit-cube coordinates
