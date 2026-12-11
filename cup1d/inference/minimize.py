@@ -142,7 +142,8 @@ def nelder_mead_restarts(
     return RestartResult(best_x, best, evaluations, restarts, success, message)
 
 
-def least_squares_minimize(residuals, x0, n_residuals, max_nfev=200, diff_step=1e-3, log=print):
+def least_squares_minimize(residuals, x0, n_residuals, max_nfev=200, diff_step=1e-3, log=print,
+                           jac=None):
     """Bounded trust-region least squares in unit-cube coordinates.
 
     Parameters
@@ -158,7 +159,11 @@ def least_squares_minimize(residuals, x0, n_residuals, max_nfev=200, diff_step=1
     max_nfev : int, default=200
         Steps of SciPy's ``least_squares`` (each Jacobian costs ``len(x0)`` more calls).
     diff_step : float, default=1e-3
-        Relative finite-difference step.
+        Relative finite-difference step (unused with ``jac``).
+    jac : callable, optional
+        ``jac(x)``: the residual Jacobian (e.g. automatic derivatives of the
+        JAX backend, :class:`cup1d.numerics.minimize.CompiledResiduals`);
+        zero at a rejected point. Default: SciPy finite differences.
 
     Returns
     -------
@@ -175,11 +180,13 @@ def least_squares_minimize(residuals, x0, n_residuals, max_nfev=200, diff_step=1
         r = residuals(x)
         return wall if r is None else r
 
+    options = {"diff_step": diff_step} if jac is None else {"jac": jac}
     res = least_squares(fun, np.clip(np.asarray(x0, dtype=float), 1e-6, 1 - 1e-6), bounds=(0.0, 1.0),
-                        method="trf", x_scale="jac", diff_step=diff_step, max_nfev=int(max_nfev),
-                        ftol=1e-10, xtol=1e-10, gtol=1e-10)
+                        method="trf", x_scale="jac", max_nfev=int(max_nfev),
+                        ftol=1e-10, xtol=1e-10, gtol=1e-10, **options)
     res.ncalls = calls[0]
+    source = "finite-difference" if jac is None else "supplied"
     log(f"least squares: -2 ln P {2 * res.cost:.4f} after {res.nfev} steps, {res.ncalls} likelihood calls "
-        f"({res.message})")
+        f"({source} Jacobian, {res.njev} Jacobians; {res.message})")
     return res
 

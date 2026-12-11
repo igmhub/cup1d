@@ -778,6 +778,12 @@ class Fitter(object):
         in physical amplitude coordinates and scaled back to the unit cube.
         """
 
+        compiled = getattr(self, "compiled_residuals", None)
+        if compiled is not None and zmask is None:
+            # JAX backend: exact model Jacobian in cube coordinates, same blocks
+            from cup1d.numerics.minimize import gauss_newton_hessian
+
+            return gauss_newton_hessian(self, compiled)
         parameters = list(self.like.free_params.values())
         exponential = np.asarray(
             [parameter.get("hessian_transform") == "exp" for parameter in parameters]
@@ -1863,6 +1869,18 @@ class Fitter(object):
         if isinstance(p0, Mapping):
             p0 = self.sampling_point_from_parameters(p0)
         _log_func_minimize = set_log_func_minimize(p0, zmask=zmask, mask_pars=mask_pars)
+        compiled = getattr(self, "compiled_residuals", None)
+        if compiled is not None and zmask is None and log_func_minimize == self.minus_log_prob:
+            # JAX backend: the same floored -log posterior, compiled
+            fixed = ([ii for ii, parameter in enumerate(self.like.free_params.values()) if parameter["fixed"]]
+                     if mask_pars else [])
+            fixed_values = None if p0 is None or not fixed else np.asarray(p0)[fixed]
+
+            def _log_func_minimize(values):
+                values = np.asarray(values, dtype=float).copy()
+                if fixed and fixed_values is not None:
+                    values[fixed] = fixed_values
+                return -compiled.log_posterior(values)[0]
 
         if restart:
             self.mle_chi2 = 1e10
@@ -1944,17 +1962,31 @@ class Fitter(object):
             # trust-region least squares on the whitened residuals (2026-12-10: lower chi2 than
             # Nelder-Mead on 57 of 60 mocks, ~1000-3000 calls), then a Nelder-Mead check from its
             # minimum (minimizer.check_nelder_mead), keeping the lower -ln posterior
-            blocks = self.like.whitening_blocks()
+            compiled = getattr(self, "compiled_residuals", None)
+            jac = None
+            if compiled is not None:
+                # JAX backend: the same whitened residual with its automatic Jacobian
+                base, index = mle_cube.copy(), np.asarray(ind_free)
 
-            def residuals(x_free):
-                return self.like.whitened_residuals(self._values_from_input(expand(x_free)), blocks)
+                def residuals(x_free):
+                    return compiled.residuals(x_free, base=base, index=index)
+
+                def jac(x_free):
+                    return compiled.jacobian(x_free, base=base, index=index)
+            else:
+                blocks = self.like.whitening_blocks()
+
+                def residuals(x_free):
+                    return self.like.whitened_residuals(self._values_from_input(expand(x_free)), blocks)
 
             r0 = residuals(mle_cube[ind_free])
             self.print(f"Starting least-squares minimization, chi2 = {chi2_ini:.4f}")
             lsq = least_squares_minimize(
                 residuals, mle_cube[ind_free], len(r0),
                 max_nfev=inference_setting(args, "minimizer", "lsq_max_nfev"),
-                diff_step=float(inference_setting(args, "minimizer", "lsq_diff_step")), log=self.print)
+                diff_step=float(inference_setting(args, "minimizer", "lsq_diff_step")), log=self.print,
+                jac=jac)
+            self.lsq_result = lsq
             cube_lsq = expand(lsq.x)
             if np.isfinite(_log_func_minimize(cube_lsq)) and (
                     _log_func_minimize(cube_lsq) <= _log_func_minimize(mle_cube)):

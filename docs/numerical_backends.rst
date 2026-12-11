@@ -82,3 +82,21 @@ the ``legacy_log_posterior`` with the ``min_log_like`` floor of
 flat bounds). Hull counters remain a host-side NumPy feature.
 ``build_scalar_functions`` gives scalar physical/cube densities and the
 whitened residual for optimizers and samplers.
+
+T7 adds ``cup1d.numerics.minimize``. ``CompiledResiduals(like)`` compiles the
+whitened residual of ``Likelihood.whitened_residuals`` (``W (data - model)``
+with ``W.T W`` the joint inverse covariance, plus Gaussian-prior residuals)
+and its forward-mode Jacobian in unit-cube coordinates in one JAX call,
+cached on the last point so SciPy's separate ``fun``/``jac`` requests cost
+one evaluation. Points outside the support return ``None`` (the minimizer's
+wall). Setting ``fitter.compiled_residuals`` makes ``Fitter.run_minimizer``
+pass that Jacobian to the existing bounded trust-region least squares
+(instead of finite differences) and evaluate the Nelder-Mead check with the
+compiled legacy log posterior; bounds, admissible starts, fixed coordinates,
+the Nelder-Mead comparison and result saving are unchanged. A redshift mask
+keeps the NumPy route. ``gauss_newton_hessian(fitter, compiled)`` gives the
+Gauss-Newton curvature from the exact Jacobian with the convention of
+``Fitter._gauss_newton_hessian`` (per-data-set covariance blocks);
+``joint=True`` uses the joint covariance of the chi2 instead (see
+``docs/problems.md``).
+
