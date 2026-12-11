@@ -2,7 +2,7 @@ import numpy as np
 import os
 import math
 import copy
-from mpi4py import MPI
+from cup1d.utils.mpi import get_comm
 from lace.conventions import canonicalize_unit_keys
 from scipy.linalg import block_diag, cho_factor, cho_solve
 
@@ -251,7 +251,7 @@ class Likelihood(object):
         posterior is evaluated.
         """
 
-        self.rank = MPI.COMM_WORLD.Get_rank()
+        self.rank = get_comm().Get_rank()
 
         # explicit argument, else the configuration
         if verbose is None:

@@ -5,7 +5,7 @@
 Parts (default: all):
 - ``performance``: setup, compilation, first and warmed evaluations of the
   NumPy likelihood and the JAX value, value+gradient, residual+Jacobian and
-  batches (8, 64, 512), with peak RSS.
+  batches (8, 64, 512; ``T10_BATCHES`` sets others), with peak RSS and, on GPU, peak device memory.
 - ``convergence``: NumPy chi2 and covariance-whitened model shifts at the best
   fit and 4 posterior-scale points when the projection quadrature
   (``n_low``/``n_high`` doubled, ``k_perp_min`` 1e-5 and ``k_perp_max`` 200/Mpc), the
@@ -99,11 +99,15 @@ def performance():
     for k in range(10):
         compiled.jacobian(u + 1e-6 * (k + 1))
     out["jax_residual_jacobian"]["warm"] = (time.perf_counter() - clock) / 10
-    for n in (8, 64, 512):
+    # T10_BATCHES="8 64 512 2048 8192" for GPUs (large batches are where they pay off)
+    for n in [int(v) for v in os.environ.get("T10_BATCHES", "8 64 512").split()]:
         batch = jnp.asarray(np.clip(u + rng.normal(scale=0.01, size=(n, len(u))), 0, 1))
         first, warm = timed(batch_f, batch, repeat=3)
         out[f"jax_batch_{n}"] = {"compile_and_first": first, "warm": warm, "per_point": warm / n}
     out["rss_peak_gb"] = rss_gb()
+    stats = jax.devices()[0].memory_stats() or {}
+    if "peak_bytes_in_use" in stats:
+        out["device_peak_gb"] = stats["peak_bytes_in_use"] / 1e9
     out["check_log_density_best_fit"] = {"jax": float(value(uj)), "numpy": float(fitter.log_prob(u))}
     return out
 

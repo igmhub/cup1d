@@ -91,9 +91,9 @@ def create_print_function(verbose=True):
         from rank zero.
     """
 
-    from mpi4py import MPI
+    from cup1d.utils.mpi import get_comm
 
-    mpi_rank = MPI.COMM_WORLD.Get_rank() if MPI.COMM_WORLD.Get_size() > 1 else 0
+    mpi_rank = get_comm().Get_rank()
 
     default = verbose
 

@@ -13,7 +13,7 @@ from cup1d.utils.warn_once import warn_once
 from cup1d.inference.minimize import (inference_setting, lbfgsb_minimize, least_squares_minimize,
                                       nelder_mead_restarts)
 from lace.cosmo.parameters import COSMOLOGY_PARAMETERS
-from mpi4py import MPI
+from cup1d.utils.mpi import get_comm, processor_name
 
 from cup1d.utils import blinding
 from cup1d.inference.compute_hessian import get_hessian, get_hessian_rows
@@ -325,7 +325,7 @@ class Fitter(object):
         rootdir : str or path-like, optional
             Root directory used to construct the output directory.
         parallel : bool, default=False
-            Use ``MPI.COMM_WORLD`` and distribute root-rank output metadata.
+            Use the MPI communicator (``cup1d.utils.mpi.get_comm``) and distribute root-rank output metadata.
         explore : bool, default=False
             Enable the fitter's exploratory sampler setting.
         fix_cosmology : bool, default=False
@@ -351,7 +351,7 @@ class Fitter(object):
         self.param_dict_rev = param_dict_rev
 
         if self.parallel:
-            self.comm = MPI.COMM_WORLD
+            self.comm = get_comm()
             self.rank = self.comm.Get_rank()
             self.size = self.comm.Get_size()
         else:
@@ -1324,7 +1324,7 @@ class Fitter(object):
         if single and self.rank != 0:
             # worker: evaluate the walkers rank 0 sends until it is done
             self._serve_walkers(local_func, use_vectorized)
-            self.comm.gather((MPI.Get_processor_name(), self._n_evaluated), root=0)
+            self.comm.gather((processor_name(), self._n_evaluated), root=0)
             return None
         if single:
             log_func, vectorized = self._distributed_log_prob(local_func, use_vectorized), True
@@ -1350,6 +1350,11 @@ class Fitter(object):
             p0 = storage.get_last_sample()  # continue from the stored state
             self.print(f"resuming the chain in {storage.filename} after {done} steps")
         else:
+            gpu_walkers = self._gpu_walkers()
+            if gpu_walkers > self.nwalkers:
+                self.print(f"JAX on a GPU: {gpu_walkers} walkers (mcmc.n_walkers_gpu) instead of "
+                           f"{self.nwalkers}")
+                self.nwalkers = gpu_walkers
             if single:
                 self.nwalkers = walkers_for_ranks(self.nwalkers, self.size, 2 * self.ndim + 1,
                                                   log=self.print)
@@ -1399,7 +1404,7 @@ class Fitter(object):
             if single:
                 self.comm.bcast(("stop", None), root=0)
                 self._report_mpi_work(
-                    self.comm.gather((MPI.Get_processor_name(), self._n_evaluated), root=0)
+                    self.comm.gather((processor_name(), self._n_evaluated), root=0)
                 )
 
         return self._finish_chain(sampler, convergence, zmask=zmask, single=single)
@@ -1432,6 +1437,17 @@ class Fitter(object):
         if args is not None:
             validate_jax_baseline(args)
         self.compiled_residuals = CompiledResiduals(self.like)
+
+    def _gpu_walkers(self):
+        """``mcmc.n_walkers_gpu`` when the JAX backend runs on a GPU, else 0."""
+        if getattr(self, "numerical_backend", "numpy") != "jax":
+            return 0
+        import jax
+
+        if jax.devices()[0].platform != "gpu":
+            return 0
+        value = inference_setting(getattr(self.like, "args", None), "mcmc", "n_walkers_gpu")
+        return int(value or 0)
 
     def numerics_metadata(self):
         """Backend, precision, device, versions and seeds recorded with results."""

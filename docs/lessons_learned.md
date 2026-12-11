@@ -540,3 +540,41 @@ quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
 - The cosmology error is set by the nuisance degeneracies, not by the data or emulator noise: neither term
   can absorb a 2 sigma single-box shift (nyx_central stays at about -2 sigma in Delta2_star with any of them).
 
+## Production chains recover the truth where the minimizers did not (2026-12-11)
+
+- 12 production chains from the least-squares minima (70k steps, steps/tau 11-13), posterior mean minus truth in the
+  forecast sigma (0.0428, 0.0390): MPG variations curved +0.39/+0.05, growth +0.29/+0.03, neutrinos +0.37/+0.02, reio
+  -0.81/-0.47, running +0.07/+0.24; nyx_central -0.93/+0.47, nyx_seed +0.19/+0.08, nyx_cgan_base +1.18/-0.33,
+  nyx_cgan_val +0.95/-0.38; sherwood -0.80/+0.92; accel2 l160_r25 +0.82/-0.03, l320_r50 +2.02/-1.12.
+- The minimizer shifts of the same boxes were up to 2 sigma (nyx_central -2.06, mpg_reio -1.58): with the flat
+  cosmology profile, a single best fit is not the posterior. Read mock recovery from chains.
+- ACCEL2 l320_r50 is the exception: its posterior (sigma 0.0276 / 0.0228, narrower than the forecast) is cut by the
+  upper As prior bound (12% of the samples in the top 2% of the As range). Decision: result kept on record, box not
+  used for validation any more. Also decided: no chains of the MPG problem boxes (mpg_0, 7, 14) and no retuning of the
+  Arinyo fits beyond ~4/Mpc, given the chain results.
+- Chain jobs finishing together left stale `.git/index.lock` files (git status in `code_versions` refreshes the index),
+  which blocked `git pull`; `provenance._git` now runs git with `--no-optional-locks`.
+
+## JAX on GPU and CPU: timings on Perlmutter, and MPI only when needed (2026-12-11)
+
+- Same results everywhere: JAX matches NumPy to |Delta ln P| < 1e-8 on the A100 and on a CPU node (32 of 34 test
+  points admitted by both, identical hull decisions); matched-seed emcee chains are identical; the T0 reference
+  verifies on NERSC (its exact byte checks were replaced by value checks: stages agree to 2e-15, chi2 to 5e-13).
+- Minimizer (least squares + Nelder-Mead check, DR1+hires, 3 starts, same minimum chi2 785.3-785.5): NumPy 172-478 s,
+  JAX on a CPU node 15-36 s, JAX on an A100 3.7-7.3 s (compile: 7 s CPU, 17 s GPU, once).
+- One posterior batch (scripts/validation/jax/t10_validation.py): A100 10 ms for 512 points, 15 ms for 2048, 47 ms for
+  8192; CPU node (one JAX process) 128 ms for 512, 444 ms for 2048 (linear); NumPy 25 ms per point.
+- emcee on the mpg_central mock from its minimum, 1000 steps (scripts/validation/jax/run_mpg_central_test.sh, jobs
+  63012211/63012212): A100 JAX 57 ms/step (530 walkers, compile included), CPU node NumPy 128 MPI ranks 217 ms/step
+  (512 walkers), CPU node one JAX process 182 ms/step. Same acceptance (0.16) and tau. Setup (data, emulator, before
+  the chain) takes 5-7 min in every case. emcee's own per-step work dominates the GPU step (57 ms vs a 10 ms batch).
+- GPU emcee step in steady state: 30 ms (3.0 s per 100 steps); the first 100 steps include ~25 s of compilation.
+  Decision: GPU chains use 1024 walkers (`mcmc.n_walkers_gpu`, more samples for ~20% more per step).
+- Setup of 5-7 min is not a minimization: 283 s of it is LaCE building the MPG archive from 7,063 JSON files on CFS
+  (80 s on a login node) to read the mock P1D.
+- Walkers: tau in steps does not shrink with more walkers (stretch move) and the stopping rule counts steps, so more
+  walkers do not finish a chain sooner; on GPU they are nearly free (2048 costs 1.5x the 512 batch), on CPU linear.
+- MPI: `cup1d.utils.mpi.get_comm()` returns MPI.COMM_WORLD only in a multi-task launch (PMI_SIZE,
+  SLURM_STEP_NUM_TASKS ... > 1; CUP1D_MPI=1/0 forces), else a serial communicator without importing mpi4py. A
+  single-process JAX/GPU run or a notebook no longer initializes MPI.
+

@@ -718,6 +718,10 @@ mcmc:
   # 2 ndim + 1, the emcee minimum). With mpi_ensemble single the total is
   # rounded to the closest multiple of 2 x the MPI ranks (no idle rank).
   n_walkers: 10
+  # Total walkers of a new chain with numerical_backend jax on a GPU, if larger
+  # than n_walkers x ndim: a GPU evaluates all walkers as one batch, so extra
+  # walkers (more samples per step) are nearly free (1024: +20% per step).
+  n_walkers_gpu: 1024
   # With MPI: single (one ensemble, walkers evaluated by all ranks) or
   # independent (one ensemble per rank, R-1 between them).
   mpi_ensemble: single

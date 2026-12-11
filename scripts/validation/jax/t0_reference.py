@@ -144,16 +144,39 @@ def reference_point(analysis, name, cube):
 SELECTION_KEYS = ("numerical_backend", "sampler", "nuts")
 
 
+def assert_close_tree(actual, expected, path="", rtol=1e-10, atol=1e-12):
+    """Nested dicts/lists equal: numbers to ``rtol``/``atol``, everything else exactly."""
+    if isinstance(expected, dict):
+        assert set(actual) == set(expected), f"stage keys changed at {path}"
+        for key in expected:
+            assert_close_tree(actual[key], expected[key], f"{path}/{key}", rtol, atol)
+    elif isinstance(expected, list):
+        assert len(actual) == len(expected), f"stage length changed at {path}"
+        for a, e in zip(actual, expected):
+            assert_close_tree(a, e, path, rtol, atol)
+    elif isinstance(expected, float) and isinstance(actual, (int, float)):
+        np.testing.assert_allclose(actual, expected, rtol=rtol, atol=atol, err_msg=f"stage {path} changed")
+    else:
+        assert actual == expected, f"stage {path} changed"
+
+
 def verify_reference(actual, expected):
     """Check scientific outputs without refreshing a frozen reference."""
     actual = dict(actual, resolved_config={key: value for key, value in actual["resolved_config"].items()
                                            if key not in SELECTION_KEYS})
-    for key in ("resolved_config", "parameter_names", "datasets", "joint_covariance"):
+    for key in ("resolved_config", "parameter_names", "datasets"):
         assert actual[key] == expected[key], f"baseline {key} changed"
+    # the covariance bytes must match exactly; its derived floats (eigenvalue, maxima) are LAPACK
+    # results that differ in the last bits between machines (NERSC vs laptop: 4e-16 relative)
+    cov, frozen_cov = actual["joint_covariance"], expected["joint_covariance"]
+    for key in ("keys", "shape", "sha256_float64"):
+        assert cov[key] == frozen_cov[key], f"baseline joint_covariance {key} changed"
+    for key in ("cross_block_max_abs", "symmetry_max_abs", "minimum_eigenvalue"):
+        np.testing.assert_allclose(cov[key], frozen_cov[key], rtol=1e-10, atol=1e-15,
+                                   err_msg=f"baseline joint_covariance {key} changed")
     for key, asset in expected["assets"].items():
         assert actual["assets"][key]["sha256"] == asset["sha256"], key
     assert len(actual["reference_points"]) == len(expected["reference_points"])
-    assert actual["stage_file_sha256"] == expected["stage_file_sha256"]
     for point, frozen in zip(actual["reference_points"], expected["reference_points"]):
         assert point["name"] == frozen["name"]
         assert point["accepted"] == frozen["accepted"]
@@ -237,7 +260,9 @@ def main(output, verify=False):
     report["stage_file_sha256"] = hashlib.sha256(stage_bytes).hexdigest()
     if verify:
         verify_reference(report, json.loads(output.read_text()))
-        assert hashlib.sha256((output.parent / report["stage_file"]).read_bytes()).hexdigest() == report["stage_file_sha256"]
+        # intermediate stages: values, not bytes (they differ in the last bits between machines, 2e-15)
+        frozen_stages = json.loads(gzip.decompress((output.parent / report["stage_file"]).read_bytes()))
+        assert_close_tree(stage_payload, frozen_stages)
         print("T0 scientific reference verified")
     else:
         output.write_text(json.dumps(report, indent=2, default=str) + "\n")

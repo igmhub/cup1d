@@ -13,7 +13,7 @@ Cosmological inference from the Lyman-alpha 1D flux power spectrum (P1D): DESI D
 - `cup1d/likelihood/` `Likelihood` (covariance, rebinning, priors, log prob), `ExternalP1DLikelihood`, parameter dicts.
 - `cup1d/inference/` `Analysis` orchestrator, `Fitter` (unit cube, minimizer, emcee, save/restore), ICs, curvature.
 - `cup1d/postprocessing/` plots/tables/chain products from saved results.
-- `cup1d/utils/` rebinning, blinding, batch columns (`batch.py`), otypes, IC paths (`ic_files.py`), `warn_once`.
+- `cup1d/utils/` rebinning, blinding, batch columns (`batch.py`), otypes, IC paths (`ic_files.py`), `warn_once`, MPI only in multi-task launches (`mpi.py`: `get_comm()`, never `from mpi4py import MPI`).
 - `configs/` YAML: `cm2026/` (defaults, baseline, `variations/`), `forecasts/`, `mocks/`, `hires/` (DR1 + hires baselines, `variations/` on top of `hires_forestflow.yaml` via `base_config`), `tan2026/`, `desi_dr1_tests/`.
 - `data/` committed assets: `p1d_measurements/`, `ics/` (auto-loaded initial conditions), `hull/`, `blinding_dr1.npy`, `planck_linP_chains/`.
 - `scripts/data/data_sampler.py` CLI run; `scripts/create_{global,at_a_time}_initial_conditions.py`; `scripts/configs/generate_cm2026.py`; `scripts/nersc/` Slurm launchers.

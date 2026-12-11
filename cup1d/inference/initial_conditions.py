@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import numpy as np
-from mpi4py import MPI
+from cup1d.utils.mpi import get_comm
 
 from cup1d.configuration.args import Args
 from cup1d.inference.analysis import Analysis
@@ -106,7 +106,7 @@ def generate_at_a_time_initial_conditions(
         else Path(output_path)
     )
     output_path = output_path.expanduser()
-    comm = MPI.COMM_WORLD
+    comm = get_comm()
     rank = comm.Get_rank()
 
     if rank == 0 and output_path.exists() and not overwrite:
@@ -222,7 +222,7 @@ def generate_global_initial_conditions(
         else Path(output_path)
     )
     output_path = output_path.expanduser()
-    comm = MPI.COMM_WORLD
+    comm = get_comm()
     rank = comm.Get_rank()
     if rank == 0 and output_path.exists() and not overwrite:
         raise FileExistsError(

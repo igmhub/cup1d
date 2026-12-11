@@ -2,7 +2,7 @@ import time
 import warnings
 from pathlib import Path
 import numpy as np
-from mpi4py import MPI
+from cup1d.utils.mpi import get_comm
 
 from cup1d.theory.factory import set_theory
 from cup1d.emulator.factory import set_emulator
@@ -113,7 +113,7 @@ class Analysis(object):
             self.out_folder = out_folder
 
         ## MPI stuff
-        comm = MPI.COMM_WORLD
+        comm = get_comm()
         rank = comm.Get_rank()
         size = comm.Get_size()
 
@@ -380,7 +380,7 @@ class Analysis(object):
         rank receives the resulting ``fitter.mle_cube``.
         """
 
-        comm = MPI.COMM_WORLD
+        comm = get_comm()
         rank = comm.Get_rank()
         size = comm.Get_size()
 
@@ -443,7 +443,7 @@ class Analysis(object):
         method returns ``None``.
         """
 
-        comm = MPI.COMM_WORLD
+        comm = get_comm()
         rank = comm.Get_rank()
 
         if rank == 0:

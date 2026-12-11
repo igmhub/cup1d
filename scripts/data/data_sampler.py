@@ -15,7 +15,7 @@ os.environ["OMP_NUM_THREADS"] = "1"  # export OMP_NUM_THREADS=4
 os.environ.setdefault("JAX_ENABLE_X64", "1")
 os.environ.setdefault("XLA_FLAGS", "--xla_force_host_platform_device_count="
                       + str(max(1, (os.cpu_count() or 3) - 2)))
-from mpi4py import MPI
+from cup1d.utils.mpi import get_comm
 from cup1d.configuration import Args
 from cup1d.inference import Analysis
 from cup1d.utils.utils import get_path_repo
@@ -83,6 +83,9 @@ def parse_arguments():
     parser.add_argument("--moves", choices=("stretch", "de"), default=None,
                         help="With --stage sample: emcee proposal (mcmc.moves): 'stretch' "
                         "(emcee default) or 'de' (differential evolution, emcee DEMove).")
+    parser.add_argument("--numerical_backend", choices=("numpy", "jax"), default=None,
+                        help="With --stage sample: likelihood backend of the chain (numerical_backend), "
+                        "instead of the one of the run's YAML; jax needs JAX_ENABLE_X64=1.")
     parser.add_argument("--burn_in", default=None,
                         help="With --stage plot: re-extract the chain from emcee_chain.h5 "
                         "discarding this many steps ('auto': the adaptive rule), re-save "
@@ -99,18 +102,19 @@ def parse_arguments():
 
 def main():
     ## MPI stuff
-    comm = MPI.COMM_WORLD
+    comm = get_comm()
     rank = comm.Get_rank()
     size = comm.Get_size()
 
     arguments = parse_arguments()
 
     overrides = {name: getattr(arguments, name)
-                 for name in ("n_steps", "n_burn_in", "n_walkers", "init_scale", "moves")
+                 for name in ("n_steps", "n_burn_in", "n_walkers", "init_scale", "moves",
+                              "numerical_backend")
                  if getattr(arguments, name) is not None}
     if (arguments.test or overrides) and arguments.stage != "sample":
-        raise ValueError("--test, --n_steps, --n_burn_in, --n_walkers, --init_scale and "
-                         "--moves are only available with --stage sample")
+        raise ValueError("--test, --n_steps, --n_burn_in, --n_walkers, --init_scale, --moves and "
+                         "--numerical_backend are only available with --stage sample")
     if arguments.stage == "plot" or (arguments.stage == "sample" and arguments.results):
         # every rank checks the input, only rank 0 reports it (no 128 tracebacks)
         name = "minimizer_results.npy" if arguments.stage == "sample" else "sampler_results.npy"
@@ -353,7 +357,7 @@ def plot_from_results(results, burn_in=None):
 # sampler settings taken from the current configuration when sampling from a
 # saved minimizer result (they do not change the best fit); seed, parallel
 # and explore stay those of the result
-REFRESHED_MCMC = ("n_burn_in", "n_steps", "n_walkers", "thin", "init_scale", "init_rms", "init_max_sigma", "init_region_prob",
+REFRESHED_MCMC = ("n_burn_in", "n_steps", "n_walkers", "n_walkers_gpu", "thin", "init_scale", "init_rms", "init_max_sigma", "init_region_prob",
                   "mpi_ensemble", "backend", "resume", "converged_steps_over_tau",
                   "convergence_check_every", "convergence_first_check", "convergence_tau_rtol", "moves",
                   "adaptive_burn_in", "burn_in_chunk", "burn_in_nsigma", "burn_in_min_tau", "adaptive_thin")
@@ -490,6 +494,16 @@ def run_sampler_from_results(results, rank, test=False, overrides=None):
     analysis = Analysis.from_results(results)
     refresh_sampler_settings(analysis, rank)
     refresh_backend_settings(analysis, rank)
+    backend = (overrides or {}).get("numerical_backend")
+    if backend is not None and backend != analysis.fitter.numerical_backend:
+        for target in {id(analysis.args): analysis.args, id(analysis.fitter.like.args): analysis.fitter.like.args}.values():
+            target.numerical_backend = backend
+            resolved = getattr(target, "_resolved_config", None)
+            if resolved is not None:
+                resolved["numerical_backend"] = backend
+        analysis.fitter.set_numerical_backend(backend)
+        if rank == 0:
+            print(f"Backend {backend} (--numerical_backend)", flush=True)
     apply_sampler_overrides(analysis, overrides or {}, rank)
     if test:
         fitter = analysis.fitter
@@ -501,7 +515,7 @@ def run_sampler_from_results(results, rank, test=False, overrides=None):
         fitter.save_directory = str(results.parent.resolve() / TEST_FOLDER)
         if rank == 0:
             os.makedirs(fitter.save_directory, exist_ok=True)
-        MPI.COMM_WORLD.Barrier()
+        get_comm().Barrier()
     if rank == 0:
         print(
             f"Sampling from {results} (chi2 = {analysis.fitter.mle_chi2:.2f})"
@@ -576,7 +590,7 @@ def acquire_chain_lock(directory, rank):
         if message is None:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(_lock_owner()))
-    message = MPI.COMM_WORLD.bcast(message, root=0)
+    message = get_comm().bcast(message, root=0)
     if message is not None:
         if rank == 0:
             print(message, file=sys.stderr, flush=True)

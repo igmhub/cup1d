@@ -8,15 +8,22 @@ page in `docs/reports/` lists the next steps and open problems of its date.
 
 ## Mocks (roadmap step 2)
 
-- **Production chains from the least-squares minima** (submitted 2026-12-10, 70k steps,
-  `scripts/validation/minimizer_lsq/run_chains_list.sh`): job 62978179_0-9 sherwood, nyx_central, nyx_seed (CV),
-  mpg_curved, mpg_growth, mpg_neutrinos, mpg_reio, mpg_running (no CV), nyx_cgan_base, nyx_cgan_val (CV);
-  job 62978436_0-1 accel2 l160_r25, l320_r50 (CV, `accel2_convergence/frontier_cv.py`). Chains in the folders of
-  `chains_production.txt` / `chains_frontier.txt`. Next: check convergence (steps/tau), posterior-mean shifts, table.
-- Emulator-exact mocks done (lessons_learned): Delta2_star within 0.7 sigma from the own-IGM start, so the
-  sub-percent emulator-simulation differences move the minimum; whether the chains (with the L1O emulator
-  covariance) cover the truth decides if the emulator error budget is too small. Next: production chains of
-  mpg_0, mpg_7, mpg_14 (real mocks) once approved.
+- **JAX/GPU production chain of mpg_central** (2026-12-11): 100k steps, 1024 walkers, emcee on an A100 (~30 ms/step,
+  ~1 h), to compare with the NumPy production chain. Needs the go-ahead.
+- **emcee moves on GPU** (after that chain): stretch vs DE mix (`mcmc.moves`) and 530 vs 1024 vs 2048 walkers, ~20k
+  steps each, compared by tau in steps. The CPU attempt (2026-12-09) used DE + snooker, and emcee's snooker move is
+  biased; pure DEMove (`moves: de`) had a 5x shorter tau on a 53-d Gaussian but was never run on the real posterior.
+- **Fast MPG archive load** (LaCE): `GadgetArchive(postproc=...)` reads 7,063 JSON files from CFS, 80 s on a login node
+  and ~280 s on a compute node: most of the 5-7 min setup of every mock chain. A one-file cache (written once, e.g.
+  npz in $SCRATCH or next to the JSONs) would make it seconds.
+- **JAX samplers that tolerate the hard hull support** (decision 2026-12-11: keep emcee, JAX batch posterior, for
+  production): implement and compare nested sampling (jaxns or blackjax) and tempered SMC (blackjax), both vectorizable
+  on GPU, against emcee on mpg_central. NUTS fails at the hull wall (lessons_learned 2026-12-11).
+- **Production chains from the least-squares minima: done** (jobs 62978179_0-9, 62978436_0-1, 70k steps, steps/tau
+  11-13; figures `scripts/validation/mock_recovery/plot_mock_recovery.py`, Mock table report). 11 of 12 within 1.2 sigma
+  (nyx_central -0.93 sigma against -2.06 for its minimizer). ACCEL2 l320_r50 (+2.0 / -1.1 sigma, posterior cut by the
+  upper As prior bound) is kept on record but dropped from validation (decision 2026-12-11). Optional: continue the
+  chains toward 50 tau.
 - **Why some MPG/Nyx boxes fail** (2026-12-10, `scripts/validation/mock_failures/`): emulator-exact mocks recover
   Delta2_star within 0.7 sigma (lessons_learned); the production chains decide the rest. Delta2_star profiles and
   DR1-only fits: not needed (decision 2026-12-10).
@@ -54,11 +61,6 @@ minimizers in `$SCRATCH/mocks_dr1cont_ictc`.
      Size it: a rank-one amplitude term per box, or the scatter of Δ²★ over more boxes (other Sherwood boxes,
      e.g. 80-2048; more seeds).
   2. Box size: MPG training boxes (45 Mpc/h) have +3-5% low-k power relative to Nyx (80 Mpc/h); not for Sherwood.
-- **forest_mpg_gp beyond k ≈ 4/Mpc** (2026-12-10): the hires data reach 0.063 s/km (about 4.7-5.4/Mpc). In
-  0.04-0.063 s/km the L1O emulator / mock is 0-1% for most MPG boxes (mpg_18 -0.9% and mpg_14 -0.9% at every z,
-  mpg_28 -5.5%); beyond the data (> 0.065 s/km) the Arinyo projection is 5-20% low for almost every box. mpg_18:
-  +1.7 sigma with hires, 0 without (old Nelder-Mead runs). Next: retune the Arinyo fits to smaller scales before
-  raising the hires cut.
 - Old production chains of the uncontaminated mocks (`configs/mocks/run_mock_chains.sh`, jobs
   62898961, 62899329, 62899708, partial 62900574) are superseded by the DR1-contaminant mocks;
   kept for reference only.

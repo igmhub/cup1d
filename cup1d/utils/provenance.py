@@ -37,7 +37,9 @@ def code_versions(packages=PACKAGES):
 def _git(folder, *command):
     """Output of a git command run in ``folder``, or ``None`` if it fails."""
     try:
-        result = subprocess.run(["git", "-C", str(folder), *command], capture_output=True,
+        # --no-optional-locks: git status would refresh the index and take index.lock; chains
+        # finishing together left stale locks that blocked git pull (2026-12-10)
+        result = subprocess.run(["git", "--no-optional-locks", "-C", str(folder), *command], capture_output=True,
                                 text=True, timeout=10, check=True)
     except (OSError, subprocess.SubprocessError):
         return None
