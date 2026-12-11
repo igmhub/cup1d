@@ -1,7 +1,7 @@
 #!/bin/bash
 # JAX benchmark (GPU_BENCHMARK_PLAN.md steps 1-4) on one Perlmutter A100, or on a CPU node (step 6).
-# Env: $SCRATCH/envs/lace_jax (clone of the lace env + pip "jax[cuda12]" numpyro; the packages stay the
-# editable installs of the CFS checkouts). pip's JAX brings its own CUDA: no cudatoolkit module (NERSC docs).
+# Env: lace (pip "jax[cuda12]==0.12.1" numpyro==0.22.0, added 2026-12-11). pip's JAX brings its own CUDA: no
+# cudatoolkit module (NERSC docs).
 # Submit from cup1d:
 #   GPU: sbatch scripts/validation/jax/run_gpu_benchmark.sh
 #   CPU: sbatch -A desi -C cpu --gpus=0 -c 256 --export=ALL,DEVICE=cpu scripts/validation/jax/run_gpu_benchmark.sh
@@ -17,7 +17,7 @@
 #SBATCH -o logs/jax_bench.%j.out
 
 DEVICE=${DEVICE:-gpu}
-PY=${PY:-$SCRATCH/envs/lace_jax/bin/python}
+PY=${PY:-$HOME/miniconda3/envs/lace/bin/python}
 OUT=$SCRATCH/jax_benchmark/$DEVICE
 mkdir -p $OUT
 export JAX_ENABLE_X64=1 XLA_PYTHON_CLIENT_PREALLOCATE=false

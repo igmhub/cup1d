@@ -14,7 +14,7 @@ CPU reference (laptop, 14 of 16 cores, float64, 2026-12-11; jax 0.12.1): JAX val
 ## Environment
 
 - Perlmutter GPU node (4 × A100 40 GB; FP64 9.7 TFLOP/s per GPU). Use 1 GPU per process unless step 5 says otherwise.
-- `module load python cudatoolkit cudnn`. Create a conda env with `pip install -U "jax[cuda12]" numpyro` and editable installs of the `jax` branches of LaCE, ForestFlow and cup1d. Record the three SHAs and the `jax`/`jaxlib` and CUDA versions.
+- Env `lace` with `pip install "jax[cuda12]==0.12.1" numpyro==0.22.0` (done 2026-12-11) and the editable installs of LaCE, ForestFlow and cup1d. pip's JAX brings its own CUDA and cuDNN: load no `cudatoolkit`/`cudnn` module (NERSC Python docs). Record the three SHAs and the `jax`/`jaxlib` and CUDA versions.
 - Set `JAX_ENABLE_X64=1`. Set `XLA_PYTHON_CLIENT_PREALLOCATE=false` (or `XLA_PYTHON_CLIENT_MEM_FRACTION=0.8`) so memory use is measurable.
 - Do not set `--xla_force_host_platform_device_count`: `data_sampler.py` sets it for CPU NUTS chains. On GPU, use `chain_method: vectorized` or one chain per GPU.
 - Check the device: `python -c "import jax; print(jax.devices())"` must list `cuda` devices.

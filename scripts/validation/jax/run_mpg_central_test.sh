@@ -18,7 +18,7 @@
 
 DEVICE=${DEVICE:-gpu}
 N_STEPS=${N_STEPS:-1000}
-JAXPY=$SCRATCH/envs/lace_jax/bin/python
+JAXPY=$HOME/miniconda3/envs/lace/bin/python
 MIN=$SCRATCH/mocks_dr1cont/mpg_central@DESIY1_QMLE3__mpg_central@Karacayli2022/global_opt/forest_mpg_gp/chain_1/minimizer_results.npy
 export JAX_ENABLE_X64=1 XLA_PYTHON_CLIENT_PREALLOCATE=false PYTHONUNBUFFERED=1
 echo "Job started at: $(date), device $DEVICE, cup1d $(git --no-optional-locks describe --always --dirty), host $(hostname)"
@@ -36,7 +36,7 @@ run_case() {  # name, python, launcher...
 
 if [ "$DEVICE" = cpu ]; then
     export JAX_PLATFORMS=cpu
-    OMP_NUM_THREADS=1 run_case numpy_mpi128 ~/miniconda3/envs/lace/bin/python srun -n 128 -c 2 --cpu-bind=cores
+    OMP_NUM_THREADS=1 run_case numpy_mpi128 $HOME/miniconda3/envs/lace/bin/python srun -n 128 -c 2 --cpu-bind=cores
     OMP_NUM_THREADS=128 run_case jax_1task $JAXPY srun -n 1 -c 256
 else
     run_case jax_1gpu $JAXPY srun -n 1
