@@ -100,3 +100,21 @@ Gauss-Newton curvature from the exact Jacobian with the convention of
 ``joint=True`` uses the joint covariance of the chi2 instead (see
 ``docs/problems.md``).
 
+T8 adds ``cup1d.inference.numpyro_sampler`` (NumPyro NUTS, optional
+``numpyro`` dependency). The model samples the free unit-cube coordinates
+with ``Uniform(0, 1)`` priors and adds one factor: the strict log density of
+T6 (``-inf`` outside the support, never the ``min_log_like`` floor).
+NumPyro adds the logit Jacobian itself; the cube-to-physical Jacobian is
+constant, so the target is the emcee target of ``Fitter.log_prob``. Fitted
+square-root amplitudes are uniform in their own coordinate, as in emcee.
+Fixed coordinates are put back before every evaluation. ``run_nuts`` takes
+one admissible start per chain (checked), one PRNG key per chain split from
+the seed, a dense mass matrix initialised from a cube covariance (e.g. the
+inverse Gauss-Newton curvature) and reverse-mode gradients (27 ms per value
+and gradient for the baseline, against 375 ms in forward mode), and returns
+``(chain, draw)`` arrays of draws, potential energy (transformed space),
+divergences, tree depth, acceptance and energy. ``LikelihoodNuts`` binds a
+built likelihood and adds the ordinary cup1d log posterior, chi2 and star
+blobs of every draw. ``summarize`` and ``gates`` give rank-normalized split
+R-hat, bulk and tail ESS, MCSE, divergences, tree-depth saturation and
+E-BFMI.
