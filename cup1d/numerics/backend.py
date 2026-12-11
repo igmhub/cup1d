@@ -1,0 +1,74 @@
+"""Bind a numerical namespace to one analysis, without a global switch."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Backend:
+    name: str
+    xp: object
+    jit: object | None = None
+
+
+def get_backend(name: str = "numpy") -> Backend:
+    """Select NumPy by default; JAX requires float64 enabled before setup."""
+    if name == "numpy":
+        import numpy as np
+        return Backend("numpy", np)
+    if name != "jax":
+        raise ValueError(f"unknown numerical backend {name!r}")
+    try:
+        import jax
+        import jax.numpy as jnp
+    except ImportError as error:
+        raise ImportError("JAX backend requires the optional cup1d[jax] dependency") from error
+    if not jax.config.jax_enable_x64:
+        raise RuntimeError("JAX float64 is required; set JAX_ENABLE_X64=1 before importing cup1d")
+    return Backend("jax", jnp, jax.jit)
+
+
+def validate_jax_baseline(args) -> None:
+    """Explain unsupported settings before building a baseline JAX analysis."""
+    expected = {
+        "data_label": ["DESIY1_QMLE3", "Karacayli2022"],
+        "emulator_label": "forest_mpg_gp",
+        "kmax_ikms": 0.07,
+        "syst_data_labels": ["DESIY1_QMLE3"],
+        "covariance_method": "inverse",
+        "include_logdet": False,
+        "emu_cov_type": "full",
+        "n_k_emu": 64,
+        "k_rebin_factor": 32,
+        "analytic_marg": {},
+        "fid_cosmo_label": "Planck18_wonu",
+        "fix_cosmo": False,
+        "vary_alphas": False,
+        "use_hull": True,
+        "hull_reject": True,
+        "hull_margin": 0.05,
+        "hull_extend": {"n_p": 0.08, "Delta2_p": 0.2},
+    }
+    mismatches = [f"{name}={getattr(args, name, None)!r} (expected {value!r})"
+                  for name, value in expected.items() if getattr(args, name, None) != value]
+    projection = getattr(args, "projection", {})
+    expected_projection = {"rule": "k_mu", "k_perp_min_iMpc": 1e-4,
+                           "k_perp_max_iMpc": 100.0, "k_split_iMpc": 0.4,
+                           "n_low": 32, "n_high": 32}
+    for name, value in expected_projection.items():
+        if projection.get(name) != value:
+            mismatches.append(f"projection.{name}={projection.get(name)!r} (expected {value!r})")
+    contamination = getattr(args, "fid_cont", {})
+    for name, value in {"hcd_model_type": "new_rogers", "metal_model_type": "McDonald"}.items():
+        if contamination.get(name) != value:
+            mismatches.append(f"fid_cont.{name}={contamination.get(name)!r} (expected {value!r})")
+    for name in ("HCD_damp1", "HCD_damp2", "HCD_damp3", "HCD_damp4",
+                 "f_Lya_SiIII", "f_Lya_SiII", "f_SiIIa_SiIIb"):
+        if contamination.get(f"{name}_otype") != "square":
+            mismatches.append(f"fid_cont.{name}_otype must be 'square'")
+    systematics = getattr(args, "fid_syst", {})
+    if systematics.get("R_form") != "exponential" or systematics.get("n_R_coeff") != 11:
+        mismatches.append("fid_syst must use exponential resolution with 11 nodes")
+    if mismatches:
+        raise ValueError("JAX currently supports only the DR1+hires ForestFlow baseline: " + "; ".join(mismatches))
