@@ -25,14 +25,15 @@ def get_Rz_Naim(z):
 RESOLUTION_FORMS = ("exponential", "linear")
 
 
-def resolution_correction(r_coeff, z, k_ikms, form="exponential"):
+def resolution_correction(r_coeff, z, k_ikms, form="exponential", xp=np):
     """Multiplicative resolution correction ``exp(x)`` or ``1 + x``.
 
     ``x = 2 R_coeff R(z)^2 k^2`` with ``R`` from :func:`get_Rz_Naim`; both
-    forms agree to first order in ``x``. ``r_coeff`` and ``k_ikms`` broadcast.
+    forms agree to first order in ``x``. ``r_coeff`` and ``k_ikms`` broadcast;
+    ``xp`` is ``numpy`` (default) or ``jax.numpy``.
     """
-    x = 2 * np.asarray(r_coeff) * get_Rz_Naim(z) ** 2 * np.asarray(k_ikms) ** 2
-    return np.exp(x) if form == "exponential" else 1 + x
+    x = 2 * xp.asarray(r_coeff) * get_Rz_Naim(z) ** 2 * xp.asarray(k_ikms) ** 2
+    return xp.exp(x) if form == "exponential" else 1 + x
 
 
 class Resolution(Contaminant):

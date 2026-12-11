@@ -148,29 +148,36 @@ class SiAdd(Contaminant):
         z, k_ikms = as_redshift_rows(z, k_ikms)
         values, scalar = self.histories(z, like_params)
         off = self.switches(remove)
-        rac, rbc, rab = self.rat["SiIIa_SiIIc"], self.rat["SiIIb_SiIIc"], self.rat["SiIIa_SiIIb"]
-        dv = self.dv
-        # (flag, first and second velocity offsets, coefficients of the
-        # difference and sum terms) of the three cross pairs
-        pairs = (
-            ("SiIIacbc", "SiIIc_SiIIa", "SiIIc_SiIIb", 2 * (1 + rac * rbc), 2 * (rac + rbc)),
-            ("SiIIacab", "SiIIc_SiIIa", "SiIIb_SiIIa", 2 * rbc * (1 + rac * rab), 2 * rbc * (rac + rab)),
-            ("SiIIbcab", "SiIIc_SiIIb", "SiIIb_SiIIa", 2 * rbc * (1 + rbc * rab), 2 * rbc * (rbc + rab)),
-        )
-        output = []
-        for iz in range(len(z)):
-            k = k_ikms[iz][None, :]
-            amp = values["f_SiIIa_SiIIb"][:, iz, None]
-            damping = np.exp(-values["s_SiIIa_SiIIb"][:, iz, None] ** 2 * k**2)
-            total = (
-                off["SiIIc_SiIIa"] * (1 + rac**2 + 2 * rac * np.cos(dv["SiIIc_SiIIa"] * k))
-                + off["SiIIc_SiIIb"] * (1 + rbc**2 + 2 * rbc * np.cos(dv["SiIIc_SiIIb"] * k))
-                + off["SiIIb_SiIIa"] * rbc**2 * (1 + rab**2 + 2 * rab * np.cos(dv["SiIIb_SiIIa"] * k))
-            )
-            for flag, first, second, coef_d, coef_s in pairs:
-                half_diff = 0.5 * (dv[first] - dv[second])
-                half_sum = 0.5 * (dv[first] + dv[second])
-                total = total + off[flag] * (coef_d * np.cos(half_diff * k) + coef_s * np.cos(half_sum * k))
-            output.append(amp**2 * total * damping)
+        output = [si_add_row(values, iz, k_ikms[iz][None, :], off, self.rat, self.dv)
+                  for iz in range(len(z))]
         return unbatch(output, scalar)
 
+
+def si_add_row(values, iz, k, off, rat, dv, xp=np):
+    """Additive SiII x SiII P1D at one redshift (NumPy or JAX).
+
+    The formula of :meth:`SiAdd.get_contamination`, shared with the prepared
+    numerical backends. ``values`` holds ``(n_batch, n_z)`` histories after
+    the output transform, ``k`` is ``(1, n_k)`` in s/km; returns
+    ``(n_batch, n_k)`` in P1D velocity units.
+    """
+    rac, rbc, rab = rat["SiIIa_SiIIc"], rat["SiIIb_SiIIc"], rat["SiIIa_SiIIb"]
+    # (flag, first and second velocity offsets, coefficients of the
+    # difference and sum terms) of the three cross pairs
+    pairs = (
+        ("SiIIacbc", "SiIIc_SiIIa", "SiIIc_SiIIb", 2 * (1 + rac * rbc), 2 * (rac + rbc)),
+        ("SiIIacab", "SiIIc_SiIIa", "SiIIb_SiIIa", 2 * rbc * (1 + rac * rab), 2 * rbc * (rac + rab)),
+        ("SiIIbcab", "SiIIc_SiIIb", "SiIIb_SiIIa", 2 * rbc * (1 + rbc * rab), 2 * rbc * (rbc + rab)),
+    )
+    amp = values["f_SiIIa_SiIIb"][:, iz, None]
+    damping = xp.exp(-values["s_SiIIa_SiIIb"][:, iz, None] ** 2 * k**2)
+    total = (
+        off["SiIIc_SiIIa"] * (1 + rac**2 + 2 * rac * xp.cos(dv["SiIIc_SiIIa"] * k))
+        + off["SiIIc_SiIIb"] * (1 + rbc**2 + 2 * rbc * xp.cos(dv["SiIIc_SiIIb"] * k))
+        + off["SiIIb_SiIIa"] * rbc**2 * (1 + rab**2 + 2 * rab * xp.cos(dv["SiIIb_SiIIa"] * k))
+    )
+    for flag, first, second, coef_d, coef_s in pairs:
+        half_diff = 0.5 * (dv[first] - dv[second])
+        half_sum = 0.5 * (dv[first] + dv[second])
+        total = total + off[flag] * (coef_d * xp.cos(half_diff * k) + coef_s * xp.cos(half_sum * k))
+    return amp**2 * total * damping

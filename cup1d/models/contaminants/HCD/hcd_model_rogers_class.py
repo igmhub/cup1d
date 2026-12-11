@@ -3,7 +3,7 @@ from cup1d.models.contaminants.base_contaminants import Contaminant
 from cup1d.utils.batch import as_redshift_rows, unbatch
 
 
-def fun_damping(k_ikms, a, b):
+def fun_damping(k_ikms, a, b, xp=np):
     """Evaluate the damping profile of a Rogers HCD component.
 
     Parameters
@@ -20,7 +20,7 @@ def fun_damping(k_ikms, a, b):
     float or numpy.ndarray
         Dimensionless profile ``1/(a*exp(k_ikms*b)-1)**2``.
     """
-    return 1 / (a * np.exp(k_ikms * b) - 1) ** 2
+    return 1 / (a * xp.exp(k_ikms * b) - 1) ** 2
 
 
 # Rogers et al. (2018, 1706.08532) template coefficients, pivot z = 2
@@ -144,14 +144,26 @@ class HCD_Model_Rogers(Contaminant):
         """
         z, k_ikms = as_redshift_rows(z, k_ikms)
         values, scalar = self.histories(z, like_params)
-        output = []
-        for iz, redshift in enumerate(z):
-            k = k_ikms[iz][None, :]
-            cont = 1 + values["HCD_const"][:, iz, None] + np.zeros_like(k)
-            for it in range(4):
-                a_z = self.a_0[it] * ((1 + redshift) / (1 + self.z_0)) ** self.a_1[it]
-                b_z = self.b_0[it] * ((1 + redshift) / (1 + self.z_0)) ** self.b_1[it]
-                cont = cont + values[f"HCD_damp{it + 1}"][:, iz, None] * fun_damping(k, a_z, b_z)
-            output.append(cont)
+        output = [
+            hcd_rogers_row(values, iz, redshift, k_ikms[iz][None, :],
+                           self.a_0, self.a_1, self.b_0, self.b_1, self.z_0)
+            for iz, redshift in enumerate(z)
+        ]
         return unbatch(output, scalar)
 
+
+def hcd_rogers_row(values, iz, redshift, k, a_0, a_1, b_0, b_1, z_0, xp=np):
+    """Rogers+18 HCD factor at one redshift (NumPy or JAX).
+
+    The formula of :meth:`HCD_Model_Rogers.get_contamination`, shared with
+    the prepared numerical backends. ``values`` holds ``(n_batch, n_z)``
+    histories after the output transform (``HCD_const`` and
+    ``HCD_damp1..4``); ``k`` is ``(1, n_k)`` in s/km. Returns
+    ``(n_batch, n_k)``.
+    """
+    cont = 1 + values["HCD_const"][:, iz, None] + xp.zeros_like(k)
+    for it in range(4):
+        a_z = a_0[it] * ((1 + redshift) / (1 + z_0)) ** a_1[it]
+        b_z = b_0[it] * ((1 + redshift) / (1 + z_0)) ** b_1[it]
+        cont = cont + values[f"HCD_damp{it + 1}"][:, iz, None] * fun_damping(k, a_z, b_z, xp=xp)
+    return cont

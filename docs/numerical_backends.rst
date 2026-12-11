@@ -35,3 +35,21 @@ outputs are fixed-grid ``bc`` linear power, emulator ``Delta2_p``/``n_p``/
 ``alpha_p``, and fitter ``Delta2_star``/``n_star``/``alpha_star``. Pass the
 ordered free-parameter names at setup so background or running parameters are
 rejected instead of reaching a CAMB fallback during JAX evaluation.
+
+T4 adds ``cup1d.numerics.observation``. ``prepare_observation(like, backend)``
+reads the built likelihood's IGM, metal, HCD and resolution models once and
+freezes every coefficient family on fixed redshift grids: ``interp_lin``
+segments matching ``np.interp`` (clamped outside the nodes), pivot
+polynomials evaluated with Horner's rule, single fixed coefficients, the
+``exp``/``const``/``square`` output transforms and the fiducial IGM
+histories. IGM histories are evaluated at the union of the data redshifts,
+contaminants on the group's shared fine k grid. The metal (``si_mult_row``,
+``si_add_row``), HCD (``hcd_rogers_row``) and resolution
+(``resolution_correction``) formulas are module functions taking ``xp``; the
+existing model classes call the same functions with NumPy, so there is one
+implementation of each formula. ``build_observation_evaluator`` returns pure
+functions of the ordered free-parameter array: IGM histories, contaminant
+terms, the DESI-only resolution correction and the complete observation
+model ``(C_HCD C_mul P + C_add) C_res`` applied per data set. Only the
+McDonald metals, ``new_rogers`` HCD, no IC correction and one group sharing a
+fine grid are accepted at setup.

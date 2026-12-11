@@ -178,44 +178,73 @@ class SiMult(Contaminant):
         values, scalar = self.histories(z, like_params)
         mF = np.atleast_2d(np.asarray(mF, dtype=float))
         off = self.switches(remove)
-        ra3, rb3, rc3 = self.rat["SiIIa_SiIII"], self.rat["SiIIb_SiIII"], self.rat["SiIIc_SiIII"]
-        dv = self.dv
-        output = []
-        for iz in range(len(z)):
-            k = k_ikms[iz][None, :]
-
-            def val(name, default=1.0):
-                """Coefficient column at this redshift, or its neutral value."""
-                return values[name][:, iz, None] if name in values else default
-
-            def damping(name):
-                """k-dependent damping ``2 - 2 / (1 + exp(-s k))`` (1 if absent)."""
-                return 2 - 2 / (1 + np.exp(-values[name][:, iz, None] * k)) if name in values else 1.0
-
-            one_minus_flux = 1 - mF[:, iz, None]
-            a3 = val("f_Lya_SiIII") / one_minus_flux  # SiIII amplitude
-            a2 = rb3 * val("f_Lya_SiII") / one_minus_flux  # SiII amplitude (rb3 for convenience)
-            r3 = ra3 * val("f_SiIIa_SiIII")  # ra3 off the optically-thin limit
-            c0 = a3**2 * off["SiIII_Lya"] + a2**2 * (
-                (r3 / rb3) ** 2 * off["SiIIa_Lya"] + off["SiIIb_Lya"] + (rc3 / rb3) ** 2 * off["SiIIc_Lya"]
-            )
-            cam = 2 * a3 * damping("s_Lya_SiIII") * off["SiIII_Lya"] * np.cos(dv["SiIII_Lya"] * k)
-            cam = cam + 2 * a2 * damping("s_Lya_SiII") * (
-                off["SiIIa_Lya"] * (r3 / rb3) * np.cos(dv["SiIIa_Lya"] * k)
-                + off["SiIIb_Lya"] * np.cos(dv["SiIIb_Lya"] * k)
-                + off["SiIIc_Lya"] * (rc3 / rb3) * np.cos(dv["SiIIc_Lya"] * k)
-            )
-            cmm = 2 * a3 * a2 * val("f_SiIIb_SiIII") * (
-                off["SiIII_SiIIc"] * (rc3 / rb3) * np.cos(dv["SiIII_SiIIc"] * k)
-                + off["SiIII_SiIIb"] * np.cos(dv["SiIII_SiIIb"] * k)
-                + off["SiIII_SiIIa"] * (r3 / rb3) * np.cos(dv["SiIII_SiIIa"] * k)
-            )
-            # SiII x SiII: switched off here (modelled additively by SiAdd)
-            cm = 2 * a2**2 * damping("s_SiIIa_SiIIb") * val("f_SiIIa_SiIIb") * (
-                off["SiIIc_SiIIb"] * (rc3 / rb3) * np.cos(dv["SiIIc_SiIIb"] * k)
-                + off["SiIIc_SiIIa"] * (rc3 / rb3) * (ra3 / rb3) * np.cos(dv["SiIIc_SiIIa"] * k)
-                + off["SiIIb_SiIIa"] * (r3 / rb3) * np.cos(dv["SiIIb_SiIIa"] * k)
-            )
-            output.append(1 + c0 + cam + cmm + cm)
+        output = [
+            si_mult_row(values, iz, mF, k_ikms[iz][None, :], off, self.rat, self.dv)
+            for iz in range(len(z))
+        ]
         return unbatch(output, scalar)
 
+
+def si_mult_row(values, iz, mF, k, off, rat, dv, xp=np):
+    """Multiplicative silicon factor at one redshift (NumPy or JAX).
+
+    The formula of :meth:`SiMult.get_contamination`, shared with the
+    prepared numerical backends (:mod:`cup1d.numerics.observation`).
+
+    Parameters
+    ----------
+    values : mapping of str to array
+        Coefficient histories after the output transform, ``(n_batch, n_z)``;
+        an absent family takes its neutral value.
+    iz : int
+        Redshift index.
+    mF : array, shape (n_batch, n_z)
+        Mean flux.
+    k : array, shape (1, n_k)
+        Wavenumbers in s/km.
+    off : mapping
+        Component switches (:meth:`SiMult.switches`).
+    rat, dv : mapping
+        Line-strength ratios and velocity separations (km/s).
+    xp : module, default numpy
+        ``numpy`` or ``jax.numpy``.
+
+    Returns
+    -------
+    array, shape (n_batch, n_k)
+    """
+    ra3, rb3, rc3 = rat["SiIIa_SiIII"], rat["SiIIb_SiIII"], rat["SiIIc_SiIII"]
+
+    def val(name, default=1.0):
+        """Coefficient column at this redshift, or its neutral value."""
+        return values[name][:, iz, None] if name in values else default
+
+    def damping(name):
+        """k-dependent damping ``2 - 2 / (1 + exp(-s k))`` (1 if absent)."""
+        return 2 - 2 / (1 + xp.exp(-values[name][:, iz, None] * k)) if name in values else 1.0
+
+    one_minus_flux = 1 - mF[:, iz, None]
+    a3 = val("f_Lya_SiIII") / one_minus_flux  # SiIII amplitude
+    a2 = rb3 * val("f_Lya_SiII") / one_minus_flux  # SiII amplitude (rb3 for convenience)
+    r3 = ra3 * val("f_SiIIa_SiIII")  # ra3 off the optically-thin limit
+    c0 = a3**2 * off["SiIII_Lya"] + a2**2 * (
+        (r3 / rb3) ** 2 * off["SiIIa_Lya"] + off["SiIIb_Lya"] + (rc3 / rb3) ** 2 * off["SiIIc_Lya"]
+    )
+    cam = 2 * a3 * damping("s_Lya_SiIII") * off["SiIII_Lya"] * xp.cos(dv["SiIII_Lya"] * k)
+    cam = cam + 2 * a2 * damping("s_Lya_SiII") * (
+        off["SiIIa_Lya"] * (r3 / rb3) * xp.cos(dv["SiIIa_Lya"] * k)
+        + off["SiIIb_Lya"] * xp.cos(dv["SiIIb_Lya"] * k)
+        + off["SiIIc_Lya"] * (rc3 / rb3) * xp.cos(dv["SiIIc_Lya"] * k)
+    )
+    cmm = 2 * a3 * a2 * val("f_SiIIb_SiIII") * (
+        off["SiIII_SiIIc"] * (rc3 / rb3) * xp.cos(dv["SiIII_SiIIc"] * k)
+        + off["SiIII_SiIIb"] * xp.cos(dv["SiIII_SiIIb"] * k)
+        + off["SiIII_SiIIa"] * (r3 / rb3) * xp.cos(dv["SiIII_SiIIa"] * k)
+    )
+    # SiII x SiII: switched off here (modelled additively by SiAdd)
+    cm = 2 * a2**2 * damping("s_SiIIa_SiIIb") * val("f_SiIIa_SiIIb") * (
+        off["SiIIc_SiIIb"] * (rc3 / rb3) * xp.cos(dv["SiIIc_SiIIb"] * k)
+        + off["SiIIc_SiIIa"] * (rc3 / rb3) * (ra3 / rb3) * xp.cos(dv["SiIIc_SiIIa"] * k)
+        + off["SiIIb_SiIIa"] * (r3 / rb3) * xp.cos(dv["SiIIb_SiIIa"] * k)
+    )
+    return 1 + c0 + cam + cmm + cm
