@@ -222,6 +222,15 @@ class Analysis(object):
             verbose=self.args.verbose,
             create_output=create_output,
         )
+        # array backend (numpy | jax) and sampler (emcee | nuts); the
+        # scientific settings do not depend on them
+        backend = str(getattr(self.args, "numerical_backend", "numpy") or "numpy").lower()
+        self.sampler = str(getattr(self.args, "sampler", "emcee") or "emcee").lower()
+        if self.sampler not in ("emcee", "nuts"):
+            raise ValueError(f"sampler must be 'emcee' or 'nuts', not {self.sampler!r}")
+        if self.sampler == "nuts" and backend != "jax":
+            raise ValueError("sampler: nuts needs numerical_backend: jax")
+        self.fitter.set_numerical_backend(backend)
 
         #######################
 
@@ -428,8 +437,10 @@ class Analysis(object):
 
         Notes
         -----
-        All MPI ranks participate in sampling; only rank zero saves result
-        products.  The method returns ``None``.
+        ``sampler: emcee`` (default): all MPI ranks participate in sampling.
+        ``sampler: nuts``: NumPyro NUTS on rank zero only
+        (:meth:`Fitter.run_nuts`). Only rank zero saves result products. The
+        method returns ``None``.
         """
 
         comm = MPI.COMM_WORLD
@@ -444,7 +455,14 @@ class Analysis(object):
         if pini is None:
             pini = self.fitter.mle_cube
 
-        self.fitter.run_sampler(pini=pini, zmask=zmask, vectorize=vectorize)
+        if self.sampler == "nuts":
+            if zmask is not None:
+                raise ValueError("sampler: nuts does not support a redshift mask")
+            # one process: NumPyro runs the chains (in parallel on host devices)
+            if rank == 0:
+                self.fitter.run_nuts(pini=pini, settings=getattr(self, "nuts_overrides", None))
+        else:
+            self.fitter.run_sampler(pini=pini, zmask=zmask, vectorize=vectorize)
 
         if rank == 0:
             end = time.time()

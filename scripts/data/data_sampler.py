@@ -9,6 +9,12 @@ from pathlib import Path
 
 # os.environ["CUDA_VISIBLE_DEVICES"] = ""
 os.environ["OMP_NUM_THREADS"] = "1"  # export OMP_NUM_THREADS=4
+# numerical_backend: jax needs float64; sampler: nuts runs its chains on host
+# CPU devices (chain_method: parallel). Set before JAX is first imported; a
+# NumPy run never imports JAX.
+os.environ.setdefault("JAX_ENABLE_X64", "1")
+os.environ.setdefault("XLA_FLAGS", "--xla_force_host_platform_device_count="
+                      + str(max(1, (os.cpu_count() or 3) - 2)))
 from mpi4py import MPI
 from cup1d.configuration import Args
 from cup1d.inference import Analysis
@@ -398,6 +404,46 @@ def refresh_sampler_settings(analysis, rank):
                           ("n_burn_in", "n_steps", "n_walkers", "init_scale", "thin")), flush=True)
 
 
+def refresh_backend_settings(analysis, rank):
+    """``numerical_backend``, ``sampler`` and ``nuts`` of the defaults and the run's YAML.
+
+    As the ``mcmc`` settings, they do not change the best fit, so a chain from
+    a saved minimizer result uses the current choice of its YAML.
+    """
+    import yaml
+    from cup1d.configuration.cm2026 import make_cm2026_defaults, make_cm2026_synth_defaults
+
+    synthetic = bool(getattr(analysis.args, "synthetic", False))
+    defaults = make_cm2026_synth_defaults() if synthetic else make_cm2026_defaults()
+    settings = {key: defaults[key] for key in ("numerical_backend", "sampler", "nuts")}
+    settings["nuts"] = dict(settings["nuts"])
+    path = _recorded_yaml(analysis.args)
+    if path is not None:
+        own = yaml.safe_load(path.read_text()) or {}
+        for key in ("numerical_backend", "sampler"):
+            if key in own:
+                settings[key] = own[key]
+        settings["nuts"].update(own.get("nuts") or {})
+    if settings["sampler"] == "nuts" and settings["numerical_backend"] != "jax":
+        raise ValueError("sampler: nuts needs numerical_backend: jax")
+    like_args = getattr(analysis.fitter.like, "args", None)
+    for target in {id(analysis.args): analysis.args, id(like_args): like_args}.values():
+        if target is None:
+            continue
+        for key, value in settings.items():
+            setattr(target, key, value)
+            resolved = getattr(target, "_resolved_config", None)
+            if resolved is not None:  # saved with the result (to_config)
+                resolved[key] = value
+    analysis.sampler = settings["sampler"]
+    if settings["numerical_backend"] != getattr(analysis.fitter, "numerical_backend", "numpy"):
+        analysis.fitter.set_numerical_backend(settings["numerical_backend"])
+    if rank == 0:
+        print(f"Backend {settings['numerical_backend']}, sampler {settings['sampler']}"
+              + (f", NUTS settings {settings['nuts']}" if settings["sampler"] == "nuts" else ""),
+              flush=True)
+
+
 def apply_sampler_overrides(analysis, overrides, rank):
     """Change the chain settings of a rebuilt analysis (``--n_steps`` ...).
 
@@ -443,9 +489,12 @@ def run_sampler_from_results(results, rank, test=False, overrides=None):
     # at its best fit and saves to the same chain_N folder
     analysis = Analysis.from_results(results)
     refresh_sampler_settings(analysis, rank)
+    refresh_backend_settings(analysis, rank)
     apply_sampler_overrides(analysis, overrides or {}, rank)
     if test:
         fitter = analysis.fitter
+        # NUTS: a few warmup and stored draws per chain
+        analysis.nuts_overrides = {"num_warmup": TEST_BURN_IN, "num_samples": TEST_STEPS}
         fitter.nburn, fitter.nsteps = TEST_BURN_IN, TEST_STEPS
         fitter.thin = 1  # keep every test step (production thin would leave ~1)
         fitter.resume = False  # a test always starts again

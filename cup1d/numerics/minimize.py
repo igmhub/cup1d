@@ -67,6 +67,13 @@ class CompiledResiduals:
         self._predict = jax.jit(lambda cube: evaluate(to_physical(cube))["binned"])
         self._predict_jacobian = jax.jit(jax.jacfwd(lambda cube: evaluate(to_physical(cube))["binned"]))
         self._evaluate = jax.jit(lambda cube: evaluate(to_physical(cube)))
+
+        def batch_posterior(cubes):
+            out = evaluate(to_physical(cubes))
+            return {key: out[key] for key in ("legacy_log_posterior", "legacy_blob", "support", "chi2",
+                                              "log_density")}
+
+        self._batch_posterior = jax.jit(batch_posterior)
         self._cache_key = None
         self._cache = None
         self.n_value = 0
@@ -114,6 +121,17 @@ class CompiledResiduals:
         """Legacy (floored) log posterior and chi2 at one cube point."""
         _, (support, log_post, chi2) = self._value(np.asarray(cube, dtype=float))
         return float(log_post), float(chi2), bool(support)
+
+    def evaluate_batch(self, cubes):
+        """Full T6 evaluation of a ``(n, n_free)`` batch of cube points (compiled once per n).
+
+        Returns ``legacy_log_posterior``, ``legacy_blob``, ``support``,
+        ``chi2`` and ``log_density`` of
+        :func:`cup1d.numerics.likelihood.build_log_density`: emcee's batch
+        posterior with the JAX backend.
+        """
+        self.n_value += 1
+        return self._batch_posterior(cubes)
 
     def prediction_jacobians(self, cube, keys):
         """``d(binned model of key)/d(cube)`` for each data set, flattened by redshift."""

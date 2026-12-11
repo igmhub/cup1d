@@ -30,7 +30,12 @@ def get_backend(name: str = "numpy") -> Backend:
 
 
 def validate_jax_baseline(args) -> None:
-    """Explain unsupported settings before building a baseline JAX analysis."""
+    """Explain unsupported settings before building a baseline JAX analysis.
+
+    Mocks and forecasts on the same measurements (``<label>@DESIY1_QMLE3``,
+    ``<label>@Karacayli2022``) pass: they share the data grids and
+    covariance, only the data vector differs.
+    """
     expected = {
         "data_label": ["DESIY1_QMLE3", "Karacayli2022"],
         "emulator_label": "forest_mpg_gp",
@@ -50,8 +55,16 @@ def validate_jax_baseline(args) -> None:
         "hull_margin": 0.05,
         "hull_extend": {"n_p": 0.08, "Delta2_p": 0.2},
     }
+    def current(name):
+        value = getattr(args, name, None)
+        if name in ("data_label", "syst_data_labels") and value is not None:
+            # synthetic data on the same measurements (``<mock>@DESIY1_QMLE3``):
+            # same grids and covariance, only the data vector differs
+            value = [str(label).split("@")[-1] for label in value]
+        return value
+
     mismatches = [f"{name}={getattr(args, name, None)!r} (expected {value!r})"
-                  for name, value in expected.items() if getattr(args, name, None) != value]
+                  for name, value in expected.items() if current(name) != value]
     projection = getattr(args, "projection", {})
     expected_projection = {"rule": "k_mu", "k_perp_min_iMpc": 1e-4,
                            "k_perp_max_iMpc": 100.0, "k_split_iMpc": 0.4,

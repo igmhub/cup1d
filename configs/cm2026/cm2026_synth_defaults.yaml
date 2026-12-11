@@ -976,6 +976,33 @@ mcmc:
   # ...but keep at least this many steps per walker (with tau of thousands of
   # steps, half of tau leaves a few dozen: noisy contours).
   stored_steps_per_walker: 250
+# Array backend of the likelihood evaluations: numpy (default) or jax. jax
+# compiles the DR1+hires forest_mpg_gp baseline likelihood (exact Jacobians
+# for the least-squares minimizer and Gauss-Newton errors, compiled log
+# posterior for the samplers); it needs JAX_ENABLE_X64=1 and cup1d[jax], and
+# other configurations are rejected. The scientific settings are the same.
+numerical_backend: numpy
+# Sampler of run_sampler: emcee (default; numpy or jax evaluations, settings
+# in mcmc) or nuts (NumPyro NUTS, needs numerical_backend: jax; settings in
+# nuts).
+sampler: emcee
+# NumPyro NUTS (sampler: nuts). Independent chains (not emcee walkers) start
+# at dispersed admissible points drawn as the emcee walkers (mcmc.init_*)
+# around the best fit; warmup draws are not stored.
+nuts:
+  # Warmup (step size and dense mass matrix adaptation) and stored draws per chain.
+  num_warmup: 1000
+  num_samples: 1000
+  # Chains: at least 4 for the R-hat/ESS checks.
+  num_chains: 4
+  # Seed of the PRNG keys (one per chain, split from it) and of the starts.
+  seed: 0
+  target_accept_prob: 0.8
+  max_tree_depth: 10
+  dense_mass: true
+  # parallel (one JAX CPU device per chain; scripts/data/data_sampler.py sets
+  # XLA_FLAGS before importing JAX), sequential or vectorized.
+  chain_method: parallel
 # Optional starting values in unit-cube coordinates, keyed by likelihood
 # parameter name. This is normally empty.
 initial_sampling_values: {}

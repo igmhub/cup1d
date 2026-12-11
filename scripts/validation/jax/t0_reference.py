@@ -139,8 +139,15 @@ def reference_point(analysis, name, cube):
     }
 
 
+# backend/sampler selection added by plan T9: not scientific settings, absent
+# from the frozen manifest (written before they existed)
+SELECTION_KEYS = ("numerical_backend", "sampler", "nuts")
+
+
 def verify_reference(actual, expected):
     """Check scientific outputs without refreshing a frozen reference."""
+    actual = dict(actual, resolved_config={key: value for key, value in actual["resolved_config"].items()
+                                           if key not in SELECTION_KEYS})
     for key in ("resolved_config", "parameter_names", "datasets", "joint_covariance"):
         assert actual[key] == expected[key], f"baseline {key} changed"
     for key, asset in expected["assets"].items():

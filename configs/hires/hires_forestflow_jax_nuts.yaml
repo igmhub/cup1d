@@ -1,0 +1,14 @@
+# DR1 + hires baseline (hires_forestflow.yaml) with the JAX backend and
+# NumPyro NUTS instead of emcee: same scientific settings and likelihood.
+# Needs cup1d[jax] (jax, numpyro). Chains run in one process
+# (chain_method: parallel on host CPU devices); check the R-hat, ESS,
+# divergence and tree-depth diagnostics printed and saved with the chain.
+base_config: hires_forestflow.yaml
+numerical_backend: jax
+sampler: nuts
+nuts:
+  num_warmup: 1000
+  num_samples: 1000
+  num_chains: 4
+  seed: 0
+out_folder: ./DESIY1_QMLE3__Karacayli2022/global_opt_nuts/forest_mpg_gp

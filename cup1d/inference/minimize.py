@@ -29,6 +29,9 @@ INFERENCE_DEFAULTS = {
              # emcee proposal: "stretch" (emcee default) or "de" (differential
              # evolution, emcee DEMove; never DESnookerMove, which is biased)
              "moves": "stretch"},
+    "nuts": {"num_warmup": 1000, "num_samples": 1000, "num_chains": 4, "seed": 0,
+             "target_accept_prob": 0.8, "max_tree_depth": 10, "dense_mass": True,
+             "chain_method": "parallel"},
 }
 
 
@@ -39,7 +42,7 @@ def inference_setting(args, section, name):
     ----------
     args : cup1d.configuration.args.Args or None
         Resolved configuration.
-    section : {"minimizer", "errors", "mcmc"}
+    section : {"minimizer", "errors", "mcmc", "nuts"}
         YAML section.
     name : str
         Key of the section.

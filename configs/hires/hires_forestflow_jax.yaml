@@ -1,0 +1,9 @@
+# DR1 + hires baseline (hires_forestflow.yaml) with the JAX backend: the same
+# scientific settings and likelihood (chi2 equal to NumPy to ~1e-10); exact
+# Jacobians for the least-squares minimizer and the Gauss-Newton errors, and a
+# compiled batch posterior for emcee. Needs cup1d[jax] (JAX_ENABLE_X64=1 is
+# set by scripts/data/data_sampler.py).
+base_config: hires_forestflow.yaml
+numerical_backend: jax
+sampler: emcee
+out_folder: ./DESIY1_QMLE3__Karacayli2022/global_opt_jax/forest_mpg_gp

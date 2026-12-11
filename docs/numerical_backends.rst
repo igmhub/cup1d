@@ -118,3 +118,14 @@ built likelihood and adds the ordinary cup1d log posterior, chi2 and star
 blobs of every draw. ``summarize`` and ``gates`` give rank-normalized split
 R-hat, bulk and tail ESS, MCSE, divergences, tree-depth saturation and
 E-BFMI.
+
+T9 wires the backends into the public API: ``numerical_backend`` (``numpy`` |
+``jax``), ``sampler`` (``emcee`` | ``nuts``) and the ``nuts`` block of the
+configuration (both defaults YAMLs, group "Inference"); omitted settings keep
+NumPy and emcee. ``Analysis`` calls ``Fitter.set_numerical_backend`` and
+dispatches ``run_sampler`` to emcee (NumPy or compiled JAX batch posterior)
+or ``Fitter.run_nuts``. ``validate_jax_baseline`` accepts mocks on the same
+measurements (``<mock>@DESIY1_QMLE3``). Results carry ``numerics`` metadata;
+NUTS results add ``sampler``, ``chain_axes`` and ``nuts_fields.npz`` and are
+restored by ``Fitter.restore_results``. Optional extras: ``cup1d[jax]``,
+``cup1d[nuts]``. See ``docs/workflow.rst`` (Numerical backend and sampler).

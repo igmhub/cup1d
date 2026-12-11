@@ -50,7 +50,8 @@ classifiers = [
 [project.optional-dependencies]
 test = ["pytest>=8"]
 forestflow = ["forestflow"]
-jax = ["jax"]
+jax = ["jax>=0.4.30"]
+nuts = ["jax>=0.4.30", "numpyro>=0.15"]
 planck = ["cobaya"]
 extended = ["forestflow", "cobaya"]
 docs = [

@@ -1300,7 +1300,11 @@ class Fitter(object):
         if vectorize is None:
             vectorize = self.like.theory.emulator.batches
         use_vectorized = vectorize and log_func is None
-        if log_func is None:
+        if log_func is None and zmask is None and getattr(self, "compiled_residuals", None) is not None:
+            # JAX backend: compiled batch posterior, always vectorized
+            use_vectorized = True
+            _log_func = self._jax_log_prob_and_blobs_batch
+        elif log_func is None:
             _log_func = (
                 self.log_prob_and_blobs_batch
                 if use_vectorized
@@ -1399,6 +1403,156 @@ class Fitter(object):
 
         return self._finish_chain(sampler, convergence, zmask=zmask, single=single)
 
+    # ------------------------------------------------------------ backends
+
+    def set_numerical_backend(self, name):
+        """Select the array backend of the minimizer and sampler evaluations.
+
+        ``"numpy"`` (default): the native likelihood. ``"jax"``: the compiled
+        DR1+hires baseline likelihood of :mod:`cup1d.numerics` (setup checks
+        the configuration with ``validate_jax_baseline``): exact residual
+        Jacobians for least squares and Gauss-Newton errors
+        (:attr:`compiled_residuals`), and a compiled batch posterior with
+        blobs for emcee (same values and floor as
+        :meth:`log_prob_and_blobs_batch`). A redshift mask always uses NumPy.
+        """
+        name = str(name).lower()
+        if name not in ("numpy", "jax"):
+            raise ValueError(f"numerical_backend must be 'numpy' or 'jax', not {name!r}")
+        self.numerical_backend = name
+        self.compiled_residuals = None
+        self._jax_batch_posterior = None
+        if name == "numpy":
+            return
+        from cup1d.numerics.backend import validate_jax_baseline
+        from cup1d.numerics.minimize import CompiledResiduals
+
+        args = getattr(self.like, "args", None)
+        if args is not None:
+            validate_jax_baseline(args)
+        self.compiled_residuals = CompiledResiduals(self.like)
+
+    def numerics_metadata(self):
+        """Backend, precision, device, versions and seeds recorded with results."""
+        import platform
+
+        meta = {"numerical_backend": getattr(self, "numerical_backend", "numpy"),
+                "dtype": "float64", "python": platform.python_version(),
+                "numpy": np.__version__, "sampler": getattr(self, "sampler_name", None)}
+        args = getattr(self.like, "args", None)
+        if args is not None and hasattr(args, "config_fingerprint"):
+            meta["config_fingerprint"] = args.config_fingerprint()
+        if meta["numerical_backend"] == "jax":
+            import jax
+
+            meta["jax"] = jax.__version__
+            meta["device"] = str(jax.devices()[0])
+            meta["jax_enable_x64"] = bool(jax.config.read("jax_enable_x64"))
+        if meta["sampler"] == "nuts":
+            import numpyro
+
+            meta["numpyro"] = numpyro.__version__
+            meta["nuts_settings"] = copy.deepcopy(getattr(self, "nuts_settings", None))
+        return meta
+
+    def _jax_log_prob_and_blobs_batch(self, values):
+        """Compiled :meth:`log_prob_and_blobs_batch` (emcee with the JAX backend)."""
+        import jax.numpy as jnp
+
+        values = np.asarray(values, dtype=float)
+        if values.ndim != 2 or values.shape[1] != self.ndim:
+            raise ValueError(f"expected sampling points with shape (n, {self.ndim}); got {values.shape}")
+        compiled = self.compiled_residuals
+        out = compiled.evaluate_batch(jnp.asarray(values))
+        log_post = np.asarray(out["legacy_log_posterior"], dtype=float)
+        blobs = np.stack([np.asarray(out["legacy_blob"][name], dtype=float)
+                          for name in self.blob_names], axis=1)
+        return [(log_post[i], *blobs[i]) for i in range(len(values))]
+
+    def run_nuts(self, pini=None, settings=None):
+        """NumPyro NUTS on the unit cube (``sampler: nuts``; JAX backend).
+
+        Chains start at dispersed admissible points drawn as the emcee walkers
+        (:meth:`get_initial_walkers`, Gaussian with the Gauss-Newton covariance
+        around ``pini``), which also initializes the dense mass matrix. The
+        stored arrays keep the existing layout with explicit axes:
+        ``chain`` ``(draw, chain, ndim)``, ``lnprob`` (ordinary cup1d log
+        posterior) and ``blobs`` ``(draw, chain, n_blob)``; warmup draws are not
+        stored (``nburn = 0``, ``thin = 1``). NUTS diagnostics (R-hat, ESS,
+        divergences, tree depth, E-BFMI) are in :attr:`sampler_diagnostics`,
+        the per-draw sampler fields in :attr:`nuts_fields`.
+
+        Parameters
+        ----------
+        pini : array-like, optional
+            Unit-cube centre of the starts; default :attr:`mle_cube`.
+        settings : dict, optional
+            Overrides of the ``nuts`` section of the configuration.
+        """
+        from cup1d.inference.numpyro_sampler import LikelihoodNuts, NutsSettings, gates, summarize
+
+        if getattr(self, "numerical_backend", "numpy") != "jax":
+            raise ValueError("sampler: nuts needs numerical_backend: jax")
+        args = getattr(self.like, "args", None)
+        config = {key: inference_setting(args, "nuts", key)
+                  for key in ("num_warmup", "num_samples", "num_chains", "seed", "target_accept_prob",
+                              "max_tree_depth", "dense_mass", "chain_method")}
+        config.update(settings or {})
+        config["seed"] = 0 if config["seed"] is None else int(config["seed"])
+        self.nuts_settings = dict(config)
+        nuts_settings = NutsSettings(**config)
+        if pini is None:
+            pini = self.mle_cube
+        pini = np.asarray(pini, dtype=float)
+
+        # dispersed admissible starts, drawn as the emcee walkers (own seed)
+        covariance = getattr(self, "mle_covariance_cube", None)
+        if covariance is None:
+            from cup1d.numerics.minimize import gauss_newton_hessian
+
+            curvature = gauss_newton_hessian(self, self.compiled_residuals, cube=pini)
+            covariance = np.linalg.inv(curvature + 12.0 * np.eye(self.ndim))
+            self.mle_covariance_cube = covariance
+        nwalkers, rng = self.nwalkers, self.rng
+        try:
+            self.nwalkers = nuts_settings.num_chains
+            self.rng = np.random.default_rng(np.random.SeedSequence(config["seed"], spawn_key=(1,)))
+            starts = self.get_initial_walkers(pini=pini)
+        finally:
+            self.nwalkers, self.rng = nwalkers, rng
+
+        nuts = LikelihoodNuts(self.like)
+        self.print(f"Running NUTS: {nuts_settings.num_chains} chains, {nuts_settings.num_warmup} warmup "
+                   f"and {nuts_settings.num_samples} draws each ({nuts_settings.chain_method})")
+        result = nuts.run(starts, nuts_settings, log=self.print, cube_covariance=covariance)
+        self.sampler_name = "nuts"
+        self.nburn, self.thin = 0, 1
+        self.chain = np.swapaxes(result["cube"], 0, 1)
+        self.lnprob = np.swapaxes(result["log_posterior"], 0, 1)
+        blobs = np.stack([result["blobs"][name] for name in self.blob_names], axis=-1)
+        self.blobs = np.swapaxes(blobs, 0, 1)
+        summary = summarize(result["cube"], list(self.like.free_params), result)
+        summary["gates"] = {key: bool(value) for key, value in gates(summary).items()}
+        summary["chain_axes"] = ("draw", "chain", "parameter")
+        summary["support_fraction"] = float(np.mean(result["support"]))
+        self.sampler_diagnostics = summary
+        self.nuts_fields = {key: result[key] for key in
+                            ("potential_energy", "diverging", "num_steps", "tree_depth",
+                             "accept_prob", "energy", "step_size", "inverse_mass_matrix",
+                             "init_cube")}
+        self.print("NUTS diagnostics: max rank R-hat {:.4f}, min bulk ESS {:.0f}, min tail ESS {:.0f}, "
+                   "{} divergences, {} saturated trees, {:.0f} s".format(
+                       summary["max_rhat"], summary["min_ess_bulk"], summary["min_ess_tail"],
+                       summary["divergences"], summary["tree_depth_saturated"], summary["seconds"]))
+        failed = [key for key, value in summary["gates"].items() if not value]
+        if failed:
+            warn_once("NUTS validation gates not met: " + "; ".join(failed), key="nuts-gates")
+        map_ind = np.argmax(self.lnprob.reshape(-1))
+        map_chain = self.chain.reshape(-1, self.ndim)[map_ind]
+        self.set_mle(map_chain, self.get_chi2(map_chain))
+        self.blobs = blinding.apply_blinding(self.like.blind, self.blobs)
+        return result
+
     def _finish_chain(self, sampler, convergence, zmask=None, burn_in=None, single=False):
         """Burn-in, thinning, stored chain, diagnostics and MAP of a sampler.
 
@@ -1422,9 +1576,10 @@ class Fitter(object):
             fine = max(1, self.thin // 4)
             tau = sampler.get_autocorr_time(discard=self.nburn, thin=fine, tol=0)
             fine_tau = np.asarray(tau, dtype=float)
-            if adaptive_burn_in:
+            if adaptive_burn_in and np.isfinite(fine_tau).any():
                 # a slow transient (tau of thousands of steps) ends a few tau
-                # in, while the log-posterior rule cuts it earlier
+                # in, while the log-posterior rule cuts it earlier (no finite
+                # tau, e.g. a --test chain of a few dozen steps: no floor)
                 floor = float(convergence.get("min_tau", 0) or 0) * np.nanmax(fine_tau)
                 chunk = max(1, int(convergence.get("chunk", 1)))
                 floor = min(int(np.ceil(floor / chunk) * chunk), sampler.iteration // 2)
@@ -1458,6 +1613,7 @@ class Fitter(object):
         else:
             self.lnprob, self.chain, self.blobs = _lnprob, _chain, _blobs
             acceptance, ensembles = _acceptance, 1
+        self.sampler_name = "emcee"
 
         self.sampler_diagnostics = sampler_diagnostics(
             self.chain, acceptance, ensembles=ensembles,
@@ -2605,6 +2761,7 @@ class Fitter(object):
             # offsets added to the stored star parameters (zero: unblinded)
             "blinding": {name: float(value)
                          for name, value in (getattr(self.like, "blind", None) or {}).items()},
+            "numerics": self.numerics_metadata(),
         }
 
     def save_minimizer_results(self):
@@ -2685,6 +2842,15 @@ class Fitter(object):
         payload["chain_burn_in"] = int(self.nburn)
         payload["chain_thin"] = int(self.thin)
         payload["sampler_diagnostics"] = copy.deepcopy(self.sampler_diagnostics)
+        # emcee: (step, walker, parameter); nuts: (draw, chain, parameter), independent
+        # chains after warmup (no emcee burn-in or autocorrelation thinning)
+        payload["sampler"] = getattr(self, "sampler_name", "emcee")
+        payload["chain_axes"] = (["draw", "chain", "parameter"] if payload["sampler"] == "nuts"
+                                 else ["step", "walker", "parameter"])
+        if payload["sampler"] == "nuts" and getattr(self, "nuts_fields", None) is not None:
+            paths["nuts_path"] = directory / "nuts_fields.npz"
+            np.savez(paths["nuts_path"], **self.nuts_fields)
+            payload["nuts_path"] = paths["nuts_path"].name
         out_file = directory / "sampler_results.npy"
         self.print(f"Saving data to {out_file}")
         np.save(out_file, payload)
@@ -2776,6 +2942,11 @@ class Fitter(object):
                     self.chain, payload, conversions, changed
                 )
             self.sampler_diagnostics = payload.get("sampler_diagnostics")
+            # results saved before NUTS existed are emcee chains
+            self.sampler_name = payload.get("sampler", "emcee")
+            if self.sampler_name == "nuts" and payload.get("nuts_path"):
+                with np.load(result_path.parent / Path(payload["nuts_path"]).name) as fields:
+                    self.nuts_fields = {key: fields[key] for key in fields.files}
             if "chain_burn_in" in payload:
                 self.nburn = int(payload["chain_burn_in"])
                 self.thin = int(payload["chain_thin"])

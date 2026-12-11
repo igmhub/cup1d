@@ -89,9 +89,10 @@ complete resolved configuration (``Args.to_config()``), which
 
    analysis.run_sampler()
 
-``Analysis.run_minimizer`` uses Nelder--Mead with restarts
-(:func:`cup1d.inference.minimize.nelder_mead_restarts`), the only minimizer in
-cup1d. A starting point rejected by the training hull or the star priors is
+``Analysis.run_minimizer`` runs bounded trust-region least squares on the
+whitened residuals (``minimizer.method: least_squares``, the default) followed
+by Nelder--Mead with restarts
+(:func:`cup1d.inference.minimize.nelder_mead_restarts`) as a check. A starting point rejected by the training hull or the star priors is
 first moved to the closest accepted point
 (:meth:`cup1d.inference.fitter.Fitter.admissible_start`).
 
@@ -130,6 +131,44 @@ dimension follows ``analysis.fitter.blob_names`` (``Delta2_star``,
 ``n_star``, and ``alpha_star`` when ``nrun`` is free); legacy structured blob
 arrays remain readable by the postprocessing compatibility helpers. The best
 sampled point replaces the minimizer MLE only if its chi-squared is lower.
+
+Numerical backend and sampler
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Two independent options leave every scientific setting unchanged
+(``configs/hires/hires_forestflow_jax.yaml`` and
+``hires_forestflow_jax_nuts.yaml`` are the paired DR1 + hires examples):
+
+- ``numerical_backend: numpy`` (default) or ``jax`` (``pip install
+  cup1d[jax]``; DR1 + hires ``forest_mpg_gp`` configurations, mocks on the
+  same measurements included, are accepted; others raise at setup). With
+  ``jax`` the least-squares minimizer and the Gauss--Newton errors use exact
+  Jacobians of the compiled likelihood, and emcee evaluates every batch of
+  walkers with the compiled posterior (same values, floor and blobs as
+  NumPy). A redshift mask always uses NumPy. ``data_sampler.py`` sets
+  ``JAX_ENABLE_X64=1``.
+- ``sampler: emcee`` (default) or ``nuts`` (``cup1d[nuts]``, needs ``jax``):
+  NumPyro NUTS with the ``nuts`` settings (``num_warmup``, ``num_samples``,
+  ``num_chains``, ``seed``, ``target_accept_prob``, ``max_tree_depth``,
+  ``dense_mass``, ``chain_method``). Chains are independent and start at
+  dispersed admissible points drawn as the emcee walkers; warmup draws are not
+  stored. ``chain.npy`` / ``lnprob.npy`` / ``blobs.npy`` keep their layout
+  with axes ``(draw, chain, ...)`` (``sampler_results.npy`` records
+  ``sampler: nuts`` and ``chain_axes``), so the postprocessing reads them
+  unchanged; ``lnprob`` is the ordinary cup1d log posterior, and the
+  per-draw NUTS fields (potential energy, divergences, tree depth,
+  acceptance, energy) are in ``nuts_fields.npz``. ``sampler_diagnostics``
+  holds the rank-normalized R-hat, bulk and tail ESS, MCSE, divergences,
+  tree-depth saturation and E-BFMI, and a warning lists the gates not met
+  (R-hat < 1.01, ESS >= 400, no divergences). On the DR1 + hires baseline the
+  posterior lies against the training-hull wall and NUTS fails these gates
+  (``scripts/validation/jax/T8_REPORT.md``): use emcee (with ``jax``) there.
+
+Every result records ``numerics`` (backend, dtype, device, versions, config
+fingerprint, sampler settings). Results saved before these options load as
+NumPy / emcee products. When sampling from a saved minimizer result,
+``data_sampler.py`` takes ``numerical_backend``, ``sampler`` and ``nuts``
+from the current defaults and the run's YAML, as for ``mcmc``.
 
 6. Reload and post-process
 --------------------------
