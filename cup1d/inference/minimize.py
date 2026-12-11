@@ -31,6 +31,8 @@ INFERENCE_DEFAULTS = {
              # total walkers of a new chain with the JAX backend on a GPU (at least
              # n_walkers x ndim): extra walkers are nearly free there (one batch)
              "n_walkers_gpu": 1024,
+             # print the emcee progress (step, ms/step) every this many steps (0: never)
+             "progress_every": 5000,
              # emcee proposal: "stretch" (emcee default) or "de" (differential
              # evolution, emcee DEMove; never DESnookerMove, which is biased)
              "moves": "stretch"},

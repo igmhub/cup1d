@@ -10,7 +10,7 @@ import numpy as np
 import yaml
 
 from cup1d.configuration.loader import restore_runtime_types
-from cup1d.utils.utils import get_path_repo
+from cup1d.utils.utils import get_output_root, get_path_repo
 
 _CONFIG_DIR = Path(get_path_repo("cup1d")) / "configs" / "cm2026"
 _DEFAULTS_FILE = _CONFIG_DIR / "cm2026_defaults.yaml"
@@ -188,6 +188,12 @@ def update_cm2026_derived(
         config["out_folder"] = str(
             Path(config["path_out"]) / data_label / variation / config["emulator_label"]
         )
+    # a relative out_folder (or path_out) resolves against the output root, not
+    # the current directory (cup1d.utils.utils.get_output_root)
+    out_folder = Path(config["out_folder"]).expanduser()
+    if not out_folder.is_absolute():
+        out_folder = get_output_root() / out_folder
+    config["out_folder"] = str(out_folder)
 
     z_min = config["z_min"]
     z_max = config["z_max"]

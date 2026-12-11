@@ -591,3 +591,16 @@ quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
   (mocks, `get_training_set`, `set_archive`); ForestFlow already trains on it. The hull cache file name keeps the
   "Cabayol23" label (its inputs are identical).
 
+## Output folders: created when used, relative paths under an output root (2026-12-11)
+
+- Building an `Analysis` from a YAML created a numbered `chain_N` folder at once, at the YAML's `out_folder`, which for
+  the mock configs is relative (`./mock_<sim>/...`) and so resolved against the current directory: validation scripts
+  run inside the repo left 162 empty `chain_N` folders in `packages/cup1d/mock_*` and `forecast_*` (removed; no Slurm
+  job used them, the chains are in $SCRATCH via `--path_out`).
+- Now `Fitter.save_directory` creates the folder on first use (saving, plotting), and a relative `out_folder` resolves
+  against `cup1d.utils.utils.get_output_root()`: `$CUP1D_OUTPUT_ROOT`, else `$SCRATCH/out_DESI_DR1`, else the current
+  directory (laptop). `./DESIY1_QMLE3/global_opt/...` therefore lands in `$SCRATCH/out_DESI_DR1/DESIY1_QMLE3/global_opt/...`,
+  the existing layout. The Fitter's fallback folder moved from `cup1d/data/chains` to `<output root>/chains`.
+- emcee prints its progress every `mcmc.progress_every` steps (5000), with the ms per step since the last line.
+- The JAX scratch env (`$SCRATCH/envs/lace_jax`) is deleted: the `lace` env runs JAX on the A100 (jobs 63013889/90).
+

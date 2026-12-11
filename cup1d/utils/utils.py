@@ -103,3 +103,23 @@ def create_print_function(verbose=True):
             print(*args, flush=True)
 
     return print_new
+
+
+def get_output_root():
+    """Root against which a relative ``out_folder`` (and the default chain folder) resolve.
+
+    ``$CUP1D_OUTPUT_ROOT`` if set, else ``$SCRATCH/out_DESI_DR1`` (NERSC), else the
+    current directory. A relative ``out_folder`` such as ``./mock_mpg_central/...``
+    therefore never lands inside the repository a script happens to run from.
+    """
+    import os
+    from pathlib import Path
+
+    root = os.environ.get("CUP1D_OUTPUT_ROOT")
+    if root:
+        return Path(root).expanduser()
+    scratch = os.environ.get("SCRATCH")
+    if scratch:
+        return Path(scratch) / "out_DESI_DR1"
+    return Path.cwd()
+

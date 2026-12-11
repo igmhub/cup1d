@@ -357,7 +357,7 @@ def plot_from_results(results, burn_in=None):
 # sampler settings taken from the current configuration when sampling from a
 # saved minimizer result (they do not change the best fit); seed, parallel
 # and explore stay those of the result
-REFRESHED_MCMC = ("n_burn_in", "n_steps", "n_walkers", "n_walkers_gpu", "thin", "init_scale", "init_rms", "init_max_sigma", "init_region_prob",
+REFRESHED_MCMC = ("n_burn_in", "n_steps", "n_walkers", "n_walkers_gpu", "progress_every", "thin", "init_scale", "init_rms", "init_max_sigma", "init_region_prob",
                   "mpi_ensemble", "backend", "resume", "converged_steps_over_tau",
                   "convergence_check_every", "convergence_first_check", "convergence_tau_rtol", "moves",
                   "adaptive_burn_in", "burn_in_chunk", "burn_in_nsigma", "burn_in_min_tau", "adaptive_thin")

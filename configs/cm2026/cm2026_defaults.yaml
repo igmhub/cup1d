@@ -722,6 +722,8 @@ mcmc:
   # than n_walkers x ndim: a GPU evaluates all walkers as one batch, so extra
   # walkers (more samples per step) are nearly free (1024: +20% per step).
   n_walkers_gpu: 1024
+  # Print the emcee progress (step and ms per step) every this many steps.
+  progress_every: 5000
   # With MPI: single (one ensemble, walkers evaluated by all ranks) or
   # independent (one ensemble per rank, R-1 between them).
   mpi_ensemble: single

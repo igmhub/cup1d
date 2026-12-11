@@ -20,7 +20,7 @@ from cup1d.inference.compute_hessian import get_hessian, get_hessian_rows
 from cup1d.likelihood import parameter as parameter_space
 
 # our own modules
-from cup1d.utils.utils import create_print_function, purge_chains, split_string
+from cup1d.utils.utils import create_print_function, get_output_root, purge_chains, split_string
 from cup1d.utils.otypes import convert_otype, legacy_otype, parameter_otypes
 from cup1d.utils.utils import get_path_repo
 from cup1d.utils.various_dicts import (
@@ -387,10 +387,10 @@ class Fitter(object):
         self.sampler_diagnostics = None
 
         if self.rank == 0:
-            if create_output:
-                self._setup_chain_folder(rootdir, subfolder)
-            else:
-                self.save_directory = None
+            # the numbered chain_N folder is created on first use of
+            # save_directory (when something is saved), not here
+            self.save_directory = None
+            self._pending_chain_folder = (rootdir, subfolder) if create_output else None
 
             # number of walkers
             # if nwalkers is not None:
@@ -1393,11 +1393,18 @@ class Fitter(object):
             + (f", walkers evaluated by {self.size} ranks" if single else "")
             + (f", {self.size} independent ensembles" if self.parallel and not single and self.size > 1 else "")
         )
+        progress_every = int(inference_setting(getattr(self.like, "args", None), "mcmc",
+                                               "progress_every") or 0)
+        last_time, last_step = time.time(), sampler.iteration
         try:
             for _ in sampler.sample(p0, iterations=max(total - done, 0),
                                     skip_initial_state_check=self.parallel):
-                if sampler.iteration % 100 == 0:
-                    self.print("Step %d out of %d" % (sampler.iteration, total))
+                if progress_every and sampler.iteration % progress_every == 0:
+                    now = time.time()
+                    per_step = (now - last_time) / max(sampler.iteration - last_step, 1)
+                    self.print(f"Step {sampler.iteration} out of {total} "
+                               f"({1e3 * per_step:.0f} ms/step over the last {sampler.iteration - last_step})")
+                    last_time, last_step = now, sampler.iteration
                 if convergence and self._converged(sampler, convergence):
                     break
         finally:
@@ -2601,13 +2608,28 @@ class Fitter(object):
 
         return all_params, all_strings, lnprob
 
+    @property
+    def save_directory(self):
+        """Output folder (``chain_N``), created on first access when output is enabled."""
+        pending = self.__dict__.get("_pending_chain_folder")
+        if self.__dict__.get("_save_directory") is None and pending is not None:
+            self._pending_chain_folder = None
+            self._setup_chain_folder(*pending)
+        return self.__dict__.get("_save_directory")
+
+    @save_directory.setter
+    def save_directory(self, value):
+        self._save_directory = value
+        if value is not None:
+            self._pending_chain_folder = None
+
     def _setup_chain_folder(self, rootdir=None, subfolder=None):
         """Create a unique numbered directory for fitter output products.
 
         Parameters
         ----------
         rootdir : str or path-like, optional
-            Output root.  Defaults to ``cup1d/data/chains``.
+            Output root.  Defaults to ``<output root>/chains`` (``get_output_root``).
         subfolder : str or path-like, optional
             Child directory below ``rootdir`` before numbered ``chain_N``
             folders are allocated.
@@ -2626,7 +2648,7 @@ class Fitter(object):
         if rootdir:
             chain_location = rootdir
         else:
-            chain_location = os.path.join(get_path_repo("cup1d"), "data", "chains")
+            chain_location = str(get_output_root() / "chains")
         if subfolder:
             # If there is one, check if it exists, if not make it
             subfolder_dir = os.path.join(chain_location, subfolder)
