@@ -53,3 +53,18 @@ terms, the DESI-only resolution correction and the complete observation
 model ``(C_HCD C_mul P + C_add) C_res`` applied per data set. Only the
 McDonald metals, ``new_rogers`` HCD, no IC correction and one group sharing a
 fine grid are accepted at setup.
+
+T5 adds ``cup1d.numerics.projection``. ``prepare_forward_model(like,
+backend)`` combines T2--T4 with the ForestFlow projection prepared on the
+union emulator grid: the fixed ``M(z)``, the ``P1DIntegratorKMu`` nodes and
+weights at ``k_iMpc = M k_ikms``, ForestFlow's cached fiducial linear power
+on those nodes (multiplied by LaCE's analytic primordial ratio during
+evaluation), the fiducial growth rate, the frozen GP state, one cubic-spline
+operator per redshift (``spline_operator``: SciPy ``CubicSpline`` applied to
+the identity, so ``exp(B @ ln P)`` is the ``(ln k, ln P)`` interpolation of
+``interpolate_p1d``) and the rebinning matrices of ``Rebinning``.
+``build_forward_model`` returns one pure function from the ordered parameter
+array to emulator inputs, Arinyo coefficients, projected P1D, a per-point
+``p1d_valid`` flag, fine and binned P1D per data set and the star blobs.
+ForestFlow's ``arinyo_nonlinear_correction``, ``arinyo_p3d_terms`` and
+``P1DIntegratorKMu.integrate(..., xp)`` are the shared kernels.

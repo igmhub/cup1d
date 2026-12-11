@@ -1,0 +1,230 @@
+"""Prepared ForestFlow projection, interpolation and rebinning (NumPy or JAX).
+
+The fixed-background DR1+hires forward model as a pure function of the
+ordered free-parameter array:
+
+1. emulator inputs: ``Delta2_p``/``n_p`` from the prepared primordial
+   rescaling (T2), IGM histories (T4), ``sigT_Mpc = sigT_kms / M`` and
+   ``kF_Mpc = kF_kms * M`` with the fixed ``M(z)``;
+2. Arinyo coefficients from ForestFlow's frozen GP mean (T3);
+3. Arinyo P3D on the fixed ``k``-``mu`` quadrature nodes of the union
+   emulator grid, with ForestFlow's cached fiducial linear power times the
+   analytic primordial ratio, projected with fixed Gauss--Legendre weights;
+4. ``P1D_kms = M * P1D_Mpc``, then the cubic spline in ``(ln k, ln P)`` to the
+   fine grid as one precomputed linear operator per redshift (SciPy
+   ``CubicSpline`` with its default not-a-knot ends, the operator of
+   :func:`cup1d.theory.projection.interpolate_p1d`);
+5. the observation model (T4) and the fixed bin-averaging matrices of
+   :class:`cup1d.utils.rebinning.Rebinning`.
+
+All geometry, CAMB/LaCE linear power, spline and rebinning matrices are
+computed at setup; the evaluation contains no cosmology object, cache or
+SciPy call. A non-finite or non-positive projected P1D row is reported in
+``p1d_valid`` (the NumPy route turns it into NaN and rejects the point);
+logarithms use safe arguments so invalid rows cannot produce NaN gradients
+in valid ones.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+from scipy.interpolate import CubicSpline
+
+from forestflow.emulator.arinyo_gp_numerics import evaluate_numerical
+from forestflow.model.arinyo import arinyo_nonlinear_correction, arinyo_p3d_terms
+from forestflow.statistics.p1d import P1DIntegratorKMu
+from lace.cosmo.rescale_cosmology import primordial_power_scaling
+
+from .backend import Backend
+from .cosmology import build_primordial_evaluator, prepare_primordial
+from .observation import build_observation_evaluator, prepare_observation
+
+GP_INPUTS = ("Delta2_p", "n_p", "mF", "sigT_Mpc", "gamma", "kF_Mpc")
+
+
+def _frozen(values, backend):
+    if backend.name == "jax":
+        return backend.xp.asarray(values)
+    array = np.array(values, dtype=np.float64, copy=True)
+    array.setflags(write=False)
+    return array
+
+
+def spline_operator(x_in, x_out):
+    """Matrix ``B`` with ``CubicSpline(x_in, y)(x_out) == B @ y`` (not-a-knot)."""
+    x_in = np.asarray(x_in, dtype=float)
+    return np.asarray(CubicSpline(x_in, np.eye(len(x_in)), axis=0)(np.asarray(x_out, dtype=float)))
+
+
+@dataclass(frozen=True)
+class PreparedProjection:
+    """Fixed arrays of the ForestFlow projection for the union emulator grid."""
+
+    z_union: object
+    M: object
+    k_emu_kms: object
+    k3d: object
+    mu: object
+    weights: object
+    fid_linP: object
+    growth_rate: object
+    fid_As: float
+    fid_ns: float
+    pivot_scalar: float
+    gp_state: object
+    interpolation: tuple
+    group_slices: dict
+    rebin: dict
+    data_keys: tuple
+    index_As: int
+    index_ns: int
+
+
+def prepare_projection(like, backend: Backend):
+    """Freeze the ForestFlow projection of a built baseline likelihood."""
+    theory, emulator = like.theory, like.theory.emulator
+    if not getattr(emulator, "forestflow", False) or emulator.label != "forest_mpg_gp":
+        raise ValueError("the prepared projection supports forest_mpg_gp only")
+    integrator = emulator.integrator
+    if not isinstance(integrator, P1DIntegratorKMu):
+        raise ValueError("the prepared projection supports the k_mu quadrature only")
+    if "Si_kaiser" in getattr(theory.model_cont, "metal_models", {}):
+        raise ValueError("Kaiser metal moments are not supported")
+    names = list(like.free_params)
+    z_union, k_union, slices = like._union_emulator_grid()
+    lengths = {len(row) for row in k_union}
+    if len(lengths) != 1:
+        raise ValueError("the prepared projection expects equal-length emulator rows")
+    fid = theory.fid_cosmo["cosmo"]
+    M = np.asarray(fid.get_dkms_dMpc(z_union), dtype=float)
+    k_emu_kms = np.asarray(k_union, dtype=float)
+    k_emu_iMpc = k_emu_kms * M[:, None]
+    k3d, mu, weights = integrator.geometry(k_emu_iMpc)
+    model = emulator.model.model_Arinyo
+    if model.linear.fiducial_cosmology is not fid or not model.linear.cache_fiducial_linP:
+        raise ValueError("ForestFlow must rescale cup1d's fiducial cosmology with its fiducial cache")
+    fid_linP = np.asarray(model.linear._fiducial_linP_Mpc_cached(z_union, k3d), dtype=float)
+    growth = np.asarray(fid.get_growth_rate(z_union), dtype=float)
+    fid_primordial = fid.get_primordial_params()
+
+    # one group sharing the fine grid; its emulator rows in union order
+    group = tuple(like.Rebin_data.groups[0])
+    lead = group[0]
+    fine = [np.asarray(row, dtype=float) for row in like.Rebin_data.k_ikms[lead]]
+    interpolation = []
+    for iz, (iu, a, b) in enumerate(slices[lead]):
+        if (a, b) != (0, k_emu_kms.shape[1]):
+            raise ValueError("each data redshift must use its union emulator row")
+        interpolation.append(_frozen(spline_operator(np.log(k_emu_kms[iu]), np.log(fine[iz])), backend))
+    for key in group[1:]:
+        if slices[key] != slices[lead]:
+            raise ValueError("data sets of a group must share their emulator rows")
+    rebin = {key: tuple(_frozen(w, backend) for w in like.Rebin_data._weights(key)) for key in group}
+    state = emulator.model.emulator.numerical_state(xp=backend.xp)
+    if tuple(state.input_labels) != GP_INPUTS:
+        raise ValueError(f"unexpected GP input order {state.input_labels}")
+    return PreparedProjection(
+        _frozen(z_union, backend), _frozen(M, backend), _frozen(k_emu_kms, backend),
+        _frozen(k3d, backend), _frozen(mu, backend), _frozen(weights, backend),
+        _frozen(fid_linP, backend), _frozen(growth, backend),
+        float(fid_primordial["As"]), float(fid_primordial["ns"]),
+        float(fid.CAMBparams.InitPower.pivot_scalar), state, tuple(interpolation),
+        {key: tuple(item[0] for item in slices[key]) for key in group}, rebin, group,
+        names.index("As"), names.index("ns"),
+    )
+
+
+@dataclass(frozen=True)
+class PreparedForwardModel:
+    """Every prepared part of the baseline forward model."""
+
+    names: tuple[str, ...]
+    primordial: object
+    observation: object
+    projection: PreparedProjection
+
+
+def prepare_forward_model(like, backend: Backend):
+    """Prepare cosmology (T2), observation (T4) and projection (T5) arrays."""
+    projection = prepare_projection(like, backend)
+    k_rows = tuple(np.asarray(projection.k_emu_kms[iz]) * float(projection.M[iz])
+                   for iz in range(len(projection.z_union)))
+    primordial = prepare_primordial(like.theory, np.asarray(projection.z_union), k_rows, backend,
+                                    free_parameter_names=tuple(like.free_params))
+    observation = prepare_observation(like, backend)
+    if not np.array_equal(np.asarray(observation.z_union), np.asarray(projection.z_union)):
+        raise ValueError("observation and projection redshift grids differ")
+    return PreparedForwardModel(tuple(like.free_params), primordial, observation, projection)
+
+
+def build_forward_model(prepared: PreparedForwardModel, backend: Backend):
+    """Bind the pure forward model ``theta -> stages``.
+
+    ``theta`` is ``(n_batch, n_free)`` (or one point, ``(n_free,)``, treated
+    as a batch of one) in ``prepared.names`` order. The returned mapping has
+    ``emulator_inputs`` (``(n_batch, n_z)`` each), ``arinyo``
+    (``(n_batch, n_z, 8)``), ``P1D_Mpc`` on the emulator grid, ``p1d_valid``
+    (``(n_batch,)``: every projected row finite and positive), ``fine``
+    (per data set, one ``(n_batch, n_k_fine)`` row per redshift after the
+    observation model), ``binned`` (per data set, rows on the data bins) and
+    ``blob`` (``Delta2_star``, ``n_star``).
+    """
+    xp = backend.xp
+    proj = prepared.projection
+    primordial = build_primordial_evaluator(prepared.primordial, backend)
+    igm_histories, _, observe, _ = build_observation_evaluator(prepared.observation, backend)
+
+    def emulator_inputs(theta):
+        theta = xp.atleast_2d(xp.asarray(theta))
+        As, ns = theta[:, proj.index_As], theta[:, proj.index_ns]
+        _, linear, star = primordial(As, ns)
+        igm = igm_histories(theta)
+        inputs = {
+            "Delta2_p": linear["Delta2_p"], "n_p": linear["n_p"], "mF": igm["mF"],
+            "sigT_Mpc": igm["sigT_kms"] / proj.M[None, :], "gamma": igm["gamma"],
+            "kF_Mpc": igm["kF_kms"] * proj.M[None, :],
+        }
+        return inputs, star
+
+    def projected(theta, inputs):
+        theta = xp.atleast_2d(xp.asarray(theta))
+        As, ns = theta[:, proj.index_As], theta[:, proj.index_ns]
+        physical = xp.stack([inputs[name] for name in GP_INPUTS], axis=-1)
+        arinyo = evaluate_numerical(physical, proj.gp_state, xp=xp)
+        coefficient = {name: arinyo[..., i][..., None, None]
+                       for i, name in enumerate(proj.gp_state.output_labels)}
+        scale = primordial_power_scaling(
+            proj.k3d[None], As=As[:, None, None, None], ns=ns[:, None, None, None],
+            fid_As=proj.fid_As, fid_ns=proj.fid_ns, pivot_scalar=proj.pivot_scalar, xp=xp)
+        lin_p = proj.fid_linP[None] * scale
+        d_nl = arinyo_nonlinear_correction(
+            lin_p, proj.k3d[None], proj.mu[None], coefficient["q1"], coefficient["q2"],
+            coefficient["kvav"], coefficient["av"], coefficient["bv"], coefficient["kp"], xp=xp)
+        p3d = arinyo_p3d_terms(lin_p, proj.growth_rate[None, :, None, None], proj.mu[None],
+                               coefficient["bias"], coefficient["bias_eta"], d_nl)[0]
+        p1d = P1DIntegratorKMu.integrate(p3d, proj.k3d[None], proj.weights[None], xp=xp)
+        return arinyo, p3d, p1d
+
+    def forward(theta, return_p3d=False):
+        theta = xp.atleast_2d(xp.asarray(theta))
+        inputs, star = emulator_inputs(theta)
+        arinyo, p3d, p1d_Mpc = projected(theta, inputs)
+        p1d_kms = p1d_Mpc * proj.M[None, :, None]
+        good = xp.isfinite(p1d_kms) & (p1d_kms > 0)
+        p1d_valid = xp.all(good, axis=(1, 2))
+        safe = xp.where(good, p1d_kms, 1.0)
+        lead = proj.data_keys[0]
+        fine_lya = [xp.exp(xp.log(safe[:, iu, :]) @ proj.interpolation[iz].T)
+                    for iz, iu in enumerate(proj.group_slices[lead])]
+        fine = observe(theta, fine_lya, inputs["mF"])
+        binned = {key: [row @ w.T for row, w in zip(fine[key], proj.rebin[key])] for key in proj.data_keys}
+        out = {"emulator_inputs": inputs, "arinyo": arinyo, "P1D_Mpc": p1d_Mpc,
+               "p1d_valid": p1d_valid, "fine_lya": fine_lya, "fine": fine, "binned": binned,
+               "blob": {"Delta2_star": star["Delta2_star"], "n_star": star["n_star"]}}
+        if return_p3d:
+            out["P3D_Mpc"] = p3d
+        return out
+
+    return forward
