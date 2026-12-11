@@ -1,0 +1,14 @@
+# DR1 + hires mpg_central mock (DESIY1_QMLE3__Karacayli2022_forest_mpg_gp.yaml)
+# sampled with NumPyro NUTS on the JAX backend: same scientific settings, for a
+# comparison of the posterior widths with the emcee chain of the base config.
+# Chains: 4 independent, 1000 warmup + 2000 stored draws each; the R-hat, bulk
+# and tail ESS, divergence and tree-depth gates are printed and saved.
+base_config: DESIY1_QMLE3__Karacayli2022_forest_mpg_gp.yaml
+numerical_backend: jax
+sampler: nuts
+nuts:
+  num_warmup: 1000
+  num_samples: 2000
+  num_chains: 4
+  seed: 0
+out_folder: ./mock_mpg_central/DESIY1_QMLE3__Karacayli2022/global_opt_nuts/forest_mpg_gp

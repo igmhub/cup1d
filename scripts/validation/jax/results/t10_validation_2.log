@@ -1,0 +1,632 @@
+=== convergence
+----------
+Setting emulator forest_mpg_gp
+Done setting emulator
+----------
+----------
+Setting P1Ds
+Setting P1D for DESIY1_QMLE3
+Setting P1D for Karacayli2022
+Done setting P1Ds
+----------
+/home/jchaves/Proyectos/projects/lya/igmhub/cup1d/cup1d/emulator/factory.py:383: UserWarning: the evaluation grid around the last data bins reaches above the training range of the emulator forest_mpg_gp (kmax = 6.0/Mpc): it extrapolates a little there before the rebinning onto the data bins (the data themselves are inside; reduce k_rebin_margin or kmax_ikms to avoid it): DESIY1_QMLE3 z=3.80: grid k = 6.046/Mpc (data k = 3.185/Mpc); DESIY1_QMLE3 z=4.00: grid k = 6.164/Mpc (data k = 3.323/Mpc); DESIY1_QMLE3 z=4.20: grid k = 6.280/Mpc (data k = 3.545/Mpc); Karacayli2022 z=3.80: grid k = 6.046/Mpc (data k = 5.228/Mpc); Karacayli2022 z=4.00: grid k = 6.164/Mpc (data k = 5.330/Mpc); Karacayli2022 z=4.20: grid k = 6.280/Mpc (data k = 5.431/Mpc) (shown once; further occurrences silenced)
+  warn_once(
+likelihood setup with 53 free parameters
+53 free parameters
+will not store truth, working with real data
+Loading ICs from /home/jchaves/Proyectos/projects/lya/igmhub/cup1d/data/ics/DESIY1_QMLE3_Karacayli2022_forest_mpg_gp_ic_global.npy
+Setting ICs from global fit
+As 	 2.3157590650919624e-09
+ns 	 0.9390958585309602
+tau_eff_0 	 0.032 	 -0.221 	 0.224 	 None False
+tau_eff_1 	 -0.043 	 -0.221 	 0.224 	 None False
+tau_eff_2 	 -0.121 	 -0.221 	 0.224 	 None False
+tau_eff_3 	 -0.211 	 -0.221 	 0.224 	 None False
+sigT_kms_0 	 1.034 	 0.794 	 1.273 	 None False
+sigT_kms_1 	 1.042 	 0.794 	 1.273 	 None False
+sigT_kms_2 	 1.035 	 0.794 	 1.273 	 None False
+sigT_kms_3 	 1.169 	 0.794 	 1.273 	 None False
+gamma_0 	 1.159 	 0.764 	 1.265 	 None False
+gamma_1 	 1.168 	 0.764 	 1.265 	 None False
+gamma_2 	 1.087 	 0.764 	 1.265 	 None False
+gamma_3 	 1.014 	 0.764 	 1.265 	 None False
+kF_kms_0 	 0.891 	 0.813 	 1.296 	 None False
+kF_kms_1 	 0.828 	 0.813 	 1.296 	 None False
+kF_kms_2 	 1.012 	 0.813 	 1.296 	 None False
+kF_kms_3 	 1.146 	 0.813 	 1.296 	 None False
+f_Lya_SiIII_0 	 0.124 	 0.0 	 0.368 	 None False
+f_Lya_SiIII_1 	 0.138 	 0.0 	 0.368 	 None False
+s_Lya_SiIII_0 	 4.9 	 2 	 7 	 None False
+s_Lya_SiIII_1 	 4.871 	 2 	 7 	 None False
+f_Lya_SiII_0 	 0.157 	 0.0 	 0.368 	 None False
+f_Lya_SiII_1 	 0.117 	 0.0 	 0.368 	 None False
+s_Lya_SiII_0 	 5.6 	 2 	 7 	 None False
+s_Lya_SiII_1 	 4.812 	 2 	 7 	 None False
+f_SiIIa_SiIIb_0 	 1.192 	 0.0 	 4.482 	 None False
+f_SiIIa_SiIIb_1 	 1.642 	 0.0 	 4.482 	 None False
+s_SiIIa_SiIIb_0 	 4.351 	 0 	 7.5 	 None False
+s_SiIIa_SiIIb_1 	 5.359 	 0 	 7.5 	 None False
+f_SiIIa_SiIII_0 	 0.82 	 -1 	 3 	 None False
+f_SiIIa_SiIII_1 	 0.762 	 -1 	 3 	 None False
+f_SiIIb_SiIII_0 	 0.638 	 -1 	 5 	 None False
+f_SiIIb_SiIII_1 	 2.831 	 -1 	 5 	 None False
+HCD_damp1_0 	 0.435 	 0.0 	 0.985 	 None False
+HCD_damp1_1 	 0.402 	 0.0 	 0.985 	 None False
+HCD_damp2_0 	 0.009 	 0.0 	 0.608 	 None False
+HCD_damp2_1 	 0.165 	 0.0 	 0.608 	 None False
+HCD_damp3_0 	 0.109 	 0.0 	 0.608 	 None False
+HCD_damp3_1 	 0.158 	 0.0 	 0.608 	 None False
+HCD_damp4_0 	 0.1 	 0.0 	 0.608 	 None False
+HCD_damp4_1 	 0.009 	 0.0 	 0.608 	 None False
+R_coeff_0 	 0.002 	 -0.1 	 0.1 	 None False
+R_coeff_1 	 0.012 	 -0.1 	 0.1 	 None False
+R_coeff_2 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_3 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_4 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_5 	 0.017 	 -0.1 	 0.1 	 None False
+R_coeff_6 	 0.019 	 -0.1 	 0.1 	 None False
+R_coeff_7 	 0.035 	 -0.1 	 0.1 	 None False
+R_coeff_8 	 0.018 	 -0.1 	 0.1 	 None False
+R_coeff_9 	 0.022 	 -0.1 	 0.1 	 None False
+R_coeff_10 	 0.036 	 -0.1 	 0.1 	 None False
+orig tau_eff [np.float64(0.0), np.float64(0.0), np.float64(0.0), np.float64(0.0)]
+new tau_eff [np.float64(0.03184027310795451), np.float64(-0.042662975527942876), np.float64(-0.1208781601521486), np.float64(-0.21068202224006274)]
+orig sigT_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new sigT_kms [np.float64(1.033526443583953), np.float64(1.0421632885675942), np.float64(1.0346586533102882), np.float64(1.169461546224084)]
+orig gamma [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new gamma [np.float64(1.1593459411950453), np.float64(1.1680155295990757), np.float64(1.0874033646270758), np.float64(1.014145060975657)]
+orig kF_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new kF_kms [np.float64(0.8912904768852843), np.float64(0.8283518825376913), np.float64(1.012092626543619), np.float64(1.1462731410123967)]
+orig HCD_damp1 [np.float64(0.5), np.float64(0.5)]
+new HCD_damp1 [np.float64(0.4346909715913731), np.float64(0.4015404965522218)]
+orig HCD_damp2 [np.float64(0.05), np.float64(0.05)]
+new HCD_damp2 [np.float64(0.009229225203192833), np.float64(0.1652500529209889)]
+orig HCD_damp3 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp3 [np.float64(0.10851977568119864), np.float64(0.15796831714545218)]
+orig HCD_damp4 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp4 [np.float64(0.1002798854496784), np.float64(0.00852380267064483)]
+orig HCD_const [np.float64(0.0)]
+orig f_Lya_SiIII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiIII [np.float64(0.12356000339418757), np.float64(0.13752076078156353)]
+orig s_Lya_SiIII [np.float64(5.0), np.float64(5.0)]
+new s_Lya_SiIII [np.float64(4.899815634467371), np.float64(4.871417152989322)]
+orig f_Lya_SiII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiII [np.float64(0.1573293005370206), np.float64(0.11746378958672345)]
+orig s_Lya_SiII [np.float64(5.5), np.float64(5.5)]
+new s_Lya_SiII [np.float64(5.599742807170481), np.float64(4.812101164714428)]
+orig f_SiIIa_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIa_SiIII [np.float64(0.8196147949244619), np.float64(0.7619102285763661)]
+orig f_SiIIb_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIb_SiIII [np.float64(0.6379751505255493), np.float64(2.8309018777236004)]
+orig f_SiIIa_SiIIb [np.float64(1.2840254166877414), np.float64(1.2840254166877414)]
+new f_SiIIa_SiIIb [np.float64(1.1921423333242371), np.float64(1.642044296811904)]
+orig s_SiIIa_SiIIb [np.float64(4.0), np.float64(4.0)]
+new s_SiIIa_SiIIb [np.float64(4.351296359054557), np.float64(5.358692011265007)]
+setup with  1  ranks,  530  walkers, and  20000  steps
+combined steps  10865000 useful steps  10600000
+----------
+Setting emulator forest_mpg_gp
+Done setting emulator
+----------
+----------
+Setting P1Ds
+Setting P1D for DESIY1_QMLE3
+Setting P1D for Karacayli2022
+Done setting P1Ds
+----------
+likelihood setup with 53 free parameters
+53 free parameters
+will not store truth, working with real data
+Loading ICs from /home/jchaves/Proyectos/projects/lya/igmhub/cup1d/data/ics/DESIY1_QMLE3_Karacayli2022_forest_mpg_gp_ic_global.npy
+Setting ICs from global fit
+As 	 2.3157590650919624e-09
+ns 	 0.9390958585309602
+tau_eff_0 	 0.032 	 -0.221 	 0.224 	 None False
+tau_eff_1 	 -0.043 	 -0.221 	 0.224 	 None False
+tau_eff_2 	 -0.121 	 -0.221 	 0.224 	 None False
+tau_eff_3 	 -0.211 	 -0.221 	 0.224 	 None False
+sigT_kms_0 	 1.034 	 0.794 	 1.273 	 None False
+sigT_kms_1 	 1.042 	 0.794 	 1.273 	 None False
+sigT_kms_2 	 1.035 	 0.794 	 1.273 	 None False
+sigT_kms_3 	 1.169 	 0.794 	 1.273 	 None False
+gamma_0 	 1.159 	 0.764 	 1.265 	 None False
+gamma_1 	 1.168 	 0.764 	 1.265 	 None False
+gamma_2 	 1.087 	 0.764 	 1.265 	 None False
+gamma_3 	 1.014 	 0.764 	 1.265 	 None False
+kF_kms_0 	 0.891 	 0.813 	 1.296 	 None False
+kF_kms_1 	 0.828 	 0.813 	 1.296 	 None False
+kF_kms_2 	 1.012 	 0.813 	 1.296 	 None False
+kF_kms_3 	 1.146 	 0.813 	 1.296 	 None False
+f_Lya_SiIII_0 	 0.124 	 0.0 	 0.368 	 None False
+f_Lya_SiIII_1 	 0.138 	 0.0 	 0.368 	 None False
+s_Lya_SiIII_0 	 4.9 	 2 	 7 	 None False
+s_Lya_SiIII_1 	 4.871 	 2 	 7 	 None False
+f_Lya_SiII_0 	 0.157 	 0.0 	 0.368 	 None False
+f_Lya_SiII_1 	 0.117 	 0.0 	 0.368 	 None False
+s_Lya_SiII_0 	 5.6 	 2 	 7 	 None False
+s_Lya_SiII_1 	 4.812 	 2 	 7 	 None False
+f_SiIIa_SiIIb_0 	 1.192 	 0.0 	 4.482 	 None False
+f_SiIIa_SiIIb_1 	 1.642 	 0.0 	 4.482 	 None False
+s_SiIIa_SiIIb_0 	 4.351 	 0 	 7.5 	 None False
+s_SiIIa_SiIIb_1 	 5.359 	 0 	 7.5 	 None False
+f_SiIIa_SiIII_0 	 0.82 	 -1 	 3 	 None False
+f_SiIIa_SiIII_1 	 0.762 	 -1 	 3 	 None False
+f_SiIIb_SiIII_0 	 0.638 	 -1 	 5 	 None False
+f_SiIIb_SiIII_1 	 2.831 	 -1 	 5 	 None False
+HCD_damp1_0 	 0.435 	 0.0 	 0.985 	 None False
+HCD_damp1_1 	 0.402 	 0.0 	 0.985 	 None False
+HCD_damp2_0 	 0.009 	 0.0 	 0.608 	 None False
+HCD_damp2_1 	 0.165 	 0.0 	 0.608 	 None False
+HCD_damp3_0 	 0.109 	 0.0 	 0.608 	 None False
+HCD_damp3_1 	 0.158 	 0.0 	 0.608 	 None False
+HCD_damp4_0 	 0.1 	 0.0 	 0.608 	 None False
+HCD_damp4_1 	 0.009 	 0.0 	 0.608 	 None False
+R_coeff_0 	 0.002 	 -0.1 	 0.1 	 None False
+R_coeff_1 	 0.012 	 -0.1 	 0.1 	 None False
+R_coeff_2 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_3 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_4 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_5 	 0.017 	 -0.1 	 0.1 	 None False
+R_coeff_6 	 0.019 	 -0.1 	 0.1 	 None False
+R_coeff_7 	 0.035 	 -0.1 	 0.1 	 None False
+R_coeff_8 	 0.018 	 -0.1 	 0.1 	 None False
+R_coeff_9 	 0.022 	 -0.1 	 0.1 	 None False
+R_coeff_10 	 0.036 	 -0.1 	 0.1 	 None False
+orig tau_eff [np.float64(0.0), np.float64(0.0), np.float64(0.0), np.float64(0.0)]
+new tau_eff [np.float64(0.03184027310795451), np.float64(-0.042662975527942876), np.float64(-0.1208781601521486), np.float64(-0.21068202224006274)]
+orig sigT_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new sigT_kms [np.float64(1.033526443583953), np.float64(1.0421632885675942), np.float64(1.0346586533102882), np.float64(1.169461546224084)]
+orig gamma [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new gamma [np.float64(1.1593459411950453), np.float64(1.1680155295990757), np.float64(1.0874033646270758), np.float64(1.014145060975657)]
+orig kF_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new kF_kms [np.float64(0.8912904768852843), np.float64(0.8283518825376913), np.float64(1.012092626543619), np.float64(1.1462731410123967)]
+orig HCD_damp1 [np.float64(0.5), np.float64(0.5)]
+new HCD_damp1 [np.float64(0.4346909715913731), np.float64(0.4015404965522218)]
+orig HCD_damp2 [np.float64(0.05), np.float64(0.05)]
+new HCD_damp2 [np.float64(0.009229225203192833), np.float64(0.1652500529209889)]
+orig HCD_damp3 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp3 [np.float64(0.10851977568119864), np.float64(0.15796831714545218)]
+orig HCD_damp4 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp4 [np.float64(0.1002798854496784), np.float64(0.00852380267064483)]
+orig HCD_const [np.float64(0.0)]
+orig f_Lya_SiIII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiIII [np.float64(0.12356000339418757), np.float64(0.13752076078156353)]
+orig s_Lya_SiIII [np.float64(5.0), np.float64(5.0)]
+new s_Lya_SiIII [np.float64(4.899815634467371), np.float64(4.871417152989322)]
+orig f_Lya_SiII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiII [np.float64(0.1573293005370206), np.float64(0.11746378958672345)]
+orig s_Lya_SiII [np.float64(5.5), np.float64(5.5)]
+new s_Lya_SiII [np.float64(5.599742807170481), np.float64(4.812101164714428)]
+orig f_SiIIa_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIa_SiIII [np.float64(0.8196147949244619), np.float64(0.7619102285763661)]
+orig f_SiIIb_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIb_SiIII [np.float64(0.6379751505255493), np.float64(2.8309018777236004)]
+orig f_SiIIa_SiIIb [np.float64(1.2840254166877414), np.float64(1.2840254166877414)]
+new f_SiIIa_SiIIb [np.float64(1.1921423333242371), np.float64(1.642044296811904)]
+orig s_SiIIa_SiIIb [np.float64(4.0), np.float64(4.0)]
+new s_SiIIa_SiIIb [np.float64(4.351296359054557), np.float64(5.358692011265007)]
+setup with  1  ranks,  530  walkers, and  20000  steps
+combined steps  10865000 useful steps  10600000
+quadrature_2x {"best_fit": {"chi2": 785.4265976018271, "delta_chi2": 0.0008886970074399869, "whitened_shift_norm": 0.0003911897701307172, "whitened_shift_max": 0.00012668562482143209}, "posterior_1": {"chi2": 1708.8041705197465, "delta_chi2": -0.002575437895302457, "whitened_shift_norm": 0.00040151118399828423, "whitened_shift_max": 0.00013320965816543406}, "posterior_2": {"chi2": 1137.9707675769232, "delta_chi2": 0.003559146378393052, "whitened_shift_norm": 0.0003719469398353381, "whitened_shift_max": 0.00012086134562949713}, "posterior_3": {"chi2": 1108.421685763489, "delta_chi2": -0.002320186809356528, "whitened_shift_norm": 0.00039475756283994124, "whitened_shift_max": 0.00013039724146013398}, "posterior_4": {"chi2": 1309.1003330694243, "delta_chi2": 0.006015274879473509, "whitened_shift_norm": 0.0003756397854721501, "whitened_shift_max": 0.00011672062053535992}}
+----------
+Setting emulator forest_mpg_gp
+Done setting emulator
+----------
+----------
+Setting P1Ds
+Setting P1D for DESIY1_QMLE3
+Setting P1D for Karacayli2022
+Done setting P1Ds
+----------
+likelihood setup with 53 free parameters
+53 free parameters
+will not store truth, working with real data
+Loading ICs from /home/jchaves/Proyectos/projects/lya/igmhub/cup1d/data/ics/DESIY1_QMLE3_Karacayli2022_forest_mpg_gp_ic_global.npy
+Setting ICs from global fit
+As 	 2.3157590650919624e-09
+ns 	 0.9390958585309602
+tau_eff_0 	 0.032 	 -0.221 	 0.224 	 None False
+tau_eff_1 	 -0.043 	 -0.221 	 0.224 	 None False
+tau_eff_2 	 -0.121 	 -0.221 	 0.224 	 None False
+tau_eff_3 	 -0.211 	 -0.221 	 0.224 	 None False
+sigT_kms_0 	 1.034 	 0.794 	 1.273 	 None False
+sigT_kms_1 	 1.042 	 0.794 	 1.273 	 None False
+sigT_kms_2 	 1.035 	 0.794 	 1.273 	 None False
+sigT_kms_3 	 1.169 	 0.794 	 1.273 	 None False
+gamma_0 	 1.159 	 0.764 	 1.265 	 None False
+gamma_1 	 1.168 	 0.764 	 1.265 	 None False
+gamma_2 	 1.087 	 0.764 	 1.265 	 None False
+gamma_3 	 1.014 	 0.764 	 1.265 	 None False
+kF_kms_0 	 0.891 	 0.813 	 1.296 	 None False
+kF_kms_1 	 0.828 	 0.813 	 1.296 	 None False
+kF_kms_2 	 1.012 	 0.813 	 1.296 	 None False
+kF_kms_3 	 1.146 	 0.813 	 1.296 	 None False
+f_Lya_SiIII_0 	 0.124 	 0.0 	 0.368 	 None False
+f_Lya_SiIII_1 	 0.138 	 0.0 	 0.368 	 None False
+s_Lya_SiIII_0 	 4.9 	 2 	 7 	 None False
+s_Lya_SiIII_1 	 4.871 	 2 	 7 	 None False
+f_Lya_SiII_0 	 0.157 	 0.0 	 0.368 	 None False
+f_Lya_SiII_1 	 0.117 	 0.0 	 0.368 	 None False
+s_Lya_SiII_0 	 5.6 	 2 	 7 	 None False
+s_Lya_SiII_1 	 4.812 	 2 	 7 	 None False
+f_SiIIa_SiIIb_0 	 1.192 	 0.0 	 4.482 	 None False
+f_SiIIa_SiIIb_1 	 1.642 	 0.0 	 4.482 	 None False
+s_SiIIa_SiIIb_0 	 4.351 	 0 	 7.5 	 None False
+s_SiIIa_SiIIb_1 	 5.359 	 0 	 7.5 	 None False
+f_SiIIa_SiIII_0 	 0.82 	 -1 	 3 	 None False
+f_SiIIa_SiIII_1 	 0.762 	 -1 	 3 	 None False
+f_SiIIb_SiIII_0 	 0.638 	 -1 	 5 	 None False
+f_SiIIb_SiIII_1 	 2.831 	 -1 	 5 	 None False
+HCD_damp1_0 	 0.435 	 0.0 	 0.985 	 None False
+HCD_damp1_1 	 0.402 	 0.0 	 0.985 	 None False
+HCD_damp2_0 	 0.009 	 0.0 	 0.608 	 None False
+HCD_damp2_1 	 0.165 	 0.0 	 0.608 	 None False
+HCD_damp3_0 	 0.109 	 0.0 	 0.608 	 None False
+HCD_damp3_1 	 0.158 	 0.0 	 0.608 	 None False
+HCD_damp4_0 	 0.1 	 0.0 	 0.608 	 None False
+HCD_damp4_1 	 0.009 	 0.0 	 0.608 	 None False
+R_coeff_0 	 0.002 	 -0.1 	 0.1 	 None False
+R_coeff_1 	 0.012 	 -0.1 	 0.1 	 None False
+R_coeff_2 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_3 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_4 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_5 	 0.017 	 -0.1 	 0.1 	 None False
+R_coeff_6 	 0.019 	 -0.1 	 0.1 	 None False
+R_coeff_7 	 0.035 	 -0.1 	 0.1 	 None False
+R_coeff_8 	 0.018 	 -0.1 	 0.1 	 None False
+R_coeff_9 	 0.022 	 -0.1 	 0.1 	 None False
+R_coeff_10 	 0.036 	 -0.1 	 0.1 	 None False
+orig tau_eff [np.float64(0.0), np.float64(0.0), np.float64(0.0), np.float64(0.0)]
+new tau_eff [np.float64(0.03184027310795451), np.float64(-0.042662975527942876), np.float64(-0.1208781601521486), np.float64(-0.21068202224006274)]
+orig sigT_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new sigT_kms [np.float64(1.033526443583953), np.float64(1.0421632885675942), np.float64(1.0346586533102882), np.float64(1.169461546224084)]
+orig gamma [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new gamma [np.float64(1.1593459411950453), np.float64(1.1680155295990757), np.float64(1.0874033646270758), np.float64(1.014145060975657)]
+orig kF_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new kF_kms [np.float64(0.8912904768852843), np.float64(0.8283518825376913), np.float64(1.012092626543619), np.float64(1.1462731410123967)]
+orig HCD_damp1 [np.float64(0.5), np.float64(0.5)]
+new HCD_damp1 [np.float64(0.4346909715913731), np.float64(0.4015404965522218)]
+orig HCD_damp2 [np.float64(0.05), np.float64(0.05)]
+new HCD_damp2 [np.float64(0.009229225203192833), np.float64(0.1652500529209889)]
+orig HCD_damp3 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp3 [np.float64(0.10851977568119864), np.float64(0.15796831714545218)]
+orig HCD_damp4 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp4 [np.float64(0.1002798854496784), np.float64(0.00852380267064483)]
+orig HCD_const [np.float64(0.0)]
+orig f_Lya_SiIII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiIII [np.float64(0.12356000339418757), np.float64(0.13752076078156353)]
+orig s_Lya_SiIII [np.float64(5.0), np.float64(5.0)]
+new s_Lya_SiIII [np.float64(4.899815634467371), np.float64(4.871417152989322)]
+orig f_Lya_SiII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiII [np.float64(0.1573293005370206), np.float64(0.11746378958672345)]
+orig s_Lya_SiII [np.float64(5.5), np.float64(5.5)]
+new s_Lya_SiII [np.float64(5.599742807170481), np.float64(4.812101164714428)]
+orig f_SiIIa_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIa_SiIII [np.float64(0.8196147949244619), np.float64(0.7619102285763661)]
+orig f_SiIIb_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIb_SiIII [np.float64(0.6379751505255493), np.float64(2.8309018777236004)]
+orig f_SiIIa_SiIIb [np.float64(1.2840254166877414), np.float64(1.2840254166877414)]
+new f_SiIIa_SiIIb [np.float64(1.1921423333242371), np.float64(1.642044296811904)]
+orig s_SiIIa_SiIIb [np.float64(4.0), np.float64(4.0)]
+new s_SiIIa_SiIIb [np.float64(4.351296359054557), np.float64(5.358692011265007)]
+setup with  1  ranks,  530  walkers, and  20000  steps
+combined steps  10865000 useful steps  10600000
+kperp_range_wide {"best_fit": {"chi2": 785.4257038044778, "delta_chi2": -5.100341809338715e-06, "whitened_shift_norm": 0.00014888000546275132, "whitened_shift_max": 3.788639726542975e-05}, "posterior_1": {"chi2": 1708.808404911563, "delta_chi2": 0.0016589539211508963, "whitened_shift_norm": 0.0001517926548347371, "whitened_shift_max": 3.897350488935025e-05}, "posterior_2": {"chi2": 1137.966745453971, "delta_chi2": -0.00046297657377181167, "whitened_shift_norm": 0.00014216515875601734, "whitened_shift_max": 3.541911523874397e-05}, "posterior_3": {"chi2": 1108.4234094023573, "delta_chi2": -0.0005965479410861008, "whitened_shift_norm": 0.00015035473166824634, "whitened_shift_max": 3.7712712295495665e-05}, "posterior_4": {"chi2": 1309.096041349329, "delta_chi2": 0.0017235547841210064, "whitened_shift_norm": 0.00014430475458557064, "whitened_shift_max": 3.947913003488068e-05}}
+----------
+Setting emulator forest_mpg_gp
+Done setting emulator
+----------
+----------
+Setting P1Ds
+Setting P1D for DESIY1_QMLE3
+Setting P1D for Karacayli2022
+Done setting P1Ds
+----------
+likelihood setup with 53 free parameters
+53 free parameters
+will not store truth, working with real data
+Loading ICs from /home/jchaves/Proyectos/projects/lya/igmhub/cup1d/data/ics/DESIY1_QMLE3_Karacayli2022_forest_mpg_gp_ic_global.npy
+Setting ICs from global fit
+As 	 2.3157590650919624e-09
+ns 	 0.9390958585309602
+tau_eff_0 	 0.032 	 -0.221 	 0.224 	 None False
+tau_eff_1 	 -0.043 	 -0.221 	 0.224 	 None False
+tau_eff_2 	 -0.121 	 -0.221 	 0.224 	 None False
+tau_eff_3 	 -0.211 	 -0.221 	 0.224 	 None False
+sigT_kms_0 	 1.034 	 0.794 	 1.273 	 None False
+sigT_kms_1 	 1.042 	 0.794 	 1.273 	 None False
+sigT_kms_2 	 1.035 	 0.794 	 1.273 	 None False
+sigT_kms_3 	 1.169 	 0.794 	 1.273 	 None False
+gamma_0 	 1.159 	 0.764 	 1.265 	 None False
+gamma_1 	 1.168 	 0.764 	 1.265 	 None False
+gamma_2 	 1.087 	 0.764 	 1.265 	 None False
+gamma_3 	 1.014 	 0.764 	 1.265 	 None False
+kF_kms_0 	 0.891 	 0.813 	 1.296 	 None False
+kF_kms_1 	 0.828 	 0.813 	 1.296 	 None False
+kF_kms_2 	 1.012 	 0.813 	 1.296 	 None False
+kF_kms_3 	 1.146 	 0.813 	 1.296 	 None False
+f_Lya_SiIII_0 	 0.124 	 0.0 	 0.368 	 None False
+f_Lya_SiIII_1 	 0.138 	 0.0 	 0.368 	 None False
+s_Lya_SiIII_0 	 4.9 	 2 	 7 	 None False
+s_Lya_SiIII_1 	 4.871 	 2 	 7 	 None False
+f_Lya_SiII_0 	 0.157 	 0.0 	 0.368 	 None False
+f_Lya_SiII_1 	 0.117 	 0.0 	 0.368 	 None False
+s_Lya_SiII_0 	 5.6 	 2 	 7 	 None False
+s_Lya_SiII_1 	 4.812 	 2 	 7 	 None False
+f_SiIIa_SiIIb_0 	 1.192 	 0.0 	 4.482 	 None False
+f_SiIIa_SiIIb_1 	 1.642 	 0.0 	 4.482 	 None False
+s_SiIIa_SiIIb_0 	 4.351 	 0 	 7.5 	 None False
+s_SiIIa_SiIIb_1 	 5.359 	 0 	 7.5 	 None False
+f_SiIIa_SiIII_0 	 0.82 	 -1 	 3 	 None False
+f_SiIIa_SiIII_1 	 0.762 	 -1 	 3 	 None False
+f_SiIIb_SiIII_0 	 0.638 	 -1 	 5 	 None False
+f_SiIIb_SiIII_1 	 2.831 	 -1 	 5 	 None False
+HCD_damp1_0 	 0.435 	 0.0 	 0.985 	 None False
+HCD_damp1_1 	 0.402 	 0.0 	 0.985 	 None False
+HCD_damp2_0 	 0.009 	 0.0 	 0.608 	 None False
+HCD_damp2_1 	 0.165 	 0.0 	 0.608 	 None False
+HCD_damp3_0 	 0.109 	 0.0 	 0.608 	 None False
+HCD_damp3_1 	 0.158 	 0.0 	 0.608 	 None False
+HCD_damp4_0 	 0.1 	 0.0 	 0.608 	 None False
+HCD_damp4_1 	 0.009 	 0.0 	 0.608 	 None False
+R_coeff_0 	 0.002 	 -0.1 	 0.1 	 None False
+R_coeff_1 	 0.012 	 -0.1 	 0.1 	 None False
+R_coeff_2 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_3 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_4 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_5 	 0.017 	 -0.1 	 0.1 	 None False
+R_coeff_6 	 0.019 	 -0.1 	 0.1 	 None False
+R_coeff_7 	 0.035 	 -0.1 	 0.1 	 None False
+R_coeff_8 	 0.018 	 -0.1 	 0.1 	 None False
+R_coeff_9 	 0.022 	 -0.1 	 0.1 	 None False
+R_coeff_10 	 0.036 	 -0.1 	 0.1 	 None False
+orig tau_eff [np.float64(0.0), np.float64(0.0), np.float64(0.0), np.float64(0.0)]
+new tau_eff [np.float64(0.03184027310795451), np.float64(-0.042662975527942876), np.float64(-0.1208781601521486), np.float64(-0.21068202224006274)]
+orig sigT_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new sigT_kms [np.float64(1.033526443583953), np.float64(1.0421632885675942), np.float64(1.0346586533102882), np.float64(1.169461546224084)]
+orig gamma [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new gamma [np.float64(1.1593459411950453), np.float64(1.1680155295990757), np.float64(1.0874033646270758), np.float64(1.014145060975657)]
+orig kF_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new kF_kms [np.float64(0.8912904768852843), np.float64(0.8283518825376913), np.float64(1.012092626543619), np.float64(1.1462731410123967)]
+orig HCD_damp1 [np.float64(0.5), np.float64(0.5)]
+new HCD_damp1 [np.float64(0.4346909715913731), np.float64(0.4015404965522218)]
+orig HCD_damp2 [np.float64(0.05), np.float64(0.05)]
+new HCD_damp2 [np.float64(0.009229225203192833), np.float64(0.1652500529209889)]
+orig HCD_damp3 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp3 [np.float64(0.10851977568119864), np.float64(0.15796831714545218)]
+orig HCD_damp4 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp4 [np.float64(0.1002798854496784), np.float64(0.00852380267064483)]
+orig HCD_const [np.float64(0.0)]
+orig f_Lya_SiIII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiIII [np.float64(0.12356000339418757), np.float64(0.13752076078156353)]
+orig s_Lya_SiIII [np.float64(5.0), np.float64(5.0)]
+new s_Lya_SiIII [np.float64(4.899815634467371), np.float64(4.871417152989322)]
+orig f_Lya_SiII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiII [np.float64(0.1573293005370206), np.float64(0.11746378958672345)]
+orig s_Lya_SiII [np.float64(5.5), np.float64(5.5)]
+new s_Lya_SiII [np.float64(5.599742807170481), np.float64(4.812101164714428)]
+orig f_SiIIa_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIa_SiIII [np.float64(0.8196147949244619), np.float64(0.7619102285763661)]
+orig f_SiIIb_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIb_SiIII [np.float64(0.6379751505255493), np.float64(2.8309018777236004)]
+orig f_SiIIa_SiIIb [np.float64(1.2840254166877414), np.float64(1.2840254166877414)]
+new f_SiIIa_SiIIb [np.float64(1.1921423333242371), np.float64(1.642044296811904)]
+orig s_SiIIa_SiIIb [np.float64(4.0), np.float64(4.0)]
+new s_SiIIa_SiIIb [np.float64(4.351296359054557), np.float64(5.358692011265007)]
+setup with  1  ranks,  530  walkers, and  20000  steps
+combined steps  10865000 useful steps  10600000
+n_k_emu_2x {"best_fit": {"chi2": 785.4315646950594, "delta_chi2": 0.005855790239706948, "whitened_shift_norm": 0.0020211427629705948, "whitened_shift_max": 0.0007960170657351773}, "posterior_1": {"chi2": 1708.8139995333995, "delta_chi2": 0.007253575757658837, "whitened_shift_norm": 0.002078164857677155, "whitened_shift_max": 0.0008460689475424665}, "posterior_2": {"chi2": 1137.9719171435129, "delta_chi2": 0.00470871296806763, "whitened_shift_norm": 0.0019444674072026699, "whitened_shift_max": 0.0007654995994581526}, "posterior_3": {"chi2": 1108.4329209150765, "delta_chi2": 0.008914964778114154, "whitened_shift_norm": 0.0020307455654828893, "whitened_shift_max": 0.0007932941150545769}, "posterior_4": {"chi2": 1309.1058218623575, "delta_chi2": 0.011504067812666108, "whitened_shift_norm": 0.0019475161481788796, "whitened_shift_max": 0.0007869806474580798}}
+----------
+Setting emulator forest_mpg_gp
+Done setting emulator
+----------
+----------
+Setting P1Ds
+Setting P1D for DESIY1_QMLE3
+Setting P1D for Karacayli2022
+Done setting P1Ds
+----------
+likelihood setup with 53 free parameters
+53 free parameters
+will not store truth, working with real data
+Loading ICs from /home/jchaves/Proyectos/projects/lya/igmhub/cup1d/data/ics/DESIY1_QMLE3_Karacayli2022_forest_mpg_gp_ic_global.npy
+Setting ICs from global fit
+As 	 2.3157590650919624e-09
+ns 	 0.9390958585309602
+tau_eff_0 	 0.032 	 -0.221 	 0.224 	 None False
+tau_eff_1 	 -0.043 	 -0.221 	 0.224 	 None False
+tau_eff_2 	 -0.121 	 -0.221 	 0.224 	 None False
+tau_eff_3 	 -0.211 	 -0.221 	 0.224 	 None False
+sigT_kms_0 	 1.034 	 0.794 	 1.273 	 None False
+sigT_kms_1 	 1.042 	 0.794 	 1.273 	 None False
+sigT_kms_2 	 1.035 	 0.794 	 1.273 	 None False
+sigT_kms_3 	 1.169 	 0.794 	 1.273 	 None False
+gamma_0 	 1.159 	 0.764 	 1.265 	 None False
+gamma_1 	 1.168 	 0.764 	 1.265 	 None False
+gamma_2 	 1.087 	 0.764 	 1.265 	 None False
+gamma_3 	 1.014 	 0.764 	 1.265 	 None False
+kF_kms_0 	 0.891 	 0.813 	 1.296 	 None False
+kF_kms_1 	 0.828 	 0.813 	 1.296 	 None False
+kF_kms_2 	 1.012 	 0.813 	 1.296 	 None False
+kF_kms_3 	 1.146 	 0.813 	 1.296 	 None False
+f_Lya_SiIII_0 	 0.124 	 0.0 	 0.368 	 None False
+f_Lya_SiIII_1 	 0.138 	 0.0 	 0.368 	 None False
+s_Lya_SiIII_0 	 4.9 	 2 	 7 	 None False
+s_Lya_SiIII_1 	 4.871 	 2 	 7 	 None False
+f_Lya_SiII_0 	 0.157 	 0.0 	 0.368 	 None False
+f_Lya_SiII_1 	 0.117 	 0.0 	 0.368 	 None False
+s_Lya_SiII_0 	 5.6 	 2 	 7 	 None False
+s_Lya_SiII_1 	 4.812 	 2 	 7 	 None False
+f_SiIIa_SiIIb_0 	 1.192 	 0.0 	 4.482 	 None False
+f_SiIIa_SiIIb_1 	 1.642 	 0.0 	 4.482 	 None False
+s_SiIIa_SiIIb_0 	 4.351 	 0 	 7.5 	 None False
+s_SiIIa_SiIIb_1 	 5.359 	 0 	 7.5 	 None False
+f_SiIIa_SiIII_0 	 0.82 	 -1 	 3 	 None False
+f_SiIIa_SiIII_1 	 0.762 	 -1 	 3 	 None False
+f_SiIIb_SiIII_0 	 0.638 	 -1 	 5 	 None False
+f_SiIIb_SiIII_1 	 2.831 	 -1 	 5 	 None False
+HCD_damp1_0 	 0.435 	 0.0 	 0.985 	 None False
+HCD_damp1_1 	 0.402 	 0.0 	 0.985 	 None False
+HCD_damp2_0 	 0.009 	 0.0 	 0.608 	 None False
+HCD_damp2_1 	 0.165 	 0.0 	 0.608 	 None False
+HCD_damp3_0 	 0.109 	 0.0 	 0.608 	 None False
+HCD_damp3_1 	 0.158 	 0.0 	 0.608 	 None False
+HCD_damp4_0 	 0.1 	 0.0 	 0.608 	 None False
+HCD_damp4_1 	 0.009 	 0.0 	 0.608 	 None False
+R_coeff_0 	 0.002 	 -0.1 	 0.1 	 None False
+R_coeff_1 	 0.012 	 -0.1 	 0.1 	 None False
+R_coeff_2 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_3 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_4 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_5 	 0.017 	 -0.1 	 0.1 	 None False
+R_coeff_6 	 0.019 	 -0.1 	 0.1 	 None False
+R_coeff_7 	 0.035 	 -0.1 	 0.1 	 None False
+R_coeff_8 	 0.018 	 -0.1 	 0.1 	 None False
+R_coeff_9 	 0.022 	 -0.1 	 0.1 	 None False
+R_coeff_10 	 0.036 	 -0.1 	 0.1 	 None False
+orig tau_eff [np.float64(0.0), np.float64(0.0), np.float64(0.0), np.float64(0.0)]
+new tau_eff [np.float64(0.03184027310795451), np.float64(-0.042662975527942876), np.float64(-0.1208781601521486), np.float64(-0.21068202224006274)]
+orig sigT_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new sigT_kms [np.float64(1.033526443583953), np.float64(1.0421632885675942), np.float64(1.0346586533102882), np.float64(1.169461546224084)]
+orig gamma [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new gamma [np.float64(1.1593459411950453), np.float64(1.1680155295990757), np.float64(1.0874033646270758), np.float64(1.014145060975657)]
+orig kF_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new kF_kms [np.float64(0.8912904768852843), np.float64(0.8283518825376913), np.float64(1.012092626543619), np.float64(1.1462731410123967)]
+orig HCD_damp1 [np.float64(0.5), np.float64(0.5)]
+new HCD_damp1 [np.float64(0.4346909715913731), np.float64(0.4015404965522218)]
+orig HCD_damp2 [np.float64(0.05), np.float64(0.05)]
+new HCD_damp2 [np.float64(0.009229225203192833), np.float64(0.1652500529209889)]
+orig HCD_damp3 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp3 [np.float64(0.10851977568119864), np.float64(0.15796831714545218)]
+orig HCD_damp4 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp4 [np.float64(0.1002798854496784), np.float64(0.00852380267064483)]
+orig HCD_const [np.float64(0.0)]
+orig f_Lya_SiIII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiIII [np.float64(0.12356000339418757), np.float64(0.13752076078156353)]
+orig s_Lya_SiIII [np.float64(5.0), np.float64(5.0)]
+new s_Lya_SiIII [np.float64(4.899815634467371), np.float64(4.871417152989322)]
+orig f_Lya_SiII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiII [np.float64(0.1573293005370206), np.float64(0.11746378958672345)]
+orig s_Lya_SiII [np.float64(5.5), np.float64(5.5)]
+new s_Lya_SiII [np.float64(5.599742807170481), np.float64(4.812101164714428)]
+orig f_SiIIa_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIa_SiIII [np.float64(0.8196147949244619), np.float64(0.7619102285763661)]
+orig f_SiIIb_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIb_SiIII [np.float64(0.6379751505255493), np.float64(2.8309018777236004)]
+orig f_SiIIa_SiIIb [np.float64(1.2840254166877414), np.float64(1.2840254166877414)]
+new f_SiIIa_SiIIb [np.float64(1.1921423333242371), np.float64(1.642044296811904)]
+orig s_SiIIa_SiIIb [np.float64(4.0), np.float64(4.0)]
+new s_SiIIa_SiIIb [np.float64(4.351296359054557), np.float64(5.358692011265007)]
+setup with  1  ranks,  530  walkers, and  20000  steps
+combined steps  10865000 useful steps  10600000
+k_rebin_factor_2x {"best_fit": {"chi2": 785.4281507957018, "delta_chi2": 0.0024418908820962315, "whitened_shift_norm": 0.006326552175624815, "whitened_shift_max": 0.0016480558428099146}, "posterior_1": {"chi2": 1708.8429258979213, "delta_chi2": 0.03617994027945315, "whitened_shift_norm": 0.00784641653519199, "whitened_shift_max": 0.0020318513096055923}, "posterior_2": {"chi2": 1137.9802374379733, "delta_chi2": 0.013029007428485784, "whitened_shift_norm": 0.006159392516615162, "whitened_shift_max": 0.001791740301475997}, "posterior_3": {"chi2": 1108.455828935396, "delta_chi2": 0.03182298509773318, "whitened_shift_norm": 0.007090457915336342, "whitened_shift_max": 0.0019594869502252976}, "posterior_4": {"chi2": 1309.0572928662182, "delta_chi2": -0.037024928326673034, "whitened_shift_norm": 0.005715787640645251, "whitened_shift_max": 0.001444857720026338}}
+=== emcee
+----------
+Setting emulator forest_mpg_gp
+Done setting emulator
+----------
+----------
+Setting P1Ds
+Setting P1D for DESIY1_QMLE3
+Setting P1D for Karacayli2022
+Done setting P1Ds
+----------
+likelihood setup with 53 free parameters
+53 free parameters
+will not store truth, working with real data
+Loading ICs from /home/jchaves/Proyectos/projects/lya/igmhub/cup1d/data/ics/DESIY1_QMLE3_Karacayli2022_forest_mpg_gp_ic_global.npy
+Setting ICs from global fit
+As 	 2.3157590650919624e-09
+ns 	 0.9390958585309602
+tau_eff_0 	 0.032 	 -0.221 	 0.224 	 None False
+tau_eff_1 	 -0.043 	 -0.221 	 0.224 	 None False
+tau_eff_2 	 -0.121 	 -0.221 	 0.224 	 None False
+tau_eff_3 	 -0.211 	 -0.221 	 0.224 	 None False
+sigT_kms_0 	 1.034 	 0.794 	 1.273 	 None False
+sigT_kms_1 	 1.042 	 0.794 	 1.273 	 None False
+sigT_kms_2 	 1.035 	 0.794 	 1.273 	 None False
+sigT_kms_3 	 1.169 	 0.794 	 1.273 	 None False
+gamma_0 	 1.159 	 0.764 	 1.265 	 None False
+gamma_1 	 1.168 	 0.764 	 1.265 	 None False
+gamma_2 	 1.087 	 0.764 	 1.265 	 None False
+gamma_3 	 1.014 	 0.764 	 1.265 	 None False
+kF_kms_0 	 0.891 	 0.813 	 1.296 	 None False
+kF_kms_1 	 0.828 	 0.813 	 1.296 	 None False
+kF_kms_2 	 1.012 	 0.813 	 1.296 	 None False
+kF_kms_3 	 1.146 	 0.813 	 1.296 	 None False
+f_Lya_SiIII_0 	 0.124 	 0.0 	 0.368 	 None False
+f_Lya_SiIII_1 	 0.138 	 0.0 	 0.368 	 None False
+s_Lya_SiIII_0 	 4.9 	 2 	 7 	 None False
+s_Lya_SiIII_1 	 4.871 	 2 	 7 	 None False
+f_Lya_SiII_0 	 0.157 	 0.0 	 0.368 	 None False
+f_Lya_SiII_1 	 0.117 	 0.0 	 0.368 	 None False
+s_Lya_SiII_0 	 5.6 	 2 	 7 	 None False
+s_Lya_SiII_1 	 4.812 	 2 	 7 	 None False
+f_SiIIa_SiIIb_0 	 1.192 	 0.0 	 4.482 	 None False
+f_SiIIa_SiIIb_1 	 1.642 	 0.0 	 4.482 	 None False
+s_SiIIa_SiIIb_0 	 4.351 	 0 	 7.5 	 None False
+s_SiIIa_SiIIb_1 	 5.359 	 0 	 7.5 	 None False
+f_SiIIa_SiIII_0 	 0.82 	 -1 	 3 	 None False
+f_SiIIa_SiIII_1 	 0.762 	 -1 	 3 	 None False
+f_SiIIb_SiIII_0 	 0.638 	 -1 	 5 	 None False
+f_SiIIb_SiIII_1 	 2.831 	 -1 	 5 	 None False
+HCD_damp1_0 	 0.435 	 0.0 	 0.985 	 None False
+HCD_damp1_1 	 0.402 	 0.0 	 0.985 	 None False
+HCD_damp2_0 	 0.009 	 0.0 	 0.608 	 None False
+HCD_damp2_1 	 0.165 	 0.0 	 0.608 	 None False
+HCD_damp3_0 	 0.109 	 0.0 	 0.608 	 None False
+HCD_damp3_1 	 0.158 	 0.0 	 0.608 	 None False
+HCD_damp4_0 	 0.1 	 0.0 	 0.608 	 None False
+HCD_damp4_1 	 0.009 	 0.0 	 0.608 	 None False
+R_coeff_0 	 0.002 	 -0.1 	 0.1 	 None False
+R_coeff_1 	 0.012 	 -0.1 	 0.1 	 None False
+R_coeff_2 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_3 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_4 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_5 	 0.017 	 -0.1 	 0.1 	 None False
+R_coeff_6 	 0.019 	 -0.1 	 0.1 	 None False
+R_coeff_7 	 0.035 	 -0.1 	 0.1 	 None False
+R_coeff_8 	 0.018 	 -0.1 	 0.1 	 None False
+R_coeff_9 	 0.022 	 -0.1 	 0.1 	 None False
+R_coeff_10 	 0.036 	 -0.1 	 0.1 	 None False
+orig tau_eff [np.float64(0.0), np.float64(0.0), np.float64(0.0), np.float64(0.0)]
+new tau_eff [np.float64(0.03184027310795451), np.float64(-0.042662975527942876), np.float64(-0.1208781601521486), np.float64(-0.21068202224006274)]
+orig sigT_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new sigT_kms [np.float64(1.033526443583953), np.float64(1.0421632885675942), np.float64(1.0346586533102882), np.float64(1.169461546224084)]
+orig gamma [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new gamma [np.float64(1.1593459411950453), np.float64(1.1680155295990757), np.float64(1.0874033646270758), np.float64(1.014145060975657)]
+orig kF_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new kF_kms [np.float64(0.8912904768852843), np.float64(0.8283518825376913), np.float64(1.012092626543619), np.float64(1.1462731410123967)]
+orig HCD_damp1 [np.float64(0.5), np.float64(0.5)]
+new HCD_damp1 [np.float64(0.4346909715913731), np.float64(0.4015404965522218)]
+orig HCD_damp2 [np.float64(0.05), np.float64(0.05)]
+new HCD_damp2 [np.float64(0.009229225203192833), np.float64(0.1652500529209889)]
+orig HCD_damp3 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp3 [np.float64(0.10851977568119864), np.float64(0.15796831714545218)]
+orig HCD_damp4 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp4 [np.float64(0.1002798854496784), np.float64(0.00852380267064483)]
+orig HCD_const [np.float64(0.0)]
+orig f_Lya_SiIII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiIII [np.float64(0.12356000339418757), np.float64(0.13752076078156353)]
+orig s_Lya_SiIII [np.float64(5.0), np.float64(5.0)]
+new s_Lya_SiIII [np.float64(4.899815634467371), np.float64(4.871417152989322)]
+orig f_Lya_SiII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiII [np.float64(0.1573293005370206), np.float64(0.11746378958672345)]
+orig s_Lya_SiII [np.float64(5.5), np.float64(5.5)]
+new s_Lya_SiII [np.float64(5.599742807170481), np.float64(4.812101164714428)]
+orig f_SiIIa_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIa_SiIII [np.float64(0.8196147949244619), np.float64(0.7619102285763661)]
+orig f_SiIIb_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIb_SiIII [np.float64(0.6379751505255493), np.float64(2.8309018777236004)]
+orig f_SiIIa_SiIIb [np.float64(1.2840254166877414), np.float64(1.2840254166877414)]
+new f_SiIIa_SiIIb [np.float64(1.1921423333242371), np.float64(1.642044296811904)]
+orig s_SiIIa_SiIIb [np.float64(4.0), np.float64(4.0)]
+new s_SiIIa_SiIIb [np.float64(4.351296359054557), np.float64(5.358692011265007)]
+setup with  1  ranks,  530  walkers, and  20000  steps
+combined steps  10865000 useful steps  10600000
+initial spread capped at 0.05 (unit cube) for 34 parameters: As, ns, tau_eff_0, tau_eff_1, tau_eff_2, tau_eff_3, sigT_kms_0, sigT_kms_1, sigT_kms_2, sigT_kms_3, gamma_0, gamma_1, gamma_2, gamma_3, kF_kms_0, kF_kms_1, kF_kms_2, kF_kms_3, f_Lya_SiII_1, s_Lya_SiII_1, f_SiIIa_SiIIb_1, s_SiIIa_SiIIb_1, f_SiIIa_SiIII_0, f_SiIIa_SiIII_1, f_SiIIb_SiIII_1, HCD_damp1_0, HCD_damp1_1, HCD_damp2_0, HCD_damp2_1, HCD_damp3_0, HCD_damp3_1, HCD_damp4_0, HCD_damp4_1, R_coeff_10
+set 108 walkers around the initial point (1.0 x the Gauss-Newton covariance)
+initial walkers within the 68% region of the posterior: ln P > -421.3 (best fit -392.7)
+replaced 108 rejected initial walkers: 30 rounds of new draws, then 11 halving rounds towards the best fit
+jax 10.818876690987963
+numpy 349.4204330339853

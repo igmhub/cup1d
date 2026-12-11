@@ -3,6 +3,21 @@
 Short, dated notes on what was tried, what was measured and what was decided,
 so that the same questions are not reopened. Newest first.
 
+## 2026-12-11 — JAX backend: same likelihood, faster minimizer and emcee; NUTS fails on DR1+hires at the hull
+
+The compiled DR1+hires `forest_mpg_gp` likelihood (`numerical_backend: jax`, plan
+`scripts/validation/jax/`, T0–T10) agrees with NumPy to |Δ ln P| < 2e-9 (data, mpg_central mock),
+with identical support decisions. Measured on 14 CPU cores:
+
+- **Speed:** a value costs 4.7 ms (NumPy 70 ms), a value plus gradient 12 ms, a residual Jacobian 97 ms, and a batch of 512 points 0.86 ms per point.
+- **Least squares with exact Jacobians:** reaches the same minimum from 3 starts (chi2 785.32–785.49), 5–16× faster end to end. Nelder–Mead now dominates the run.
+- **emcee:** JAX and NumPy give bit-identical chains from the same seed and walkers; JAX is 32× faster (108 walkers: 10.8 s against 349 s for 60 steps).
+- **NUTS on the DR1+hires baseline fails:**
+  - 1997 of 2000 transitions are divergent, R-hat is 1.61 and ESS is 7.
+  - The posterior lies against the training-hull wall (`hull_reject: true`): the edge is a median 0.33σ away along random posterior directions. Every trajectory hits the `-inf` wall.
+  - Use emcee there; changing the support (soft hull, wider margin) would be a separate decision.
+- **Quadrature and grids:** doubling the k–mu Gauss–Legendre nodes, widening k_perp, doubling n_k_emu or doubling the rebin factor moves chi2 by at most 0.04. The quadrature is converged for DR1+hires.
+
 ## 2026-12-10 — The Nyx IC correction biases Nyx mocks: not applied any more
 
 nyx_central, DR1, production setup (DR1 contaminants, cosmic variance), minimizers:
