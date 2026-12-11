@@ -159,7 +159,7 @@ def prepare_forward_model(like, backend: Backend):
     return PreparedForwardModel(tuple(like.free_params), primordial, observation, projection)
 
 
-def build_forward_model(prepared: PreparedForwardModel, backend: Backend):
+def build_forward_model(prepared: PreparedForwardModel, backend: Backend, safe_inputs=None):
     """Bind the pure forward model ``theta -> stages``.
 
     ``theta`` is ``(n_batch, n_free)`` (or one point, ``(n_free,)``, treated
@@ -169,7 +169,15 @@ def build_forward_model(prepared: PreparedForwardModel, backend: Backend):
     (``(n_batch,)``: every projected row finite and positive), ``fine``
     (per data set, one ``(n_batch, n_k_fine)`` row per redshift after the
     observation model), ``binned`` (per data set, rows on the data bins) and
-    ``blob`` (``Delta2_star``, ``n_star``).
+    ``blob`` (``Delta2_star``, ``n_star``) and ``inputs_admissible``
+    (``(n_batch,)``: every input finite, ``0 < mF < 1`` and ``Delta2_p``,
+    ``gamma``, ``sigT_Mpc``, ``kF_Mpc`` positive, as
+    :func:`cup1d.theory.emulator_inputs.admissible_inputs`).
+
+    ``safe_inputs`` (one ``(n_z,)`` array per GP input) replaces the inputs
+    of inadmissible rows before the GP and the projection, so such rows
+    stay finite and cannot inject NaN into derivatives of other rows; their
+    outputs are meaningless and must be masked by the caller.
     """
     xp = backend.xp
     proj = prepared.projection
@@ -210,7 +218,18 @@ def build_forward_model(prepared: PreparedForwardModel, backend: Backend):
     def forward(theta, return_p3d=False):
         theta = xp.atleast_2d(xp.asarray(theta))
         inputs, star = emulator_inputs(theta)
-        arinyo, p3d, p1d_Mpc = projected(theta, inputs)
+        admissible = xp.ones(theta.shape[0], dtype=bool)
+        for name in GP_INPUTS:
+            good = xp.isfinite(inputs[name])
+            if name == "mF":
+                good = good & (inputs[name] > 0) & (inputs[name] < 1)
+            elif name != "n_p":
+                good = good & (inputs[name] > 0)
+            admissible = admissible & xp.all(good, axis=-1)
+        gp_inputs = inputs if safe_inputs is None else {
+            name: xp.where(admissible[:, None], inputs[name], safe_inputs[name][None, :])
+            for name in GP_INPUTS}
+        arinyo, p3d, p1d_Mpc = projected(theta, gp_inputs)
         p1d_kms = p1d_Mpc * proj.M[None, :, None]
         good = xp.isfinite(p1d_kms) & (p1d_kms > 0)
         p1d_valid = xp.all(good, axis=(1, 2))
@@ -218,9 +237,9 @@ def build_forward_model(prepared: PreparedForwardModel, backend: Backend):
         lead = proj.data_keys[0]
         fine_lya = [xp.exp(xp.log(safe[:, iu, :]) @ proj.interpolation[iz].T)
                     for iz, iu in enumerate(proj.group_slices[lead])]
-        fine = observe(theta, fine_lya, inputs["mF"])
+        fine = observe(theta, fine_lya, gp_inputs["mF"])
         binned = {key: [row @ w.T for row, w in zip(fine[key], proj.rebin[key])] for key in proj.data_keys}
-        out = {"emulator_inputs": inputs, "arinyo": arinyo, "P1D_Mpc": p1d_Mpc,
+        out = {"emulator_inputs": inputs, "inputs_admissible": admissible, "arinyo": arinyo, "P1D_Mpc": p1d_Mpc,
                "p1d_valid": p1d_valid, "fine_lya": fine_lya, "fine": fine, "binned": binned,
                "blob": {"Delta2_star": star["Delta2_star"], "n_star": star["n_star"]}}
         if return_p3d:

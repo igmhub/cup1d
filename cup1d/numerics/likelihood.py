@@ -1,0 +1,227 @@
+"""Complete prepared DR1+hires log density (NumPy or JAX).
+
+One pure function from the ordered physical free parameters (or unit-cube
+coordinates) to the log likelihood, log prior, support and blobs of the
+native :class:`cup1d.likelihood.likelihood.Likelihood`:
+
+- forward model of :mod:`cup1d.numerics.projection` (T2--T5);
+- residual ``data - model`` concatenated over ``like.joint_keys`` in the
+  likelihood's data order, with the prepared joint inverse covariance
+  (``covariance_method: inverse``; ``include_logdet: false``). A Cholesky
+  whitening of the same joint covariance is prepared as an independent
+  check (:func:`build_log_density`, ``whitened_residual``);
+- support without row filtering: flat bounds, finite physical emulator
+  inputs, the training hull as fixed half-plane inequalities at every
+  redshift (``hull_reject: true``), finite positive projected P1D and a
+  finite chi2;
+- ``log_density`` (strict: ``-inf`` outside the support, unfloored inside)
+  for gradient-based samplers, and ``legacy_log_posterior`` (the
+  ``min_log_like`` floor of ``Likelihood.log_prob_and_blobs_batch``).
+
+Hull counters, blinding, dictionaries and the legacy tuple outputs stay
+outside the compiled function.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from .backend import Backend
+from .projection import GP_INPUTS, build_forward_model, prepare_forward_model
+
+
+def _frozen(values, backend):
+    if backend.name == "jax":
+        return backend.xp.asarray(values)
+    array = np.array(values, dtype=np.float64, copy=True)
+    array.setflags(write=False)
+    return array
+
+
+@dataclass(frozen=True)
+class PreparedLikelihood:
+    """Data vector, covariance, priors and support of the baseline."""
+
+    names: tuple[str, ...]
+    lower: object
+    upper: object
+    gauss_mean: object
+    gauss_sigma: object
+    data_keys: tuple[str, ...]
+    data: object
+    inverse_cov: object
+    cholesky: object
+    hull_matrix: object
+    hull_offset: object
+    hull_tol: float
+    hull_reject: bool
+    min_log_like: float
+    safe_inputs: dict
+    forward: object
+
+
+def prepare_likelihood(like, backend: Backend):
+    """Freeze the full baseline log density of a built ``Likelihood``."""
+    theory = like.theory
+    if like.covariance_method != "inverse":
+        raise ValueError("the prepared likelihood reproduces covariance_method: inverse")
+    if like.include_logdet:
+        raise ValueError("the prepared likelihood reproduces include_logdet: false")
+    if like.marg_names:
+        raise ValueError("analytic marginalization is not supported")
+    if theory.star_priors is not None:
+        raise ValueError("star priors are not supported")
+    joint = tuple(getattr(like, "joint_keys", None) or ())
+    if not joint or set(joint) != set(like.Rebin_data.zs):
+        raise ValueError("the prepared likelihood expects one joint covariance over every data set")
+    names = tuple(like.free_params)
+    lower = np.array([like.free_params[n]["min_value"] for n in names], dtype=float)
+    upper = np.array([like.free_params[n]["max_value"] for n in names], dtype=float)
+    if like.Gauss_priors is None:
+        gauss_mean = gauss_sigma = None
+    else:
+        gauss_mean = np.asarray(like.Gauss_priors_mean, dtype=float)
+        gauss_sigma = np.asarray(like.Gauss_priors, dtype=float)
+    data = np.concatenate([np.asarray(like.data[key].full_P1D_kms, dtype=float) for key in joint])
+    inverse = np.asarray(like.joint_icov_P1D_kms, dtype=float)
+    # independent check: Cholesky factor of the joint covariance itself
+    # (lower triangle, as cho_factor(lower=True) in the NumPy likelihood)
+    cholesky = np.linalg.cholesky(np.asarray(like.joint_cov_P1D_kms, dtype=float))
+
+    # hull: every pairwise projection as rows of one (n_faces, n_inputs) matrix
+    domain = theory.training_domain
+    use_hull = bool(theory.use_hull)
+    params = list(domain.hull.params) if use_hull else list(GP_INPUTS)
+    if use_hull and params != list(GP_INPUTS):
+        raise ValueError(f"unexpected hull inputs {params}")
+    rows, offsets = [], []
+    if use_hull:
+        for projection in domain.hull.hulls:
+            for (a0, a1), b in zip(projection.eq, projection.equations[:, -1]):
+                row = np.zeros(len(params))
+                row[projection.dim0], row[projection.dim1] = a0, a1
+                rows.append(row)
+                offsets.append(b)
+        tol = float(domain.hull.tol)
+        reject = bool(domain.reject)
+    else:
+        rows, offsets, tol, reject = [np.zeros(len(params))], [-1.0], 0.0, False
+
+    forward_prepared = prepare_forward_model(like, backend)
+    # safe GP inputs for rejected rows: those of the stored parameter values
+    numpy_backend = Backend("numpy", np)
+    numpy_forward = build_forward_model(prepare_forward_model(like, numpy_backend), numpy_backend)
+    theta0 = np.array([like.free_params[n]["value"] for n in names], dtype=float)
+    inputs0 = numpy_forward(theta0)["emulator_inputs"]
+    safe = {name: _frozen(np.asarray(inputs0[name])[0], backend) for name in GP_INPUTS}
+
+    return PreparedLikelihood(
+        names, _frozen(lower, backend), _frozen(upper, backend),
+        None if gauss_mean is None else _frozen(gauss_mean, backend),
+        None if gauss_sigma is None else _frozen(gauss_sigma, backend),
+        joint, _frozen(data, backend), _frozen(inverse, backend), _frozen(cholesky, backend),
+        _frozen(np.array(rows), backend), _frozen(np.array(offsets), backend), tol, reject,
+        float(like.min_log_like), safe, forward_prepared,
+    )
+
+
+def build_log_density(prepared: PreparedLikelihood, backend: Backend):
+    """Bind the pure log density and its diagnostics.
+
+    Returns
+    -------
+    evaluate : callable
+        ``theta -> dict`` for physical ``theta`` ``(n_batch, n_free)`` or
+        ``(n_free,)`` (batch of one): ``chi2``, ``log_like``, ``log_prior``,
+        ``support`` and its parts (``in_bounds``, ``inputs_admissible``,
+        ``in_hull``, ``p1d_valid``, ``finite``), ``log_density`` (strict),
+        ``legacy_log_posterior`` (floored), ``residual``,
+        ``whitened_residual`` (``L^-1 r`` from the Cholesky factor, so
+        ``sum w**2`` is an independent chi2), ``blob`` (star parameters of
+        every row) and ``legacy_blob`` (NaN outside the flat bounds, as the
+        NumPy batch posterior).
+    cube_to_physical : callable
+        ``u -> lower + (upper - lower) u``.
+    """
+    xp = backend.xp
+    forward = build_forward_model(prepared.forward, backend, safe_inputs=prepared.safe_inputs)
+    width = prepared.upper - prepared.lower
+
+    def cube_to_physical(u):
+        return prepared.lower + width * xp.asarray(u)
+
+    def evaluate(theta):
+        theta = xp.atleast_2d(xp.asarray(theta))
+        in_bounds = xp.all((theta >= prepared.lower) & (theta <= prepared.upper), axis=-1)
+        out = forward(theta)
+        inputs = out["emulator_inputs"]
+        admissible = out["inputs_admissible"]
+        points = xp.stack([xp.where(xp.isfinite(inputs[name]), inputs[name], 0.0)
+                           for name in GP_INPUTS], axis=-1)  # (n, n_z, 6)
+        faces = points @ prepared.hull_matrix.T + prepared.hull_offset
+        inside = xp.all(faces <= prepared.hull_tol, axis=(1, 2))
+        in_hull = inside if prepared.hull_reject else xp.ones_like(inside)
+        model = xp.concatenate([xp.concatenate(out["binned"][key], axis=1)
+                                for key in prepared.data_keys], axis=1)
+        residual = prepared.data[None, :] - model
+        chi2 = xp.sum((residual @ prepared.inverse_cov) * residual, axis=1)
+        log_like = -0.5 * chi2
+        if prepared.gauss_mean is None:
+            log_prior = xp.zeros_like(chi2)
+        else:
+            log_prior = -xp.sum((prepared.gauss_mean - theta) ** 2 / (2 * prepared.gauss_sigma**2), axis=1)
+        finite = xp.isfinite(chi2)
+        support = in_bounds & admissible & in_hull & out["p1d_valid"] & finite
+        safe_like = xp.where(support, log_like, 0.0)
+        log_density = xp.where(support, safe_like + log_prior, -xp.inf)
+        legacy = xp.where(support, xp.maximum(safe_like, prepared.min_log_like) + log_prior,
+                          prepared.min_log_like)
+        whitened = _solve_lower(prepared.cholesky, residual, xp)
+        return {
+            "chi2": chi2, "log_like": log_like, "log_prior": log_prior,
+            "log_density": log_density, "legacy_log_posterior": legacy,
+            "support": support, "in_bounds": in_bounds, "inputs_admissible": admissible,
+            "in_hull": inside, "p1d_valid": out["p1d_valid"], "finite": finite,
+            "residual": residual, "whitened_residual": whitened, "blob": out["blob"],
+            # Likelihood.log_prob_and_blobs_batch: NaN placeholders out of bounds
+            "legacy_blob": {name: xp.where(in_bounds, value, xp.nan) for name, value in out["blob"].items()},
+            "binned": out["binned"], "emulator_inputs": inputs,
+        }
+
+    return evaluate, cube_to_physical
+
+
+def _solve_lower(lower, residual, xp):
+    """Rows of ``L^-1 r`` for the lower Cholesky factor ``L``."""
+    if xp is np:
+        from scipy.linalg import solve_triangular
+
+        return solve_triangular(lower, residual.T, lower=True, check_finite=False).T
+    from jax.scipy.linalg import solve_triangular
+
+    return solve_triangular(lower, residual.T, lower=True).T
+
+
+def build_scalar_functions(prepared: PreparedLikelihood, backend: Backend):
+    """Scalar strict densities for samplers and optimizers.
+
+    Returns ``(log_density_physical, log_density_cube, residual_whitened)``:
+    the strict log density of one physical point, of one unit-cube point and
+    the covariance-whitened residual ``L^-1 (data - model)`` of one physical
+    point (``chi2 = sum r**2``; the least-squares residual of the NumPy
+    minimizer uses the same chi2).
+    """
+    evaluate, cube_to_physical = build_log_density(prepared, backend)
+
+    def log_density_physical(theta):
+        return evaluate(theta)["log_density"][0]
+
+    def log_density_cube(u):
+        return evaluate(cube_to_physical(u))["log_density"][0]
+
+    def whitened_residual(theta):
+        return evaluate(theta)["whitened_residual"][0]
+
+    return log_density_physical, log_density_cube, whitened_residual

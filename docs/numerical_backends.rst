@@ -68,3 +68,17 @@ array to emulator inputs, Arinyo coefficients, projected P1D, a per-point
 ``p1d_valid`` flag, fine and binned P1D per data set and the star blobs.
 ForestFlow's ``arinyo_nonlinear_correction``, ``arinyo_p3d_terms`` and
 ``P1DIntegratorKMu.integrate(..., xp)`` are the shared kernels.
+
+T6 adds ``cup1d.numerics.likelihood``. ``prepare_likelihood(like, backend)``
+freezes the flat bounds, optional Gaussian priors, the data vector and joint
+inverse covariance in ``like.joint_keys`` order (with the Cholesky factor of
+the joint covariance for an independent chi2), the training hull as one
+matrix of half-plane rows (every pairwise projection, ``hull.tol``) and safe
+GP inputs for rejected rows. ``build_log_density`` returns a pure function of
+physical parameters giving ``chi2``, ``log_like``, ``log_prior``, the support
+and its parts, a strict ``log_density`` (``-inf`` outside the support) and
+the ``legacy_log_posterior`` with the ``min_log_like`` floor of
+``Likelihood.log_prob_and_blobs_batch`` (and ``legacy_blob``: NaN outside the
+flat bounds). Hull counters remain a host-side NumPy feature.
+``build_scalar_functions`` gives scalar physical/cube densities and the
+whitened residual for optimizers and samplers.
