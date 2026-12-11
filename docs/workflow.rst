@@ -92,7 +92,10 @@ complete resolved configuration (``Args.to_config()``), which
 ``Analysis.run_minimizer`` runs bounded trust-region least squares on the
 whitened residuals (``minimizer.method: least_squares``, the default) followed
 by Nelder--Mead with restarts
-(:func:`cup1d.inference.minimize.nelder_mead_restarts`) as a check. A starting point rejected by the training hull or the star priors is
+(:func:`cup1d.inference.minimize.nelder_mead_restarts`) as a check. With
+``numerical_backend: jax``, ``minimizer.method: lbfgsb`` replaces least
+squares by bounded L-BFGS-B with exact gradients (slower and worse on the
+baseline; see ``docs/numerical_backends.rst``). A starting point rejected by the training hull or the star priors is
 first moved to the closest accepted point
 (:meth:`cup1d.inference.fitter.Fitter.admissible_start`).
 

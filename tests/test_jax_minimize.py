@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from cup1d import Analysis, Args
-from cup1d.inference.minimize import least_squares_minimize
+from cup1d.inference.minimize import lbfgsb_minimize, least_squares_minimize
 from cup1d.numerics.minimize import CompiledResiduals, gauss_newton_hessian
 
 REFERENCE = Path(__file__).parents[1] / "scripts/validation/jax/t0_reference.json"
@@ -105,3 +105,30 @@ def test_gauss_newton_against_finite_differences(baseline):
         assert np.max(np.abs(j[:, family])) <= 1e-12 * np.max(np.abs(j))
     joint = gauss_newton_hessian(fitter, compiled, joint=True)
     assert np.all(np.isfinite(joint))
+
+
+def test_lbfgsb_gradient_and_short_run(baseline):
+    jax, analysis, compiled = baseline
+    fitter = analysis.fitter
+    manifest = json.loads(REFERENCE.read_text())
+    u = np.asarray(manifest["reference_points"][0]["cube"])
+    r, jac = compiled.residuals(u), compiled.jacobian(u)
+    value, grad = compiled.cost_and_gradient(u)
+    assert np.isclose(value, 0.5 * np.sum(r**2), rtol=1e-12)
+    # reverse-mode gradient = J^T r from the forward-mode Jacobian
+    np.testing.assert_allclose(grad, jac.T @ r, rtol=1e-8, atol=1e-8 * np.abs(grad).max())
+    index = np.arange(5, 15)
+    value_sub, grad_sub = compiled.cost_and_gradient(u[index], base=u, index=index)
+    assert np.isclose(value_sub, value) and np.allclose(grad_sub, grad[index])
+    for point in manifest["reference_points"]:
+        if compiled.residuals(np.asarray(point["cube"])) is None:
+            assert compiled.cost_and_gradient(np.asarray(point["cube"])) == (None, None), point["name"]
+    start = np.clip(u + np.random.default_rng(7).normal(scale=0.01, size=len(u)), 0, 1)
+    r0 = compiled.residuals(start)
+    result = lbfgsb_minimize(compiled.cost_and_gradient, start, compiled.n_residuals, maxiter=30,
+                             log=lambda *a: None)
+    assert np.all((result.x >= 0) & (result.x <= 1))
+    final = compiled.residuals(result.x)
+    assert final is not None and np.sum(final**2) < np.sum(r0**2)
+    assert np.isclose(2 * result.fun, np.sum(final**2))
+    assert np.isclose(fitter.get_chi2(result.x), np.sum(final**2), rtol=1e-9)

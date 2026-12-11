@@ -14,8 +14,10 @@ INFERENCE_DEFAULTS = {
     "minimizer": {"neval": 1000, "chi2_tol": 0.1, "xatol": 1e-6, "max_restarts": None,
                   "n_bisect": 20,
                   # "least_squares" (trust region on the whitened residuals, then the Nelder-Mead
-                  # check below) or "nelder_mead"
+                  # check below), "lbfgsb" (JAX backend only: bounded L-BFGS-B with exact
+                  # gradients, then the same check) or "nelder_mead"
                   "method": "least_squares", "lsq_max_nfev": 200, "lsq_diff_step": 1e-3,
+                  "lbfgsb_maxiter": 2000,
                   "check_nelder_mead": True},
     "errors": {"method": "gauss_newton", "step": 1e-4, "flat_prior_curvature": True},
     "mcmc": {"init_scale": 1.0, "init_rms": 0.01, "init_max_sigma": 0.05, "init_region_prob": 0.68, "converged_steps_over_tau": 50,
@@ -193,3 +195,49 @@ def least_squares_minimize(residuals, x0, n_residuals, max_nfev=200, diff_step=1
         f"({source} Jacobian, {res.njev} Jacobians; {res.message})")
     return res
 
+
+
+def lbfgsb_minimize(cost_and_gradient, x0, n_residuals, maxiter=2000, log=print):
+    """Bounded L-BFGS-B in unit-cube coordinates with exact gradients.
+
+    Parameters
+    ----------
+    cost_and_gradient : callable
+        ``cost_and_gradient(x)`` -> ``(0.5 * sum(r**2), gradient)``, or
+        ``(None, None)`` for a rejected point (bounds, star priors, training
+        hull). A rejected point gets the least-squares wall cost
+        (``0.5 * n_residuals * 1e6``) and a zero gradient, so the line search
+        backtracks from it.
+    x0 : ndarray
+        Start, in ``[0, 1]``.
+    n_residuals : int
+        Length of the residual vector (for the wall).
+    maxiter : int, default=2000
+        L-BFGS-B iterations (``maxfun`` is twice this).
+
+    Returns
+    -------
+    scipy.optimize.OptimizeResult
+        ``fun`` is the cost (``2 * fun`` is -2 ln P up to a constant), with
+        ``ncalls`` (cost-and-gradient evaluations) and ``nwall`` (rejected
+        points among them) added.
+    """
+    wall = 0.5 * int(n_residuals) * 1e6
+    calls = [0, 0]
+
+    def fun(x):
+        calls[0] += 1
+        value, grad = cost_and_gradient(x)
+        if value is None:
+            calls[1] += 1
+            return wall, np.zeros_like(x)
+        return value, grad
+
+    res = minimize(fun, np.clip(np.asarray(x0, dtype=float), 0.0, 1.0), jac=True, method="L-BFGS-B",
+                   bounds=((0.0, 1.0),) * len(x0),
+                   options={"maxiter": int(maxiter), "maxfun": 2 * int(maxiter), "ftol": 1e-12,
+                            "gtol": 1e-6, "maxcor": 20})
+    res.ncalls, res.nwall = calls
+    log(f"L-BFGS-B: -2 ln P {2 * res.fun:.4f} after {res.nit} iterations, {res.ncalls} gradient calls "
+        f"({res.nwall} rejected; {res.message})")
+    return res

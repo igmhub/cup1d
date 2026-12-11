@@ -1,0 +1,302 @@
+----------
+Setting emulator forest_mpg_gp
+Done setting emulator
+----------
+----------
+Setting P1Ds
+Setting P1D for DESIY1_QMLE3
+Setting P1D for Karacayli2022
+Done setting P1Ds
+----------
+/home/jchaves/Proyectos/projects/lya/igmhub/cup1d/cup1d/emulator/factory.py:383: UserWarning: the evaluation grid around the last data bins reaches above the training range of the emulator forest_mpg_gp (kmax = 6.0/Mpc): it extrapolates a little there before the rebinning onto the data bins (the data themselves are inside; reduce k_rebin_margin or kmax_ikms to avoid it): DESIY1_QMLE3 z=3.80: grid k = 6.046/Mpc (data k = 3.185/Mpc); DESIY1_QMLE3 z=4.00: grid k = 6.164/Mpc (data k = 3.323/Mpc); DESIY1_QMLE3 z=4.20: grid k = 6.280/Mpc (data k = 3.545/Mpc); Karacayli2022 z=3.80: grid k = 6.046/Mpc (data k = 5.228/Mpc); Karacayli2022 z=4.00: grid k = 6.164/Mpc (data k = 5.330/Mpc); Karacayli2022 z=4.20: grid k = 6.280/Mpc (data k = 5.431/Mpc) (shown once; further occurrences silenced)
+  warn_once(
+likelihood setup with 53 free parameters
+53 free parameters
+will not store truth, working with real data
+Loading ICs from /home/jchaves/Proyectos/projects/lya/igmhub/cup1d/data/ics/DESIY1_QMLE3_Karacayli2022_forest_mpg_gp_ic_global.npy
+Setting ICs from global fit
+As 	 2.3157590650919624e-09
+ns 	 0.9390958585309602
+tau_eff_0 	 0.032 	 -0.221 	 0.224 	 None False
+tau_eff_1 	 -0.043 	 -0.221 	 0.224 	 None False
+tau_eff_2 	 -0.121 	 -0.221 	 0.224 	 None False
+tau_eff_3 	 -0.211 	 -0.221 	 0.224 	 None False
+sigT_kms_0 	 1.034 	 0.794 	 1.273 	 None False
+sigT_kms_1 	 1.042 	 0.794 	 1.273 	 None False
+sigT_kms_2 	 1.035 	 0.794 	 1.273 	 None False
+sigT_kms_3 	 1.169 	 0.794 	 1.273 	 None False
+gamma_0 	 1.159 	 0.764 	 1.265 	 None False
+gamma_1 	 1.168 	 0.764 	 1.265 	 None False
+gamma_2 	 1.087 	 0.764 	 1.265 	 None False
+gamma_3 	 1.014 	 0.764 	 1.265 	 None False
+kF_kms_0 	 0.891 	 0.813 	 1.296 	 None False
+kF_kms_1 	 0.828 	 0.813 	 1.296 	 None False
+kF_kms_2 	 1.012 	 0.813 	 1.296 	 None False
+kF_kms_3 	 1.146 	 0.813 	 1.296 	 None False
+f_Lya_SiIII_0 	 0.124 	 0.0 	 0.368 	 None False
+f_Lya_SiIII_1 	 0.138 	 0.0 	 0.368 	 None False
+s_Lya_SiIII_0 	 4.9 	 2 	 7 	 None False
+s_Lya_SiIII_1 	 4.871 	 2 	 7 	 None False
+f_Lya_SiII_0 	 0.157 	 0.0 	 0.368 	 None False
+f_Lya_SiII_1 	 0.117 	 0.0 	 0.368 	 None False
+s_Lya_SiII_0 	 5.6 	 2 	 7 	 None False
+s_Lya_SiII_1 	 4.812 	 2 	 7 	 None False
+f_SiIIa_SiIIb_0 	 1.192 	 0.0 	 4.482 	 None False
+f_SiIIa_SiIIb_1 	 1.642 	 0.0 	 4.482 	 None False
+s_SiIIa_SiIIb_0 	 4.351 	 0 	 7.5 	 None False
+s_SiIIa_SiIIb_1 	 5.359 	 0 	 7.5 	 None False
+f_SiIIa_SiIII_0 	 0.82 	 -1 	 3 	 None False
+f_SiIIa_SiIII_1 	 0.762 	 -1 	 3 	 None False
+f_SiIIb_SiIII_0 	 0.638 	 -1 	 5 	 None False
+f_SiIIb_SiIII_1 	 2.831 	 -1 	 5 	 None False
+HCD_damp1_0 	 0.435 	 0.0 	 0.985 	 None False
+HCD_damp1_1 	 0.402 	 0.0 	 0.985 	 None False
+HCD_damp2_0 	 0.009 	 0.0 	 0.608 	 None False
+HCD_damp2_1 	 0.165 	 0.0 	 0.608 	 None False
+HCD_damp3_0 	 0.109 	 0.0 	 0.608 	 None False
+HCD_damp3_1 	 0.158 	 0.0 	 0.608 	 None False
+HCD_damp4_0 	 0.1 	 0.0 	 0.608 	 None False
+HCD_damp4_1 	 0.009 	 0.0 	 0.608 	 None False
+R_coeff_0 	 0.002 	 -0.1 	 0.1 	 None False
+R_coeff_1 	 0.012 	 -0.1 	 0.1 	 None False
+R_coeff_2 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_3 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_4 	 0.026 	 -0.1 	 0.1 	 None False
+R_coeff_5 	 0.017 	 -0.1 	 0.1 	 None False
+R_coeff_6 	 0.019 	 -0.1 	 0.1 	 None False
+R_coeff_7 	 0.035 	 -0.1 	 0.1 	 None False
+R_coeff_8 	 0.018 	 -0.1 	 0.1 	 None False
+R_coeff_9 	 0.022 	 -0.1 	 0.1 	 None False
+R_coeff_10 	 0.036 	 -0.1 	 0.1 	 None False
+orig tau_eff [np.float64(0.0), np.float64(0.0), np.float64(0.0), np.float64(0.0)]
+new tau_eff [np.float64(0.03184027310795451), np.float64(-0.042662975527942876), np.float64(-0.1208781601521486), np.float64(-0.21068202224006274)]
+orig sigT_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new sigT_kms [np.float64(1.033526443583953), np.float64(1.0421632885675942), np.float64(1.0346586533102882), np.float64(1.169461546224084)]
+orig gamma [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new gamma [np.float64(1.1593459411950453), np.float64(1.1680155295990757), np.float64(1.0874033646270758), np.float64(1.014145060975657)]
+orig kF_kms [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)]
+new kF_kms [np.float64(0.8912904768852843), np.float64(0.8283518825376913), np.float64(1.012092626543619), np.float64(1.1462731410123967)]
+orig HCD_damp1 [np.float64(0.5), np.float64(0.5)]
+new HCD_damp1 [np.float64(0.4346909715913731), np.float64(0.4015404965522218)]
+orig HCD_damp2 [np.float64(0.05), np.float64(0.05)]
+new HCD_damp2 [np.float64(0.009229225203192833), np.float64(0.1652500529209889)]
+orig HCD_damp3 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp3 [np.float64(0.10851977568119864), np.float64(0.15796831714545218)]
+orig HCD_damp4 [np.float64(0.0818535277187245), np.float64(0.0818535277187245)]
+new HCD_damp4 [np.float64(0.1002798854496784), np.float64(0.00852380267064483)]
+orig HCD_const [np.float64(0.0)]
+orig f_Lya_SiIII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiIII [np.float64(0.12356000339418757), np.float64(0.13752076078156353)]
+orig s_Lya_SiIII [np.float64(5.0), np.float64(5.0)]
+new s_Lya_SiIII [np.float64(4.899815634467371), np.float64(4.871417152989322)]
+orig f_Lya_SiII [np.float64(0.1353352832366127), np.float64(0.1353352832366127)]
+new f_Lya_SiII [np.float64(0.1573293005370206), np.float64(0.11746378958672345)]
+orig s_Lya_SiII [np.float64(5.5), np.float64(5.5)]
+new s_Lya_SiII [np.float64(5.599742807170481), np.float64(4.812101164714428)]
+orig f_SiIIa_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIa_SiIII [np.float64(0.8196147949244619), np.float64(0.7619102285763661)]
+orig f_SiIIb_SiIII [np.float64(1.0), np.float64(1.0)]
+new f_SiIIb_SiIII [np.float64(0.6379751505255493), np.float64(2.8309018777236004)]
+orig f_SiIIa_SiIIb [np.float64(1.2840254166877414), np.float64(1.2840254166877414)]
+new f_SiIIa_SiIIb [np.float64(1.1921423333242371), np.float64(1.642044296811904)]
+orig s_SiIIa_SiIIb [np.float64(4.0), np.float64(4.0)]
+new s_SiIIa_SiIIb [np.float64(4.351296359054557), np.float64(5.358692011265007)]
+setup with  1  ranks,  530  walkers, and  20000  steps
+combined steps  10865000 useful steps  10600000
+=== ic/lbfgsb
+Starting L-BFGS-B minimization, chi2 = 802.2336
+L-BFGS-B: -2 ln P 788.9945 after 93 iterations, 1229 gradient calls (461 rejected; CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH)
+L-BFGS-B: chi2 802.2336 -> 788.9945
+chi2 802.2336 -> 788.9945
+Passed out: 788.9944774994983
+Parameters within 5% of the prior range from a bound:
+  HCD_damp4_1               0.00644855  (lower uniform bound 0, 1.06% of the range)
+  tau_eff_3                -0.214315  (lower uniform bound -0.220927, 1.49% of the range)
+  HCD_damp2_0               0.0101719  (lower uniform bound 0, 1.67% of the range)
+  kF_kms_1                  0.82863  (lower uniform bound 0.813144, 3.21% of the range)
+training hull: the emulator inputs are inside
+updating mle from  10000000000.0 to 788.9944774994983
+Fit params cube: [0.54854699 0.37711233 0.57059332 0.39449257 0.20648975 0.01486055
+ 0.50088114 0.51014062 0.49079863 0.77472647 0.79632989 0.81096176
+ 0.64696998 0.50025616 0.15743143 0.03205179 0.41020297 0.68755996
+ 0.3350465  0.37806462 0.58051588 0.57401723 0.42722087 0.31411019
+ 0.71744694 0.56552624 0.26638919 0.3565106  0.58274723 0.71277649
+ 0.45501348 0.43574759 0.27547703 0.632674   0.44271603 0.39525545
+ 0.0167225  0.26479162 0.16870638 0.24415056 0.16339061 0.01060135
+ 0.50636757 0.55773622 0.62573083 0.62538049 0.62629789 0.57809841
+ 0.59236981 0.67195256 0.5878693  0.6084064  0.67903222]
+Results are blinded
+MLE
+Delta2_star 0.40904
+n_star -2.31094
+alpha_star -0.2184
+ic/lbfgsb 788.9944774994983 37.24783297799877 lsq: 785.4257089048197 41.22045276602148
+=== perturbed_0/lbfgsb
+The starting point is rejected (star priors or training hull); starting at the closest accepted point, 0.0219 of the way to the IGM prior centre
+Starting L-BFGS-B minimization, chi2 = 1061.2050
+L-BFGS-B: -2 ln P 786.9981 after 15 iterations, 31 gradient calls (4 rejected; CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH)
+L-BFGS-B: chi2 1061.2050 -> 786.9981
+chi2 1061.2050 -> 786.9981
+Passed out: 786.9980945157486
+Parameters within 5% of the prior range from a bound:
+  HCD_damp4_1               0.00581362  (lower uniform bound 0, 0.96% of the range)
+  HCD_damp2_0               0.00812355  (lower uniform bound 0, 1.34% of the range)
+  tau_eff_3                -0.211078  (lower uniform bound -0.220927, 2.21% of the range)
+  kF_kms_1                  0.828091  (lower uniform bound 0.813144, 3.09% of the range)
+training hull: the emulator inputs are inside
+updating mle from  10000000000.0 to 786.9980945157486
+Fit params cube: [0.56570277 0.34932463 0.54772334 0.37333847 0.19578793 0.022135
+ 0.49955333 0.47611673 0.46663121 0.76867709 0.81901817 0.82484055
+ 0.64180884 0.51931271 0.1566603  0.03093513 0.40750058 0.67919289
+ 0.33397755 0.37699968 0.57923617 0.58198849 0.42778355 0.30915068
+ 0.72235013 0.58610158 0.26419758 0.36048997 0.57897771 0.7161875
+ 0.44398485 0.45769082 0.27322706 0.64294627 0.46401756 0.39343811
+ 0.01335504 0.23740836 0.15450018 0.22886329 0.17530268 0.00955753
+ 0.51299844 0.56771109 0.62921228 0.62797945 0.6260597  0.57261724
+ 0.58686931 0.66918851 0.58848151 0.61433291 0.66232774]
+Results are blinded
+MLE
+Delta2_star 0.40816
+n_star -2.31807
+alpha_star -0.2184
+perturbed_0/lbfgsb 786.9980945157486 1.7455853289866354 lsq: 785.4676198983827 20.574102168000536
+=== perturbed_1/lbfgsb
+The starting point is rejected (star priors or training hull); starting at the closest accepted point, 0.0132 of the way to the IGM prior centre
+Starting L-BFGS-B minimization, chi2 = 913.5328
+L-BFGS-B: -2 ln P 788.4813 after 12 iterations, 23 gradient calls (4 rejected; CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH)
+L-BFGS-B: chi2 913.5328 -> 788.4813
+chi2 913.5328 -> 788.4813
+Passed out: 788.4812767211858
+Parameters within 5% of the prior range from a bound:
+  tau_eff_3                -0.213761  (lower uniform bound -0.220927, 1.61% of the range)
+  kF_kms_1                  0.825758  (lower uniform bound 0.813144, 2.61% of the range)
+  HCD_damp4_1               0.0281373  (lower uniform bound 0, 4.63% of the range)
+training hull: the emulator inputs are inside
+updating mle from  10000000000.0 to 788.4812767211858
+Fit params cube: [0.56728145 0.33651174 0.53276749 0.36408275 0.20638336 0.01610529
+ 0.50547459 0.49855106 0.46850916 0.7634794  0.78831775 0.79231912
+ 0.67764005 0.5053112  0.16032887 0.02610627 0.41596874 0.62576906
+ 0.33022912 0.38545252 0.57602972 0.58917167 0.42696155 0.31830485
+ 0.71692445 0.60997437 0.26539186 0.36498498 0.5791103  0.71681906
+ 0.4610617  0.45460046 0.27425291 0.61839303 0.46300688 0.36061314
+ 0.05895639 0.2726185  0.14488998 0.2086408  0.16272213 0.04625736
+ 0.51179567 0.56497765 0.62313679 0.62374008 0.62910434 0.57442104
+ 0.59299236 0.67358846 0.58988503 0.59499551 0.65880551]
+Results are blinded
+MLE
+Delta2_star 0.40559
+n_star -2.32136
+alpha_star -0.2184
+perturbed_1/lbfgsb 788.4812767211858 1.4118846950004809 lsq: 785.3235117907049 22.055681188008748
+=== ic/lbfgsb+nm
+Starting L-BFGS-B minimization, chi2 = 802.2336
+L-BFGS-B: -2 ln P 788.9945 after 93 iterations, 1229 gradient calls (461 rejected; CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH)
+L-BFGS-B: chi2 802.2336 -> 788.9945
+Nelder-Mead check, chi2 = 788.9945
+restart 1: -2 log posterior 786.8122, improvement 2.1823, 1001 evaluations, 10.4 s
+restart 2: -2 log posterior 786.2605, improvement 0.5517, 2001 evaluations, 20.4 s
+restart 3: -2 log posterior 786.1309, improvement 0.1296, 3001 evaluations, 30.6 s
+restart 4: -2 log posterior 785.8059, improvement 0.3250, 4001 evaluations, 40.8 s
+restart 5: -2 log posterior 785.6301, improvement 0.1758, 5001 evaluations, 50.6 s
+restart 6: -2 log posterior 785.4993, improvement 0.1308, 6001 evaluations, 60.5 s
+restart 7: -2 log posterior 785.4054, improvement 0.0939, 7001 evaluations, 70.6 s
+restart 8: -2 log posterior 785.3758, improvement 0.0296, 8001 evaluations, 80.3 s
+Nelder-Mead check: -2 ln P lower by 3.6186
+two restarts improved -2 log posterior by less than 0.1
+chi2 802.2336 -> 785.3758
+Passed out: 785.375840488645
+Parameters within 5% of the prior range from a bound:
+  tau_eff_3                -0.215209  (lower uniform bound -0.220927, 1.28% of the range)
+  HCD_damp4_1               0.00923056  (lower uniform bound 0, 1.52% of the range)
+  HCD_damp2_0               0.0134224  (lower uniform bound 0, 2.21% of the range)
+  kF_kms_1                  0.826486  (lower uniform bound 0.813144, 2.76% of the range)
+training hull: the emulator inputs are inside
+updating mle from  10000000000.0 to 785.375840488645
+Fit params cube: [0.54644951 0.36917697 0.54984894 0.37881753 0.20059967 0.01284985
+ 0.46634776 0.44132904 0.44813836 0.7270167  0.83912423 0.85383113
+ 0.67203702 0.54651222 0.16307052 0.02761403 0.36692941 0.67755708
+ 0.33479827 0.37459179 0.58044642 0.57645536 0.4244168  0.2859027
+ 0.72073984 0.52456357 0.26482414 0.34844936 0.57979825 0.71226827
+ 0.45351922 0.43615977 0.27466269 0.66081317 0.4701335  0.40956994
+ 0.02206626 0.27444058 0.16980736 0.22942443 0.16898673 0.01517494
+ 0.511346   0.56770655 0.62838476 0.63028893 0.62900136 0.5763796
+ 0.59121021 0.67215577 0.58412668 0.60460418 0.66036534]
+Results are blinded
+MLE
+Delta2_star 0.40639
+n_star -2.31297
+alpha_star -0.2184
+ic/lbfgsb+nm 785.375840488645 114.98250325600384 lsq: 785.4257089048197 41.22045276602148
+=== perturbed_0/lbfgsb+nm
+The starting point is rejected (star priors or training hull); starting at the closest accepted point, 0.0219 of the way to the IGM prior centre
+Starting L-BFGS-B minimization, chi2 = 1061.2050
+L-BFGS-B: -2 ln P 786.9981 after 15 iterations, 31 gradient calls (4 rejected; CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH)
+L-BFGS-B: chi2 1061.2050 -> 786.9981
+Nelder-Mead check, chi2 = 786.9981
+restart 1: -2 log posterior 785.9940, improvement 1.0041, 1001 evaluations, 10.2 s
+restart 2: -2 log posterior 785.7194, improvement 0.2746, 2001 evaluations, 20.3 s
+restart 3: -2 log posterior 785.6115, improvement 0.1079, 3001 evaluations, 30.1 s
+restart 4: -2 log posterior 785.5245, improvement 0.0871, 4001 evaluations, 40.1 s
+restart 5: -2 log posterior 785.4916, improvement 0.0328, 5001 evaluations, 50.1 s
+Nelder-Mead check: -2 ln P lower by 1.5065
+two restarts improved -2 log posterior by less than 0.1
+chi2 1061.2050 -> 785.4916
+Passed out: 785.4916172245707
+Parameters within 5% of the prior range from a bound:
+  HCD_damp4_1               0.00686443  (lower uniform bound 0, 1.13% of the range)
+  tau_eff_3                -0.211914  (lower uniform bound -0.220927, 2.03% of the range)
+  HCD_damp2_0               0.0126063  (lower uniform bound 0, 2.07% of the range)
+  kF_kms_1                  0.82514  (lower uniform bound 0.813144, 2.48% of the range)
+training hull: the emulator inputs are inside
+updating mle from  10000000000.0 to 785.4916172245707
+Fit params cube: [0.55794931 0.35592183 0.54573316 0.37050978 0.19817792 0.02025642
+ 0.45831467 0.4454809  0.45698643 0.71963437 0.83916807 0.83910836
+ 0.65662522 0.55463041 0.16844281 0.02482848 0.36685081 0.66978783
+ 0.33431908 0.37580518 0.58033254 0.5780043  0.42160234 0.29462083
+ 0.71776636 0.54214855 0.26463866 0.34841048 0.57956878 0.71211743
+ 0.4530794  0.43540405 0.27702281 0.65292701 0.46911534 0.40816126
+ 0.02072468 0.23944221 0.15887618 0.23536698 0.17813936 0.01128505
+ 0.51079012 0.56865391 0.628136   0.63000406 0.62878013 0.57665342
+ 0.59132187 0.67359428 0.58456029 0.60571036 0.66052641]
+Results are blinded
+MLE
+Delta2_star 0.40712
+n_star -2.31638
+alpha_star -0.2184
+perturbed_0/lbfgsb+nm 785.4916172245707 51.91746501799207 lsq: 785.4676198983827 20.574102168000536
+=== perturbed_1/lbfgsb+nm
+The starting point is rejected (star priors or training hull); starting at the closest accepted point, 0.0132 of the way to the IGM prior centre
+Starting L-BFGS-B minimization, chi2 = 913.5328
+L-BFGS-B: -2 ln P 788.4813 after 12 iterations, 23 gradient calls (4 rejected; CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH)
+L-BFGS-B: chi2 913.5328 -> 788.4813
+Nelder-Mead check, chi2 = 788.4813
+restart 1: -2 log posterior 786.6260, improvement 1.8553, 1001 evaluations, 9.6 s
+restart 2: -2 log posterior 785.9893, improvement 0.6367, 2001 evaluations, 19.7 s
+restart 3: -2 log posterior 785.5721, improvement 0.4172, 3001 evaluations, 29.6 s
+restart 4: -2 log posterior 785.3723, improvement 0.1999, 4001 evaluations, 39.4 s
+restart 5: -2 log posterior 785.3059, improvement 0.0663, 5001 evaluations, 49.3 s
+restart 6: -2 log posterior 785.2777, improvement 0.0282, 6001 evaluations, 59.4 s
+Nelder-Mead check: -2 ln P lower by 3.2036
+two restarts improved -2 log posterior by less than 0.1
+chi2 913.5328 -> 785.2777
+Passed out: 785.2776823578704
+Parameters within 5% of the prior range from a bound:
+  tau_eff_3                -0.214692  (lower uniform bound -0.220927, 1.40% of the range)
+  kF_kms_1                  0.82319  (lower uniform bound 0.813144, 2.08% of the range)
+training hull: the emulator inputs are inside
+updating mle from  10000000000.0 to 785.2776823578704
+Fit params cube: [0.5642359  0.35166656 0.53965959 0.36089551 0.20396571 0.01401327
+ 0.450606   0.45087429 0.44364624 0.73698784 0.83894115 0.82295696
+ 0.67591736 0.52343971 0.17652723 0.02079296 0.36602157 0.66957417
+ 0.33342406 0.37732533 0.57988315 0.5791771  0.42131575 0.28153341
+ 0.7190916  0.52010367 0.26466568 0.34701161 0.5792638  0.71007022
+ 0.45197928 0.42934764 0.27730022 0.66501449 0.47091119 0.37544514
+ 0.06787238 0.3052718  0.14620179 0.19763016 0.18202933 0.07218525
+ 0.51014898 0.56962769 0.62691468 0.62939435 0.62889559 0.5769065
+ 0.59138557 0.67297572 0.58281401 0.60428218 0.65869686]
+Results are blinded
+MLE
+Delta2_star 0.40823
+n_star -2.31747
+alpha_star -0.2184
+perturbed_1/lbfgsb+nm 785.2776823578704 60.8362858829787 lsq: 785.3235117907049 22.055681188008748

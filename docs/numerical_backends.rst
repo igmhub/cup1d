@@ -100,6 +100,17 @@ Gauss-Newton curvature from the exact Jacobian with the convention of
 ``joint=True`` uses the joint covariance of the chi2 instead (see
 ``docs/problems.md``).
 
+``minimizer.method: lbfgsb`` (JAX backend only; ``minimizer.lbfgsb_maxiter``,
+default 2000) runs SciPy's bounded L-BFGS-B on the same cost ``0.5 |r|^2``
+with the reverse-mode gradient (``CompiledResiduals.cost_and_gradient``),
+then the same Nelder-Mead check. A rejected point gets the least-squares wall
+cost and a zero gradient. On the DR1 + hires baseline, from the 3 matched
+starts of T7, L-BFGS-B stops 1.5-3.6 above the least-squares chi2 (projected
+gradient 9-51: it stalls against the training-hull wall, with up to 461 of
+1229 trial points rejected); with the Nelder-Mead check it reaches 785.28-785.49,
+like least squares (785.32-785.47), but in 52-115 s against 21-41 s.
+Least squares stays the default (``scripts/validation/jax/T7_REPORT.md``).
+
 T8 adds ``cup1d.inference.numpyro_sampler`` (NumPyro NUTS, optional
 ``numpyro`` dependency). The model samples the free unit-cube coordinates
 with ``Uniform(0, 1)`` priors and adds one factor: the strict log density of

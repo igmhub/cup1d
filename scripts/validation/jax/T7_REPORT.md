@@ -1,6 +1,6 @@
 # T7 JAX derivatives in the existing minimizer
 
-Status: complete. The baseline least-squares + Nelder-Mead minimizer runs with compiled JAX residuals and exact forward-mode Jacobians. From 3 matched starts it reaches the same objective as the finite-difference NumPy route (within 0.17 in chi2), 5-16 times faster end to end. The optional L-BFGS-B comparison was not done.
+Status: complete. The baseline least-squares + Nelder-Mead minimizer runs with compiled JAX residuals and exact forward-mode Jacobians. From 3 matched starts it reaches the same objective as the finite-difference NumPy route (within 0.17 in chi2), 5-16 times faster end to end. The optional L-BFGS-B adapter was added afterwards (`minimizer.method: lbfgsb`); it is slower and worse than least squares on the baseline (section below).
 
 ## Changes
 
@@ -50,12 +50,26 @@ Starts: the IC point, and 2 points perturbed from it by N(0, 0.03) in the cube, 
   - JAX against the finite-difference `p1d_blocks` errors (each with the flat-prior term): max relative difference 3.4e-6.
   - The joint-covariance version moves the `R_coeff_*` errors by up to 16%. The per-data-set convention ignores the DESI x hires cross-covariance that the chi2 uses (docs/problems.md #17). The default convention is kept.
 
+## Follow-up: L-BFGS-B
+
+- **Code:** `minimizer.method: lbfgsb` (JAX backend only) runs SciPy's bounded L-BFGS-B on `0.5 |r|^2` with the reverse-mode gradient of `CompiledResiduals.cost_and_gradient`, then the usual Nelder-Mead check (`minimizer.check_nelder_mead`). Rejected points get the least-squares wall cost and a zero gradient. `minimizer.lbfgsb_maxiter` defaults to 2000.
+- **Test:** `tests/test_jax_minimize.py::test_lbfgsb_gradient_and_short_run`. The gradient equals `J^T r` from the forward Jacobian to 1e-8, the masked-coordinate gradient is checked, rejected reference points return `(None, None)`, and a 30-iteration run lowers chi2 and matches the NumPy chi2 to 1e-9. Passed (28.6 s).
+- **Benchmark:** `JAX_ENABLE_X64=1 taskset -c 0-13 python scripts/validation/jax/t7_lbfgsb_benchmark.py results/t7_minimizer.json results/t7_lbfgsb.json`, from the same 3 starts, compared with the stored least-squares JAX runs.
+
+  | start | L-BFGS-B alone: chi2, s, iterations, calls (rejected) | L-BFGS-B + Nelder-Mead: chi2, s | least squares + Nelder-Mead: chi2, s |
+  | --- | --- | --- | --- |
+  | ic | 788.99, 37, 93, 1229 (461) | 785.38, 115 | 785.43, 41 |
+  | perturbed_0 | 787.00, 1.7, 15, 31 (4) | 785.49, 52 | 785.47, 21 |
+  | perturbed_1 | 788.48, 1.4, 12, 23 (4) | 785.28, 61 | 785.32, 22 |
+
+- **Why:** L-BFGS-B stops on the relative-reduction test with projected gradients of 9-51. It stalls against the training-hull wall, where the cost jumps to the wall value and the line search cannot follow the curved hull boundary. Least squares (with `x_scale="jac"`) moves along the wall better.
+- **Verdict:** working, but not better. Least squares stays the default; L-BFGS-B is available for comparisons. Near-bound parameters (2%) at the L-BFGS-B+NM optima: `tau_eff_3`, `HCD_damp4_1` (lower bounds), the same as for least squares.
+
 ## Problems recorded
 
 docs/problems.md #17 (Gauss-Newton ignores the cross-covariance), #18 (finite-difference curvature at a square-amplitude edge), #19 (T0 verify thread-dependent).
 
 ## Not done
 
-- **Skipped:** the optional L-BFGS-B adapter. The plan makes it optional, and the existing solver already reaches the objective.
 - `jacrev` is available but not used: about 1 s per Jacobian, against 75 ms for `jacfwd` (T6 prototype).
 - No GPU benchmark.

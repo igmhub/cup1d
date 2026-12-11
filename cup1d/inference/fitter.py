@@ -10,7 +10,8 @@ import numpy as np
 
 from cup1d.utils.provenance import code_versions
 from cup1d.utils.warn_once import warn_once
-from cup1d.inference.minimize import inference_setting, least_squares_minimize, nelder_mead_restarts
+from cup1d.inference.minimize import (inference_setting, lbfgsb_minimize, least_squares_minimize,
+                                      nelder_mead_restarts)
 from lace.cosmo.parameters import COSMOLOGY_PARAMETERS
 from mpi4py import MPI
 
@@ -1930,7 +1931,9 @@ class Fitter(object):
         training hull are a wall), then, with ``minimizer.check_nelder_mead``, bounded
         Nelder--Mead restarts from its minimum, keeping the lower posterior.
         ``nelder_mead``, or with a redshift mask, a custom objective or analytic
-        marginalization: Nelder--Mead only.
+        marginalization: Nelder--Mead only. ``lbfgsb`` (JAX backend only): bounded
+        L-BFGS-B on the same whitened cost with exact reverse-mode gradients
+        (``minimizer.lbfgsb_maxiter``), then the same Nelder--Mead check.
 
         Parameters
         ----------
@@ -2110,10 +2113,32 @@ class Fitter(object):
         method = inference_setting(args, "minimizer", "method")
         # least squares needs the plain Gaussian posterior of the default objective (no redshift
         # mask, no analytic marginalization); otherwise Nelder-Mead
-        use_lsq = (method == "least_squares" and zmask is None and log_func_minimize == self.minus_log_prob
-                   and not getattr(self.like, "analytic_marg", None))
-        if method not in ("least_squares", "nelder_mead"):
-            raise ValueError(f"minimizer.method {method!r}: least_squares or nelder_mead")
+        plain = (zmask is None and log_func_minimize == self.minus_log_prob
+                 and not getattr(self.like, "analytic_marg", None))
+        if method not in ("least_squares", "lbfgsb", "nelder_mead"):
+            raise ValueError(f"minimizer.method {method!r}: least_squares, lbfgsb or nelder_mead")
+        if method == "lbfgsb" and getattr(self, "compiled_residuals", None) is None:
+            raise ValueError("minimizer.method lbfgsb needs numerical_backend: jax (exact gradients)")
+        use_lbfgsb = method == "lbfgsb" and plain
+        use_lsq = method == "least_squares" and plain
+        if use_lbfgsb:
+            # bounded L-BFGS-B on 0.5 |r|^2 with the reverse-mode JAX gradient, then the
+            # Nelder-Mead check (minimizer.check_nelder_mead), keeping the lower -ln posterior
+            compiled = self.compiled_residuals
+            base, index = mle_cube.copy(), np.asarray(ind_free)
+            self.print(f"Starting L-BFGS-B minimization, chi2 = {chi2_ini:.4f}")
+            result = lbfgsb_minimize(
+                lambda x_free: compiled.cost_and_gradient(x_free, base=base, index=index),
+                mle_cube[ind_free], compiled.n_residuals,
+                maxiter=inference_setting(args, "minimizer", "lbfgsb_maxiter"), log=self.print)
+            self.lbfgsb_result = result
+            cube_new = expand(result.x)
+            if np.isfinite(_log_func_minimize(cube_new)) and (
+                    _log_func_minimize(cube_new) <= _log_func_minimize(mle_cube)):
+                mle_cube = cube_new
+            else:
+                self.print("L-BFGS-B did not improve on the start: kept the start")
+            self.print(f"L-BFGS-B: chi2 {chi2_ini:.4f} -> {self.get_chi2(mle_cube):.4f}")
         if use_lsq:
             # trust-region least squares on the whitened residuals (2026-12-10: lower chi2 than
             # Nelder-Mead on 57 of 60 mocks, ~1000-3000 calls), then a Nelder-Mead check from its
@@ -2150,8 +2175,9 @@ class Fitter(object):
             else:
                 self.print("least squares did not improve on the start: kept the start")
             self.print(f"least squares: chi2 {chi2_ini:.4f} -> {self.get_chi2(mle_cube):.4f}")
-        if not use_lsq or inference_setting(args, "minimizer", "check_nelder_mead"):
-            label = "Nelder-Mead check" if use_lsq else "Starting NM minimization"
+        derivative = use_lsq or use_lbfgsb
+        if not derivative or inference_setting(args, "minimizer", "check_nelder_mead"):
+            label = "Nelder-Mead check" if derivative else "Starting NM minimization"
             self.print(f"{label}, chi2 = {self.get_chi2(mle_cube, zmask=zmask):.4f}")
             # repeated Nelder-Mead runs from the best point (shared with lya_interface)
             result = nelder_mead_restarts(
@@ -2165,7 +2191,7 @@ class Fitter(object):
             )
             before = _log_func_minimize(mle_cube)
             if result.fun <= before:
-                if use_lsq:
+                if derivative:
                     self.print(f"Nelder-Mead check: -2 ln P lower by {2 * (before - result.fun):.4f}")
                 mle_cube = expand(result.x)
             self.print(result.message)

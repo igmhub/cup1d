@@ -74,6 +74,14 @@ class CompiledResiduals:
                                               "log_density")}
 
         self._batch_posterior = jax.jit(batch_posterior)
+
+        def cost(cube):
+            r, (support, _, _) = residual(cube)
+            return 0.5 * jnp.sum(r**2), support
+
+        # reverse mode: one backward pass for the gradient of the scalar cost (L-BFGS-B)
+        self._cost_and_gradient = jax.jit(jax.value_and_grad(cost, has_aux=True))
+        self.n_gradient = 0
         self._cache_key = None
         self._cache = None
         self.n_value = 0
@@ -116,6 +124,22 @@ class CompiledResiduals:
         if not support or not np.all(np.isfinite(jac)):
             return np.zeros((self.n_residuals, len(x)))
         return jac if index is None else jac[:, index]
+
+    def cost_and_gradient(self, x, base=None, index=None):
+        """``0.5 * sum(r**2)`` and its gradient in the coordinates of ``x``.
+
+        Same objective as the least-squares cost (``-ln P`` up to a constant);
+        reverse-mode gradient. ``(None, None)`` outside the support.
+        """
+        cube = self._full(x, base, index)
+        start = time.perf_counter()
+        (value, support), grad = self._cost_and_gradient(cube)
+        value, grad = float(value), np.asarray(grad)
+        self.seconds += time.perf_counter() - start
+        self.n_gradient += 1
+        if not bool(support) or not np.isfinite(value) or not np.all(np.isfinite(grad)):
+            return None, None
+        return value, (grad if index is None else grad[index])
 
     def log_posterior(self, cube):
         """Legacy (floored) log posterior and chi2 at one cube point."""
