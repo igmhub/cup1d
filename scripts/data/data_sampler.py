@@ -83,13 +83,15 @@ def parse_arguments():
     parser.add_argument("--moves", choices=("stretch", "de"), default=None,
                         help="With --stage sample: emcee proposal (mcmc.moves): 'stretch' "
                         "(emcee default) or 'de' (differential evolution, emcee DEMove).")
-    parser.add_argument("--numerical_backend", choices=("numpy", "jax"), default=None,
+    parser.add_argument("--numerical_backend", choices=("numpy", "jax", "auto"), default=None,
                         help="With --stage sample: likelihood backend of the chain (numerical_backend), "
                         "instead of the one of the run's YAML; jax needs JAX_ENABLE_X64=1.")
     parser.add_argument("--burn_in", default=None,
                         help="With --stage plot: re-extract the chain from emcee_chain.h5 "
                         "discarding this many steps ('auto': the adaptive rule), re-save "
-                        "sampler_results.npy and redo the figures.")
+                        "sampler_results.npy and redo the figures. A chain stopped before "
+                        "the end (no sampler_results.npy) is extracted from emcee_chain.h5 "
+                        "and minimizer_results.npy anyway.")
     parser.add_argument(
         "--test",
         action="store_true",
@@ -119,7 +121,10 @@ def main():
         # every rank checks the input, only rank 0 reports it (no 128 tracebacks)
         name = "minimizer_results.npy" if arguments.stage == "sample" else "sampler_results.npy"
         try:
-            _result_file(arguments.results, name)
+            if arguments.stage == "plot" and _stopped_chain(arguments.results) is not None:
+                name = None  # a stopped chain: products from emcee_chain.h5
+            if name is not None:
+                _result_file(arguments.results, name)
         except (FileNotFoundError, ValueError) as error:
             if rank == 0:
                 print(f"ERROR: {error}\n  give the YAML instead of --results to run the "
@@ -341,12 +346,39 @@ def full_lnprob_figure(path, burn_in, lnp_minimizer=None, n_params=None):
     return fig
 
 
+def _stopped_chain(results):
+    """``minimizer_results.npy`` of a chain folder with ``emcee_chain.h5`` but no
+    ``sampler_results.npy`` (a job stopped before the end), or None."""
+    folder = Path(results) if results is not None else None
+    if folder is None:
+        return None
+    if folder.is_file():
+        folder = folder.parent
+    if (folder.is_dir() and not (folder / "sampler_results.npy").is_file()
+            and (folder / "emcee_chain.h5").is_file() and (folder / "minimizer_results.npy").is_file()):
+        return folder / "minimizer_results.npy"
+    return None
+
+
 def plot_from_results(results, burn_in=None):
-    """Chain products of a finished chain (``sampler_results.npy``).
+    """Chain products of a chain (``sampler_results.npy``).
 
     ``burn_in`` (steps, or ``"auto"`` for the adaptive rule): first extract the
-    chain again from ``emcee_chain.h5`` with that burn-in and save it.
+    chain again from ``emcee_chain.h5`` with that burn-in and save it. A chain
+    stopped before the end (``emcee_chain.h5`` and ``minimizer_results.npy``,
+    no ``sampler_results.npy``) is extracted with the adaptive rule (or
+    ``burn_in``) and its ``sampler_results.npy`` written first.
     """
+    stopped = _stopped_chain(results)
+    if stopped is not None:
+        print(f"no sampler_results.npy: extracting the stored chain of {stopped.parent}", flush=True)
+        analysis = Analysis.from_results(stopped)
+        refresh_sampler_settings(analysis, 0)
+        analysis.fitter.save_directory = str(stopped.parent.resolve())
+        analysis.fitter.reload_chain(None if burn_in in (None, "auto") else int(burn_in))
+        analysis.fitter.save_sampler_results()
+        chain_products(analysis)
+        return
     analysis = Analysis.from_results(_result_file(results, "sampler_results.npy"))
     if burn_in is not None:
         analysis.fitter.reload_chain(None if str(burn_in) == "auto" else int(burn_in))
@@ -357,7 +389,7 @@ def plot_from_results(results, burn_in=None):
 # sampler settings taken from the current configuration when sampling from a
 # saved minimizer result (they do not change the best fit); seed, parallel
 # and explore stay those of the result
-REFRESHED_MCMC = ("n_burn_in", "n_steps", "n_walkers", "n_walkers_gpu", "progress_every", "thin", "init_scale", "init_rms", "init_max_sigma", "init_region_prob",
+REFRESHED_MCMC = ("n_burn_in", "n_steps", "n_walkers", "n_walkers_gpu", "progress_every", "h5_flush_every", "thin", "init_scale", "init_rms", "init_max_sigma", "init_region_prob",
                   "mpi_ensemble", "backend", "resume", "converged_steps_over_tau",
                   "convergence_check_every", "convergence_first_check", "convergence_tau_rtol", "moves",
                   "adaptive_burn_in", "burn_in_chunk", "burn_in_nsigma", "burn_in_min_tau", "adaptive_thin")
@@ -428,7 +460,7 @@ def refresh_backend_settings(analysis, rank):
             if key in own:
                 settings[key] = own[key]
         settings["nuts"].update(own.get("nuts") or {})
-    if settings["sampler"] == "nuts" and settings["numerical_backend"] != "jax":
+    if settings["sampler"] == "nuts" and settings["numerical_backend"] == "numpy":
         raise ValueError("sampler: nuts needs numerical_backend: jax")
     like_args = getattr(analysis.fitter.like, "args", None)
     for target in {id(analysis.args): analysis.args, id(like_args): like_args}.values():
@@ -495,7 +527,8 @@ def run_sampler_from_results(results, rank, test=False, overrides=None):
     refresh_sampler_settings(analysis, rank)
     refresh_backend_settings(analysis, rank)
     backend = (overrides or {}).get("numerical_backend")
-    if backend is not None and backend != analysis.fitter.numerical_backend:
+    configured = analysis.fitter.numerical_backend
+    if backend is not None and backend != configured:
         for target in {id(analysis.args): analysis.args, id(analysis.fitter.like.args): analysis.fitter.like.args}.values():
             target.numerical_backend = backend
             resolved = getattr(target, "_resolved_config", None)
@@ -503,7 +536,8 @@ def run_sampler_from_results(results, rank, test=False, overrides=None):
                 resolved["numerical_backend"] = backend
         analysis.fitter.set_numerical_backend(backend)
         if rank == 0:
-            print(f"Backend {backend} (--numerical_backend)", flush=True)
+            print(f"Backend {backend} (--numerical_backend, instead of {configured} from the YAML)",
+                  flush=True)
     apply_sampler_overrides(analysis, overrides or {}, rank)
     if test:
         fitter = analysis.fitter

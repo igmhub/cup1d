@@ -1,3 +1,8 @@
+import os as _os
+
+# the JAX backend needs float64, which must be set before JAX is imported
+_os.environ.setdefault("JAX_ENABLE_X64", "1")
+
 from ._version import __version__
 
 __all__ = ["Analysis", "Args", "__version__"]

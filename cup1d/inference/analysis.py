@@ -30,7 +30,10 @@ def _warn_if_yaml_changed(args, recorded_path, payload, synthetic):
         warnings.warn(f"could not compare with {recorded_path}: {error}", stacklevel=3)
         return
     frozen, now = args.to_config(), current.to_config()
-    changed = sorted(key for key in set(frozen) | set(now) if frozen.get(key) != now.get(key))
+    # where the result is written is not a setting of the fit (--path_out moves it)
+    ignored = {"out_folder", "path_out"}
+    changed = sorted(key for key in (set(frozen) | set(now)) - ignored
+                     if frozen.get(key) != now.get(key))
     if changed:
         warnings.warn(
             f"{recorded_path} (with the current defaults) now differs from the "
@@ -228,9 +231,9 @@ class Analysis(object):
         self.sampler = str(getattr(self.args, "sampler", "emcee") or "emcee").lower()
         if self.sampler not in ("emcee", "nuts"):
             raise ValueError(f"sampler must be 'emcee' or 'nuts', not {self.sampler!r}")
-        if self.sampler == "nuts" and backend != "jax":
-            raise ValueError("sampler: nuts needs numerical_backend: jax")
         self.fitter.set_numerical_backend(backend)
+        if self.sampler == "nuts" and self.fitter.numerical_backend != "jax":
+            raise ValueError("sampler: nuts needs numerical_backend: jax")
 
         #######################
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Production emcee chain of a mock with the JAX backend on one A100: 1024 walkers (mcmc.n_walkers_gpu), up to
+# Production emcee chain of a mock with the JAX backend on one A100 (walkers: mcmc.n_walkers / n_walkers_gpu), up to
 # N_STEPS steps (stops earlier at steps/tau > 50), from the minimizer result of the NumPy production chain, copied into
 # a parallel tree ($SCRATCH/mocks_dr1cont_jax/...) so the NumPy chain is never touched. Resubmitting continues the
 # chain (mcmc.resume).

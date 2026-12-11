@@ -60,12 +60,25 @@ Give the launcher the configuration (on Perlmutter, from the cup1d checkout, aft
 ```bash
 FF=configs/cm2026/cm2026_base_forestmpggp.yaml
 # 1. test on the debug queue (10 burn-in + 20 steps, ~30 min limit)
-sbatch -q debug -t 00:30:00 scripts/data/launch_sampler.sh $FF --test
-# 2. once the test is fine: the production run (preempt queue, 4 h)
+sbatch -q debug -t 00:30:00 scripts/data/launch_sampler_gpu.sh $FF --test
+# 2. once the test is fine: the production run on one A100 (shared queue, 2 h)
+sbatch scripts/data/launch_sampler_gpu.sh $FF
+#    or on a CPU node (preempt queue, 4 h, requeued; ~6x slower per step)
 sbatch scripts/data/launch_sampler.sh $FF
-# plots again from a finished chain (login node or laptop, no MPI)
+# plots again from a chain (login node or laptop, no MPI); also works for a chain
+# stopped before the end (no sampler_results.npy: extracted from emcee_chain.h5)
 python scripts/data/data_sampler.py --stage plot --results $SCRATCH/out_DESI_DR1/DESIY1_QMLE3/global_opt/forest_mpg_gp/chain_N
 ```
+
+Baseline since 2026-12-11: `numerical_backend: auto` (JAX for the DR1+hires
+forest_mpg_gp baseline and its mocks and forecasts, NumPy otherwise), emcee
+with differential-evolution moves (`mcmc.moves: de`, autocorrelation time
+~1.7x shorter than the stretch move on mpg_central), 530 walkers (`n_walkers`
+10 x 53 parameters) on CPU and GPU. Per emcee step: ~15-30 ms on one A100,
+182 ms with JAX on one CPU node, 217 ms with NumPy on 128 MPI ranks. Both
+launchers run JAX in a single task (no MPI). Configurations JAX does not
+support stop with the reason; run them with NumPy on 128 ranks:
+`sbatch --export=ALL,BACKEND=numpy scripts/data/launch_sampler.sh <configuration>`.
 
 The chain starts from the newest `chain_N` of the configuration with a
 `minimizer_results.npy`, below `$SCRATCH/out_DESI_DR1` (`PATH_OUT=... sbatch ...`
@@ -85,15 +98,17 @@ The sampler settings (`mcmc` section) are the current CM2026 defaults with the
 `mcmc` entries of the run's YAML on top, not those frozen in
 `minimizer_results.npy` (they do not change the best fit); `--n_steps`,
 `--n_burn_in`, `--n_walkers` and `--init_scale` override them. Defaults:
-- Walkers: `n_walkers` x ndim, rounded to the closest multiple of 2 x the MPI
-  ranks (emcee evaluates half of the walkers at a time, so every rank evaluates
-  the same number): 530 -> 512 for 53 parameters and 128 ranks.
+- Walkers: `n_walkers` x ndim (530 for 53 parameters); with NumPy on MPI
+  ranks, rounded to the closest multiple of 2 x the ranks (emcee evaluates half
+  of the walkers at a time, so every rank evaluates the same number): 530 ->
+  512 for 128 ranks. `n_walkers_gpu` (0) sets another total on a GPU.
 - `init_scale: 1`: walkers start from the full Gauss-Newton spread of the best
   fit, already in the typical set (ln P about ndim/2 below the maximum); with
   0.1 they start at the maximum and take thousands of steps to spread out.
   Walkers outside the training hull are drawn again.
-- Adaptive burn-in (`adaptive_burn_in`): from step 3000
-  (`convergence_first_check`), every 500 steps the chain is cut in chunks of
+- Adaptive burn-in (`adaptive_burn_in`): from step 10000
+  (`convergence_first_check`), every 10000 steps (`convergence_check_every`;
+  each check reads the whole stored chain) the chain is cut in chunks of
   250 steps (`burn_in_chunk`), each summarized by the median ln P over its
   steps and all walkers. The burn-in ends at the first chunk within 3 sigma
   (`burn_in_nsigma`) of the median of all chunks, sigma from their median
@@ -107,9 +122,14 @@ The sampler settings (`mcmc` section) are the current CM2026 defaults with the
 - Thinning (`adaptive_thin`): the stored chain keeps one step every half of the
   shortest autocorrelation time (closer steps are nearly copies; the effective
   number of samples, steps x walkers / largest tau, does not change). `thin` is
-  then only used for the convergence checks. First
-  forest_mpg_gp run: tau >~ 220 steps, 0.5 s per step, so expect >~ 11000
-  steps, ~1.5 h.
+  then only used for the convergence checks. mpg_central mock with 1024
+  walkers: tau ~1800 steps (DE) and ~3200 (stretch) after 43000 steps, still
+  growing, so expect ~100000 steps: ~25-50 min on a GPU.
+- Writing: the chain is kept in memory and written to `emcee_chain.h5` every
+  `h5_flush_every` (5000) steps, at the end, and when the job is stopped
+  (SIGTERM at the time limit or preemption). Writing every step cost 30-55 ms
+  per step, more than the GPU likelihood.
+- Progress: one line every `progress_every` (5000) steps with ms per step.
 - An existing `chain_N/emcee_chain.h5` always continues (with its own walkers):
   move it aside to start again.
 
@@ -120,19 +140,21 @@ with the offsets of the run, so blinded and unblinded runs compare correctly.
 The test writes everything (chain, `sampler_results.npy`, contours, traces,
 posterior figures) to `chain_N/sampler_test/` and starts from scratch each
 time, so the production `chain_N/emcee_chain.h5` is not touched. Check in
-`logs/p1d_sam.<jobid>.out` that:
+`logs/p1d_gpu.<jobid>.out` (GPU) or `logs/p1d_sam.<jobid>.out` (CPU) that:
 - it finishes and writes the products (contours, traces, posterior figures);
-- the line `MPI check: 128 ranks on 1 node(s) ...; every rank worked` appears
-  (`IDLE ranks: [...]` lists ranks that never evaluated a walker);
 - "Sampler run in ... s" divided by 30 is the time per step, to size the
-  walltime of the production run (3500 steps with the defaults).
+  walltime of the production run;
+- with NumPy (`BACKEND=numpy`): the line `MPI check: 128 ranks on 1 node(s) ...;
+  every rank worked` appears (`IDLE ranks: [...]` lists ranks that never
+  evaluated a walker).
 
 Same for the LaCE baseline (`configs/cm2026/cm2026_base.yaml`, output in `.../global_opt/lace_mpg/chain_N`).
 
 emcee runs one ensemble of `n_walkers` x ndim walkers whose evaluations are
 shared by all MPI ranks (`mcmc.mpi_ensemble: independent` for the former one
-ensemble per rank). The chain is written to `chain_N/emcee_chain.h5` as it runs:
-if the job is killed, submit it again and it continues. At the end the log
+ensemble per rank). The chain is written to `chain_N/emcee_chain.h5` every
+5000 steps and when the job stops: submit it again and it continues (a job
+killed without SIGTERM loses at most the last 5000 steps). At the end the log
 prints the autocorrelation time (steps/tau should be > 50), the acceptance and
 the fraction of points outside the training hull.
 

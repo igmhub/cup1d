@@ -607,3 +607,23 @@ quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
 - emcee prints its progress every `mcmc.progress_every` steps (5000), with the ms per step since the last line.
 - The JAX scratch env (`$SCRATCH/envs/lace_jax`) is deleted: the `lace` env runs JAX on the A100 (jobs 63013889/90).
 
+## emcee cost per step: the h5 writes, and the new baseline (2026-12-11)
+
+- emcee 3.1.6 `HDFBackend` opens `emcee_chain.h5` and writes one row of chain, log_prob and blobs every step, in
+  small chunks. Measured with a free likelihood (`scripts/validation/jax/profile_emcee_overhead.py`): 31 / 35 / 59 ms
+  per step for 512 / 530 / 1024 walkers with the h5 file, 2.1 / 2.1 / 3.7 ms in memory. The mpg_central GPU chain
+  with 1024 walkers took 71 ms per step: ~55 ms h5, ~12 ms likelihood, ~4 ms emcee.
+- `cup1d.inference.emcee_backend.BufferedHDFBackend` keeps the steps in memory and writes them every
+  `mcmc.h5_flush_every` (5000) steps, at the end and on SIGTERM. Same file bit for bit, including the random state
+  and resuming (`tests/test_buffered_backend.py`); emcee's cost drops to 3.6 ms (512 walkers) and 5.7 ms (1024). A
+  job stopped by SIGTERM after 95 steps wrote all 95.
+- Convergence checks read the whole stored chain: every 10000 steps from step 10000 (was every 500 from 3000).
+- Finishing a 43,000 x 1024 x 53 chain (18 GB in float64) on a login node takes ~7 min: ~5 min reading and
+  computing tau, burn-in and thinning, ~1 min of figures. With 530 walkers it halves.
+- 512 vs 530 walkers: same cost (emcee 2.1 ms, GPU batch ~10 ms): powers of two do not matter.
+- mpg_central on GPU, 1024 walkers, ~43,000 steps: tau ~1850 steps with DE moves and ~3230 with the stretch move,
+  both still growing (steps/tau 23 and 12). DE mixes ~1.7x faster per step at the same cost.
+- Decision (2026-12-11): baseline `numerical_backend: auto` (JAX where supported), `mcmc.moves: de`, 530 walkers on
+  CPU and GPU (`n_walkers_gpu: 0`); launchers `scripts/data/launch_sampler_gpu.sh` (A100) and
+  `scripts/data/launch_sampler.sh` (one JAX task on a CPU node; `BACKEND=numpy` for 128 MPI ranks).
+

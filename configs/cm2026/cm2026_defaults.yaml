@@ -718,13 +718,17 @@ mcmc:
   # 2 ndim + 1, the emcee minimum). With mpi_ensemble single the total is
   # rounded to the closest multiple of 2 x the MPI ranks (no idle rank).
   n_walkers: 10
-  # Total walkers of a new chain with numerical_backend jax on a GPU, if larger
-  # than n_walkers x ndim. The GPU batch itself is cheap, but emcee's per-step
-  # work grows with the walkers: 71 ms/step with 1024 against 30 ms with 530
-  # (A100, DR1 + hires), for twice the samples per step.
-  n_walkers_gpu: 1024
+  # Total walkers of a new chain with numerical_backend jax on a GPU, instead of
+  # n_walkers x ndim (0: no change). 0 (2026-12-11): 512 and 530 walkers cost
+  # the same per step (emcee 2.1 ms, GPU batch ~10 ms), 1024 cost 2.4x with
+  # per-step h5 writes, and walkers barely change tau in steps.
+  n_walkers_gpu: 0
   # Print the emcee progress (step and ms per step) every this many steps.
   progress_every: 5000
+  # Write the stored chain to emcee_chain.h5 every this many steps (kept in
+  # memory in between; written at the end and on SIGTERM). emcee writes every
+  # step, which cost 30-55 ms per step on $SCRATCH (512-1024 walkers).
+  h5_flush_every: 5000
   # With MPI: single (one ensemble, walkers evaluated by all ranks) or
   # independent (one ensemble per rank, R-1 between them).
   mpi_ensemble: single
@@ -757,8 +761,8 @@ mcmc:
   # convergence_check_every steps, from step convergence_first_check);
   # null runs every step.
   converged_steps_over_tau: 50
-  convergence_check_every: 500
-  convergence_first_check: 3000
+  convergence_check_every: 10000
+  convergence_first_check: 10000
   convergence_tau_rtol: 0.05
   # Burn-in decided at every check: the chain is cut in chunks of
   # burn_in_chunk steps, each summarized by the median log posterior over its
@@ -773,12 +777,16 @@ mcmc:
   # ...but keep at least this many steps per walker (with tau of thousands of
   # steps, half of tau leaves a few dozen: noisy contours).
   stored_steps_per_walker: 250
-# Array backend of the likelihood evaluations: numpy (default) or jax. jax
+# Array backend of the likelihood evaluations: numpy, jax or auto. jax
 # compiles the DR1+hires forest_mpg_gp baseline likelihood (exact Jacobians
 # for the least-squares minimizer and Gauss-Newton errors, compiled log
-# posterior for the samplers); it needs JAX_ENABLE_X64=1 and cup1d[jax], and
-# other configurations are rejected. The scientific settings are the same.
-numerical_backend: numpy
+# posterior for the samplers); it needs cup1d[jax] and float64 (cup1d sets
+# JAX_ENABLE_X64=1 when imported before JAX), and other configurations are
+# rejected. auto (default since 2026-12-11): jax where supported, numpy
+# otherwise (the reason is printed). Same chi2; the minimizer takes seconds
+# instead of minutes, and an emcee step 30 ms on one A100 (182 ms on one CPU
+# node) instead of 217 ms with NumPy on 128 ranks.
+numerical_backend: auto
 # Sampler of run_sampler: emcee (default; numpy or jax evaluations, settings
 # in mcmc) or nuts (NumPyro NUTS, needs numerical_backend: jax; settings in
 # nuts).

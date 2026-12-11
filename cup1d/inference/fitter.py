@@ -425,21 +425,8 @@ class Fitter(object):
         #     "rank", self.rank, "nwalkers", self.nwalkers, "nsteps", self.nsteps
         # )
 
-        self.print(
-            "setup with ",
-            self.size,
-            " ranks, ",
-            self.nwalkers,
-            " walkers, and ",
-            self.nsteps,
-            " steps",
-        )
-        self.print(
-            "combined steps ",
-            self.nwalkers * self.size * (self.nsteps + self.nburn),
-            "useful steps ",
-            self.nwalkers * self.size * (self.nsteps),
-        )
+        # the walkers and steps actually used are printed when the chain starts
+        # ("Running MCMC with ..."), after any command-line or GPU override
 
         ## Set up list of parameter names in tex format for plotting
         self.paramstrings = [param_dict[name] for name in self.like.free_params]
@@ -1334,7 +1321,13 @@ class Fitter(object):
         storage = None
         if backend and self.save_directory is not None:
             name = "emcee_chain.h5" if (single or self.size == 1) else f"emcee_chain_rank{self.rank}.h5"
-            storage = emcee.backends.HDFBackend(str(Path(self.save_directory) / name))
+            # steps kept in memory and written every mcmc.h5_flush_every (emcee writes every
+            # step, ~30-55 ms per step on $SCRATCH: cup1d.inference.emcee_backend)
+            from cup1d.inference.emcee_backend import BufferedHDFBackend
+
+            flush_every = int(inference_setting(getattr(self.like, "args", None), "mcmc",
+                                                "h5_flush_every") or 1)
+            storage = BufferedHDFBackend(str(Path(self.save_directory) / name), flush_every=flush_every)
         total = self.nburn + self.nsteps
         done = 0
         resuming = (storage is not None and resume and storage.initialized
@@ -1351,7 +1344,8 @@ class Fitter(object):
             self.print(f"resuming the chain in {storage.filename} after {done} steps")
         else:
             gpu_walkers = self._gpu_walkers()
-            if gpu_walkers > self.nwalkers:
+            if gpu_walkers and gpu_walkers != self.nwalkers:
+                gpu_walkers = max(gpu_walkers, 2 * self.ndim + 1)  # emcee minimum
                 self.print(f"JAX on a GPU: {gpu_walkers} walkers (mcmc.n_walkers_gpu) instead of "
                            f"{self.nwalkers}")
                 self.nwalkers = gpu_walkers
@@ -1396,6 +1390,17 @@ class Fitter(object):
         progress_every = int(inference_setting(getattr(self.like, "args", None), "mcmc",
                                                "progress_every") or 0)
         last_time, last_step = time.time(), sampler.iteration
+        # Slurm sends SIGTERM at the time limit: turn it into an exception so the
+        # finally below writes the buffered steps before the job is killed
+        import signal
+        import threading
+
+        previous_handler = None
+        if storage is not None and threading.current_thread() is threading.main_thread():
+            def _terminate(signum, frame):
+                raise SystemExit(f"signal {signum}: writing the buffered chain and stopping")
+
+            previous_handler = signal.signal(signal.SIGTERM, _terminate)
         try:
             for _ in sampler.sample(p0, iterations=max(total - done, 0),
                                     skip_initial_state_check=self.parallel):
@@ -1408,6 +1413,11 @@ class Fitter(object):
                 if convergence and self._converged(sampler, convergence):
                     break
         finally:
+            if storage is not None:
+                storage.flush()
+                self.print(f"chain written to {storage.filename}: {storage.iteration} steps")
+            if previous_handler is not None:
+                signal.signal(signal.SIGTERM, previous_handler)
             if single:
                 self.comm.bcast(("stop", None), root=0)
                 self._report_mpi_work(
@@ -1430,8 +1440,17 @@ class Fitter(object):
         :meth:`log_prob_and_blobs_batch`). A redshift mask always uses NumPy.
         """
         name = str(name).lower()
-        if name not in ("numpy", "jax"):
-            raise ValueError(f"numerical_backend must be 'numpy' or 'jax', not {name!r}")
+        if name not in ("numpy", "jax", "auto"):
+            raise ValueError(f"numerical_backend must be 'numpy', 'jax' or 'auto', not {name!r}")
+        if name == "auto":
+            # JAX for the configurations it supports, NumPy otherwise
+            try:
+                self.set_numerical_backend("jax")
+                self.print("numerical_backend auto: jax")
+            except (ImportError, RuntimeError, ValueError) as error:
+                self.print(f"numerical_backend auto: numpy ({error})")
+                self.set_numerical_backend("numpy")
+            return
         self.numerical_backend = name
         self.compiled_residuals = None
         self._jax_batch_posterior = None
@@ -1751,7 +1770,7 @@ class Fitter(object):
         chain is converged when those steps exceed ``target`` times
         the largest tau and no tau changed by more than ``rtol`` since the
         previous check (50 tau as emcee recommends; 5 per cent by default, because checks
-        500 steps apart differ by a few per cent from the estimate noise alone).
+        apart differ by a few per cent from the estimate noise alone).
         """
         if (settings["target"] is None or sampler.iteration < settings["first_check"]
                 or sampler.iteration % settings["every"]):

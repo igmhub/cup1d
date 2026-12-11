@@ -21,21 +21,22 @@ INFERENCE_DEFAULTS = {
                   "check_nelder_mead": True},
     "errors": {"method": "gauss_newton", "step": 1e-4, "flat_prior_curvature": True},
     "mcmc": {"init_scale": 1.0, "init_rms": 0.01, "init_max_sigma": 0.05, "init_region_prob": 0.68, "converged_steps_over_tau": 50,
-             "convergence_check_every": 500, "convergence_tau_rtol": 0.05,
+             "convergence_check_every": 10000, "convergence_tau_rtol": 0.05,
              "adaptive_burn_in": True, "burn_in_chunk": 250, "burn_in_nsigma": 3.0,
              # adaptive burn-in of at least this many autocorrelation times
              "burn_in_min_tau": 3.0,
-             "convergence_first_check": 3000, "adaptive_thin": True,
+             "convergence_first_check": 10000, "adaptive_thin": True,
              # adaptive thinning keeps at least this many steps per walker (smooth contours)
              "stored_steps_per_walker": 250,
-             # total walkers of a new chain with the JAX backend on a GPU (at least
-             # n_walkers x ndim); emcee's per-step cost grows with the walkers (1024: 71 ms/step on an A100, 530: 30 ms)
-             "n_walkers_gpu": 1024,
+             # total walkers of a new chain with the JAX backend on a GPU (0: n_walkers x ndim)
+             "n_walkers_gpu": 0,
              # print the emcee progress (step, ms/step) every this many steps (0: never)
              "progress_every": 5000,
+             # write the stored chain to emcee_chain.h5 every this many steps (emcee: every step)
+             "h5_flush_every": 5000,
              # emcee proposal: "stretch" (emcee default) or "de" (differential
              # evolution, emcee DEMove; never DESnookerMove, which is biased)
-             "moves": "stretch"},
+             "moves": "de"},
     "nuts": {"num_warmup": 1000, "num_samples": 1000, "num_chains": 4, "seed": 0,
              "target_accept_prob": 0.8, "max_tree_depth": 10, "dense_mass": True,
              "chain_method": "parallel"},
