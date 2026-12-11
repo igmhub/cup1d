@@ -569,11 +569,14 @@ quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
   (512 walkers), CPU node one JAX process 182 ms/step. Same acceptance (0.16) and tau. Setup (data, emulator, before
   the chain) takes 5-7 min in every case. emcee's own per-step work dominates the GPU step (57 ms vs a 10 ms batch).
 - GPU emcee step in steady state: 30 ms (3.0 s per 100 steps); the first 100 steps include ~25 s of compilation.
-  Decision: GPU chains use 1024 walkers (`mcmc.n_walkers_gpu`, more samples for ~20% more per step).
+  Decision: GPU chains use 1024 walkers (`mcmc.n_walkers_gpu`). Measured on the production chains (jobs 63013889/90):
+  71 ms/step with 1024 walkers, 2.4x the 530-walker step (not the ~20% the batch timing suggested): emcee's own
+  per-step work (proposals, h5 writes of chain and blobs) grows with the walkers. 100k steps take ~2 h.
 - Setup of 5-7 min is not a minimization: 283 s of it is LaCE building the MPG archive from 7,063 JSON files on CFS
   (80 s on a login node) to read the mock P1D.
 - Walkers: tau in steps does not shrink with more walkers (stretch move) and the stopping rule counts steps, so more
-  walkers do not finish a chain sooner; on GPU they are nearly free (2048 costs 1.5x the 512 batch), on CPU linear.
+  walkers do not finish a chain sooner. On GPU the batch is cheap (2048 costs 1.5x the 512 batch) but the whole emcee
+  step is not (see above); on CPU linear.
 - MPI: `cup1d.utils.mpi.get_comm()` returns MPI.COMM_WORLD only in a multi-task launch (PMI_SIZE,
   SLURM_STEP_NUM_TASKS ... > 1; CUP1D_MPI=1/0 forces), else a serial communicator without importing mpi4py. A
   single-process JAX/GPU run or a notebook no longer initializes MPI.

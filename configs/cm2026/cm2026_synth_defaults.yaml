@@ -929,8 +929,9 @@ mcmc:
   # rounded to the closest multiple of 2 x the MPI ranks (no idle rank).
   n_walkers: 10
   # Total walkers of a new chain with numerical_backend jax on a GPU, if larger
-  # than n_walkers x ndim: a GPU evaluates all walkers as one batch, so extra
-  # walkers (more samples per step) are nearly free (1024: +20% per step).
+  # than n_walkers x ndim. The GPU batch itself is cheap, but emcee's per-step
+  # work grows with the walkers: 71 ms/step with 1024 against 30 ms with 530
+  # (A100, DR1 + hires), for twice the samples per step.
   n_walkers_gpu: 1024
   # Print the emcee progress (step and ms per step) every this many steps.
   progress_every: 5000

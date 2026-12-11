@@ -29,7 +29,7 @@ INFERENCE_DEFAULTS = {
              # adaptive thinning keeps at least this many steps per walker (smooth contours)
              "stored_steps_per_walker": 250,
              # total walkers of a new chain with the JAX backend on a GPU (at least
-             # n_walkers x ndim): extra walkers are nearly free there (one batch)
+             # n_walkers x ndim); emcee's per-step cost grows with the walkers (1024: 71 ms/step on an A100, 530: 30 ms)
              "n_walkers_gpu": 1024,
              # print the emcee progress (step, ms/step) every this many steps (0: never)
              "progress_every": 5000,
