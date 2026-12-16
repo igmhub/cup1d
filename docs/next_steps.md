@@ -8,18 +8,12 @@ page in `docs/reports/` lists the next steps and open problems of its date.
 
 ## Mocks (roadmap step 2)
 
-- **GPU scaling test, then the first chains with the new baseline** (2026-12-15): JAX, DE moves, 512 walkers
-  (`mcmc.n_walkers_total`), log posterior only (no blobs), chain in memory and in `emcee_chain.h5` every 5000 steps,
-  burn-in decided at the end (max of the log-posterior rule and 1.5 tau of the second half), ~1500 stored steps per
-  walker, `derived.npz` computed at the end. First the profile (approved; check `squeue --me` first):
-
-  ```bash
-  cd /global/cfs/projectdirs/desi/users/jjchaves/packages/cup1d && sbatch scripts/validation/jax/run_gpu_profile.sh
-  ```
-
-  (batches 1-4096, medians of 7 calls; 250-step DE chains at 512/1024/2048 walkers;
-  `$SCRATCH/jax_benchmark/gpu_step_profile/profile.json`). Then decide the walker count and launch the chains below.
-- **Nyx IC correction on the model side** (2026-12-15; launch only after the scaling test, then update the "Nyx IC
+- **Walker count, 256 vs 512** (2026-12-16, to decide): GPU step ~5.3 ms with 256 walkers vs 10.4 ms with 512
+  (two half-ensemble batches of 128: 2.1 ms each; per walker-step cost the same, the GPU is not saturated below ~1024
+  points). In 10 min of sampling: ~110k steps (256) vs ~57k (512), i.e. steps/tau ~60 vs ~30 at tau ~1850 steps,
+  same number of independent samples. Check that tau in steps does not grow with 256 walkers (4.8 x 53 parameters):
+  one chain each from the same minimum, compare tau at equal steps.
+- **Nyx IC correction on the model side** (2026-12-15; scaling test done 2026-12-16, 512 walkers: ~12 min per 70k steps on a GPU; then update the "Nyx IC
   Correction" artifact). The mocks themselves are never corrected; the model correction is `ic_correction: true`
   (`*_dr1cont_icmodel.yaml`). Five chains, each job runs the minimizer, then emcee, on one GPU (2 h shared; resubmit
   the `chain_N` folder to continue):

@@ -105,11 +105,12 @@ for nwalkers in (512, 1024, 2048):
     flush_start = time.perf_counter()
     backend.flush()
     flush_ms = 1e3 * (time.perf_counter() - flush_start)
+    acceptance = float(np.mean(sampler.acceptance_fraction))
     os.remove(path)
     step, like = summary(step_ms), summary(step_like)
     other = summary(np.asarray(step_ms) - np.asarray(step_like))
     row = {"walkers": nwalkers, "steps": steps, "step": step, "likelihood": like, "other": other,
-           "flush_ms": flush_ms, "acceptance": float(np.mean(sampler.acceptance_fraction))}
+           "flush_ms": flush_ms, "acceptance": acceptance}
     report["chains"].append(row)
     print(f"emcee {nwalkers} walkers: {step['median_ms']:.2f} ms/step "
           f"[{step['p16_ms']:.2f}-{step['p84_ms']:.2f}] = likelihood {like['median_ms']:.2f} "

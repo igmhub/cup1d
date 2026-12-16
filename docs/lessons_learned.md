@@ -650,3 +650,25 @@ quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
 - chi2 at the mpg_central best fit 1.67 (saved) vs 1.87 (now): not chased further (decision 2026-12-15: the
   likelihood gives the same chi2 for the same parameters with the same code). ForestFlow e615192 is not the cause: it
   only matches the archive's Arinyo-fit rows by snapshot, with the same training values.
+
+## Errors at the minimizer: exact JAX Hessian against the chains (2026-12-15)
+
+- `estimate_mle_errors(method="exact")` (JAX): exact Hessian of -ln P and exact star Jacobian (13 s compile,
+  0.2 s per call). It agrees with JAX Gauss-Newton within ~10% on 14 mock chains.
+- Against the chain posteriors (`scripts/validation/hessian_errors/README.md`): within ~5-13% at the mpg_central
+  and mpg_seed minimizers, ~25-35% too small at the least-squares minima of the other chains (median 0.77 for
+  Delta2_star, 0.72 for n_star), mostly along IGM, HCD and As directions. Without the flat-prior curvature the
+  minimizer is a saddle in 9 of 14 chains. At the chain mean the Hessian has eigenvalues of -300 to -900: the
+  posterior is strongly non-Gaussian, so Hessian errors are a quick ±30% estimate, not a substitute for chains.
+- Decision (2026-12-16): `errors.method: auto` by default: exact JAX Hessian, Gauss-Newton only with NumPy.
+
+## GPU scaling of the new baseline (2026-12-16, job 63290619, A100, mpg_central)
+
+- Batch posterior (median of 7 after a discarded first call): 4.0 / 8.4 / 11.4 / 12.4 / 24.1 ms for 256 / 512 /
+  1024 / 2048 / 4096 points (16 us per point up to 512, 6 us at 2048-4096).
+- DE chains of 250 steps, no blobs, chain in memory: 10.1 / 20.1 / 27.4 ms per step for 512 / 1024 / 2048 walkers
+  (likelihood 8.5 / 17.4 / 23.4 ms in two half-ensemble calls, emcee and the rest 1.5 / 2.8 / 4.0 ms); flush of
+  250 steps 87 / 174 / 345 ms (every 5000 steps in production: negligible).
+- tau is in steps and does not shrink with more walkers, so the wall time to a given steps/tau grows with the walkers:
+  512 walkers reach 70k steps in ~12 min (vs 4.4 h with NumPy on 128 CPU ranks); 2048 give 1.5x more samples per
+  second but 2.7x longer per step. Decision proposed: keep 512 walkers.

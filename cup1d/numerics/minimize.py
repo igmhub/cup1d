@@ -83,6 +83,13 @@ class CompiledResiduals:
 
         # reverse mode: one backward pass for the gradient of the scalar cost (L-BFGS-B)
         self._cost_and_gradient = jax.jit(jax.value_and_grad(cost, has_aux=True))
+        # exact curvature of -ln P (forward over reverse; compiled at first use)
+        self._hessian = jax.jit(jax.hessian(lambda cube: cost(cube)[0]))
+        def star(cube):
+            blob = evaluate(to_physical(cube))["legacy_blob"]
+            return jnp.stack([jnp.ravel(blob[name])[0] for name in ("Delta2_star", "n_star")])
+
+        self._star_jacobian = jax.jit(jax.jacfwd(star))
         self.n_gradient = 0
         self._cache_key = None
         self._cache = None
@@ -142,6 +149,19 @@ class CompiledResiduals:
         if not bool(support) or not np.isfinite(value) or not np.all(np.isfinite(grad)):
             return None, None
         return value, (grad if index is None else grad[index])
+
+    def hessian(self, cube):
+        """Exact Hessian of ``-ln P`` (= ``0.5 sum r**2``) in unit-cube coordinates.
+
+        Includes the second-order residual term that Gauss-Newton drops, and
+        the Gaussian priors; not the flat priors (added by the error
+        estimator). ``(n, n)``.
+        """
+        return np.asarray(self._hessian(np.asarray(cube, dtype=float)))
+
+    def star_jacobian(self, cube):
+        """Exact Jacobian ``d(Delta2_star, n_star) / d cube`` (unblinded), ``(2, n)``."""
+        return np.asarray(self._star_jacobian(np.asarray(cube, dtype=float)))
 
     def log_posterior(self, cube):
         """Legacy (floored) log posterior and chi2 at one cube point."""

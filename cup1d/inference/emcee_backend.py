@@ -33,6 +33,7 @@ class BufferedHDFBackend(HDFBackend):
         self._n = 0  # steps in memory
         self._file_iteration = 0  # steps in the file
         self._pending_accepted = None
+        self._accepted_file = None  # accepted counts in the file (memory copy)
         self._random_state = None
         self._flushing = False
 
@@ -49,6 +50,7 @@ class BufferedHDFBackend(HDFBackend):
             n = int(g.attrs["iteration"])
             self._mem = {"chain": g["chain"][:n], "log_prob": g["log_prob"][:n],
                          "blobs": g["blobs"][:n] if g.attrs["has_blobs"] else None}
+            self._accepted_file = np.asarray(g["accepted"][:])
             nwalkers = int(g.attrs["nwalkers"])
         self._n = self._file_iteration = n
         self._pending_accepted = np.zeros(nwalkers, dtype=int)
@@ -85,6 +87,7 @@ class BufferedHDFBackend(HDFBackend):
                      "blobs": None}
         self._n = self._file_iteration = 0
         self._pending_accepted = np.zeros(nwalkers, dtype=int)
+        self._accepted_file = np.zeros(nwalkers, dtype=int)
         self._random_state = None
 
     def grow(self, ngrow, blobs):
@@ -103,8 +106,9 @@ class BufferedHDFBackend(HDFBackend):
 
     @property
     def accepted(self):
-        stored = super().accepted
-        return stored if self._pending_accepted is None else stored + self._pending_accepted
+        if self._accepted_file is None:
+            return super().accepted
+        return self._accepted_file + self._pending_accepted
 
     @property
     def random_state(self):
@@ -161,6 +165,7 @@ class BufferedHDFBackend(HDFBackend):
                 if self._mem["blobs"] is not None:
                     g["blobs"][start:end] = self._mem["blobs"][start:end]
                 g["accepted"][:] += self._pending_accepted
+                self._accepted_file = np.asarray(g["accepted"][:])
                 for i, value in enumerate(self._random_state):
                     g.attrs[f"random_state_{i}"] = value
                 g.attrs["iteration"] = end

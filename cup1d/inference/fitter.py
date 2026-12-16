@@ -884,10 +884,15 @@ class Fitter(object):
             derivatives; default ``errors.step`` of the configuration (1e-4).
         zmask : array-like, optional
             Redshifts retained in likelihood and Gauss--Newton calculations.
-        method : {'finite_difference', 'gauss_newton', 'hybrid'}, optional
+        method : {'auto', 'exact', 'gauss_newton', 'finite_difference', 'hybrid'}, optional
             Curvature estimator; default ``errors.method`` of the
-            configuration (``gauss_newton``).  ``'hybrid'`` replaces cosmology
-            rows of the Gauss--Newton matrix with finite-difference rows.
+            configuration (``auto``). ``'auto'``: ``'exact'`` with the JAX
+            backend (and no zmask), ``'gauss_newton'`` otherwise.
+            ``'exact'`` (JAX backend only): the exact Hessian of ``-ln P``
+            by automatic differentiation, and the exact Jacobian of the star
+            parameters. ``'gauss_newton'`` is the NumPy fallback;
+            ``'hybrid'`` replaces its cosmology rows with finite-difference
+            rows.
         flat_prior_curvature : bool, optional
             Default ``errors.flat_prior_curvature`` of the configuration (true).
             Add the flat priors as Gaussians of the same variance (width**2 /
@@ -931,12 +936,20 @@ class Fitter(object):
             raise ValueError("run a minimizer or set an MLE before estimating errors")
         if hessian_step <= 0:
             raise ValueError("hessian_step must be positive")
+        if method == "auto":
+            has_jax = getattr(self, "compiled_residuals", None) is not None
+            method = "exact" if has_jax and zmask is None else "gauss_newton"
 
         if method == "finite_difference":
             objective = lambda point: self.minus_log_prob(point, zmask=zmask)
             hessian = get_hessian(objective, self.mle_cube, hh=hessian_step)
         elif method == "gauss_newton":
             hessian = self._gauss_newton_hessian(hessian_step, zmask=zmask)
+        elif method == "exact":
+            compiled = getattr(self, "compiled_residuals", None)
+            if compiled is None or zmask is not None:
+                raise ValueError("method 'exact' needs the JAX backend (and no zmask)")
+            hessian = compiled.hessian(self.mle_cube)
         elif method == "hybrid":
             hessian = self._gauss_newton_hessian(hessian_step, zmask=zmask)
             cosmology_names = set(COSMOLOGY_PARAMETERS)
@@ -953,7 +966,7 @@ class Fitter(object):
             hessian[:, indices] = exact_rows[indices, :].T
         else:
             raise ValueError(
-                "method must be 'finite_difference', 'gauss_newton', or 'hybrid'"
+                "method must be 'auto', 'exact', 'gauss_newton', 'finite_difference' or 'hybrid'"
             )
         hessian = 0.5 * (hessian + hessian.T)
         if flat_prior_curvature:
@@ -1022,6 +1035,12 @@ class Fitter(object):
         central_star = star_parameters(self.mle_cube)
         jacobian = np.zeros((3, self.ndim))
         cosmology_names = set(COSMOLOGY_PARAMETERS)
+        compiled = getattr(self, "compiled_residuals", None)
+        if compiled is not None and zmask is None:
+            # exact derivatives (JAX); alpha_star stays 0 unless the running is free
+            exact = compiled.star_jacobian(self.mle_cube)
+            jacobian[: exact.shape[0]] = exact
+            cosmology_names = set()  # skip the finite differences below
         for index, name in enumerate(self.like.free_params):
             if name not in cosmology_names:
                 continue

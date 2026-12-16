@@ -19,7 +19,7 @@ INFERENCE_DEFAULTS = {
                   "method": "least_squares", "lsq_max_nfev": 200, "lsq_diff_step": 1e-3,
                   "lbfgsb_maxiter": 2000,
                   "check_nelder_mead": True},
-    "errors": {"method": "gauss_newton", "step": 1e-4, "flat_prior_curvature": True},
+    "errors": {"method": "auto", "step": 1e-4, "flat_prior_curvature": True},
     "mcmc": {"init_scale": 1.0, "init_rms": 0.01, "init_max_sigma": 0.05, "init_region_prob": 0.68, "converged_steps_over_tau": 50,
              "convergence_check_every": 10000, "convergence_tau_rtol": 0.05,
              "adaptive_burn_in": True, "burn_in_chunk": 250, "burn_in_nsigma": 3.0,

@@ -904,8 +904,9 @@ minimizer:
 # Local error estimate at the best fit (Fitter.estimate_mle_errors;
 # lya_interface's estimate_local_errors).
 errors:
-  # gauss_newton, finite_difference or hybrid.
-  method: gauss_newton
+  # auto (exact JAX Hessian; Gauss-Newton with NumPy), exact, gauss_newton,
+  # finite_difference or hybrid.
+  method: auto
   # Finite-difference step in unit-cube coordinates.
   step: 0.0001
   # Add the flat priors as Gaussians of the same variance (curvature 12 in

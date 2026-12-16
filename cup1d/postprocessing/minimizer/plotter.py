@@ -66,7 +66,8 @@ class MinimizerPlotter:
 
     @property
     def star_covariance(self):
-        """Gauss--Newton covariance of (Delta2_star, n_star, alpha_star).
+        """Covariance of (Delta2_star, n_star, alpha_star) at the best fit
+        (exact JAX Hessian, Gauss--Newton with NumPy).
 
         With the flat priors as Gaussians (the default of
         ``Fitter.estimate_mle_errors``); results saved without them are
@@ -74,7 +75,7 @@ class MinimizerPlotter:
         """
         if not (hasattr(self.fitter, "mle_cosmo_covariance")
                 and getattr(self.fitter, "mle_flat_prior_curvature", False)):
-            self.fitter.estimate_mle_errors(method="gauss_newton")
+            self.fitter.estimate_mle_errors()
         return np.asarray(self.fitter.mle_cosmo_covariance)
 
     def fit_entry(self, color=None, marker="X"):
