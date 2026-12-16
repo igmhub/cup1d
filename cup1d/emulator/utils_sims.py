@@ -1,6 +1,6 @@
 import os
 import numpy as np
-from lace.configuration import get_nyx_path
+from lace.configuration import NYX_FILE_STEM, get_nyx_path
 from cup1d.utils.utils import is_number_string
 from cup1d.utils.utils import get_path_repo
 
@@ -8,7 +8,7 @@ from cup1d.utils.utils import get_path_repo
 def get_training_hc(
     sim_suite,
     emu_params=None,
-    nyx_version="models_Nyx_Mar2025_with_CGAN_val_3axes",
+    nyx_version=NYX_FILE_STEM,
 ):
     """Load simulator cosmology and IGM histories used for emulator domains.
 
@@ -19,7 +19,7 @@ def get_training_hc(
     emu_params : sequence of str, optional
         Cosmology-parameter selection. Its inclusion of ``"alpha_p"`` selects
         the three-parameter Nyx-style cosmology input.
-    nyx_version : str, default: "models_Nyx_Mar2025_with_CGAN_val_3axes"
+    nyx_version : str, default: NYX_FILE_STEM (lace/configuration/versions.py)
         Nyx cosmology catalogue version.
 
     Returns

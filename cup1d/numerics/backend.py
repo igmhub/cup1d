@@ -26,15 +26,39 @@ def get_backend(name: str = "numpy") -> Backend:
         raise ImportError("JAX backend requires the optional cup1d[jax] dependency") from error
     if not jax.config.jax_enable_x64:
         raise RuntimeError("JAX float64 is required; set JAX_ENABLE_X64=1 before importing cup1d")
+    enable_compilation_cache()
     return Backend("jax", jnp, jax.jit)
+
+
+def enable_compilation_cache() -> None:
+    """Keep compiled XLA programs on disk, so a later run of the same analysis skips compilation.
+
+    Directory: ``$CUP1D_JAX_CACHE``, else ``$SCRATCH/cup1d_jax_cache``, else
+    ``~/.cache/cup1d_jax_cache``; left alone if JAX already has one (e.g.
+    ``JAX_COMPILATION_CACHE_DIR``). Entries are keyed by the program, which embeds
+    the data and covariance, and by the device, so different analyses or devices
+    never share them.
+    """
+    import os
+
+    import jax
+
+    if jax.config.jax_compilation_cache_dir:
+        return
+    path = os.environ.get("CUP1D_JAX_CACHE") or os.path.join(
+        os.environ.get("SCRATCH") or os.path.expanduser("~/.cache"), "cup1d_jax_cache")
+    jax.config.update("jax_compilation_cache_dir", path)
+    jax.config.update("jax_persistent_cache_min_compile_time_secs", 0.2)
 
 
 def validate_jax_baseline(args) -> None:
     """Explain unsupported settings before building a baseline JAX analysis.
 
     Mocks and forecasts on the same measurements (``<label>@DESIY1_QMLE3``,
-    ``<label>@Karacayli2022``) pass: they share the data grids and
-    covariance, only the data vector differs.
+    ``forecast_DESIY1_QMLE3``, ...) pass: they share the data grids and
+    covariance, only the data vector differs. Any fiducial cosmology passes:
+    the compiled model rescales ``theory.fid_cosmo`` in As and ns (CAMB pivot
+    0.05/Mpc, checked when it is prepared), as the NumPy theory does.
     """
     expected = {
         "data_label": ["DESIY1_QMLE3", "Karacayli2022"],
@@ -47,7 +71,6 @@ def validate_jax_baseline(args) -> None:
         "n_k_emu": 64,
         "k_rebin_factor": 32,
         "analytic_marg": {},
-        "fid_cosmo_label": "Planck18_wonu",
         "fix_cosmo": False,
         "vary_alphas": False,
         "use_hull": True,
@@ -60,7 +83,7 @@ def validate_jax_baseline(args) -> None:
         if name in ("data_label", "syst_data_labels") and value is not None:
             # synthetic data on the same measurements (``<mock>@DESIY1_QMLE3``):
             # same grids and covariance, only the data vector differs
-            value = [str(label).split("@")[-1] for label in value]
+            value = [str(label).split("@")[-1].removeprefix("forecast_") for label in value]
         return value
 
     mismatches = [f"{name}={getattr(args, name, None)!r} (expected {value!r})"

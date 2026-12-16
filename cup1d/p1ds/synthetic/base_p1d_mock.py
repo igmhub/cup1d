@@ -49,6 +49,28 @@ def reference_layout(data_cov_label, cov_data=None, add_syst=True, p1d_fname=Non
     raise ValueError("Unknown data_cov_label", data_cov_label)
 
 
+def reference_covariance(reference, full_zs, full_k_ikms):
+    """Total and statistical covariance of the reference at the given (z, k) points.
+
+    Each point takes the reference bin of the same redshift closest in k (the
+    reference layout may hold more scales than the mock keeps).
+
+    Returns
+    -------
+    tuple of ndarray
+        ``(full_cov, full_cov_stat)`` in the order of ``full_zs``.
+    """
+    ref_zs = np.asarray(reference.full_zs)
+    ref_k = np.asarray(reference.full_k_ikms)
+    index = np.empty(len(full_zs), dtype=int)
+    for i, (z, k) in enumerate(zip(full_zs, full_k_ikms)):
+        same_z = np.flatnonzero(ref_zs == z)
+        index[i] = same_z[np.argmin(np.abs(k - ref_k[same_z]))]
+    grid = np.ix_(index, index)
+    return (np.asarray(reference.full_cov_P1D_kms)[grid],
+            np.asarray(reference.full_cov_stat_P1D_kms)[grid])
+
+
 def log_cubic_spline(k_iMpc, p1d_Mpc):
     """P1D interpolator of one snapshot: cubic spline of ln P in ln k (k > 0).
 

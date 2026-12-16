@@ -5,13 +5,14 @@ from copy import deepcopy
 from pathlib import Path
 
 import numpy as np
+from lace.configuration import NYX_FILE_STEM
 
 
 _TRAINING_SETS = {
     "lace_mpg": "Cabayol23_fixp3d",
-    "lace_nyx": "models_Nyx_Sept2025_include_Nyx_fid_rseed",
+    "lace_nyx": NYX_FILE_STEM,
     "CH24_mpgcen_gpr": "Cabayol23_fixp3d",
-    "CH24_nyxcen_gpr": "models_Nyx_Sept2025_include_Nyx_fid_rseed",
+    "CH24_nyxcen_gpr": NYX_FILE_STEM,
 }
 
 

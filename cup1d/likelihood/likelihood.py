@@ -559,22 +559,18 @@ class Likelihood(object):
                 # inflate errors
                 cov_stat = data.full_cov_stat_P1D_kms.copy()
                 cov_syst = data.full_cov_P1D_kms - cov_stat
-                for i0 in range(cov_stat.shape[0]):
-                    ind0 = np.argmin(np.abs(self.cov_factor["z"] - data.full_zs[i0]))
-                    for i1 in range(cov_stat.shape[0]):
-                        ind1 = np.argmin(
-                            np.abs(self.cov_factor["z"] - data.full_zs[i1])
-                        )
-                        cov_stat[i0, i1] = (
-                            cov_stat[i0, i1]
-                            * self.cov_factor["val_stat"][ind0]
-                            * self.cov_factor["val_stat"][ind1]
-                        )
-                        cov_syst[i0, i1] = (
-                            cov_syst[i0, i1]
-                            * self.cov_factor["val_syst"][ind0]
-                            * self.cov_factor["val_syst"][ind1]
-                        )
+                # inflation factor of each point: the cov_factor redshift closest to it
+                infl_index = np.argmin(
+                    np.abs(
+                        np.asarray(self.cov_factor["z"])[None, :]
+                        - np.asarray(data.full_zs)[:, None]
+                    ),
+                    axis=1,
+                )
+                fact = np.asarray(self.cov_factor["val_stat"])[infl_index]
+                cov_stat *= np.outer(fact, fact)
+                fact = np.asarray(self.cov_factor["val_syst"])[infl_index]
+                cov_syst *= np.outer(fact, fact)
                 cov = cov_stat + cov_syst
                 # diagonal emu, already inflated
                 if self.emu_cov_type == "diagonal":
@@ -641,17 +637,8 @@ class Likelihood(object):
                     cov += full_emu_cov
 
                 # inflate errors full
-                for i0 in range(cov.shape[0]):
-                    ind0 = np.argmin(np.abs(self.cov_factor["z"] - data.full_zs[i0]))
-                    fact0 = self.cov_factor["val_full"][ind0]
-
-                    for i1 in range(cov.shape[0]):
-                        ind1 = np.argmin(
-                            np.abs(self.cov_factor["z"] - data.full_zs[i1])
-                        )
-                        fact1 = self.cov_factor["val_full"][ind1]
-
-                        cov[i0, i1] = cov[i0, i1] * fact0 * fact1
+                fact = np.asarray(self.cov_factor["val_full"])[infl_index]
+                cov = cov * np.outer(fact, fact)
 
                 try:
                     self.full_chol_P1D_kms[key] = cho_factor(cov, lower=True, check_finite=False)

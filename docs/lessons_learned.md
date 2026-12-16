@@ -686,3 +686,17 @@ quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
   `archive_cache_Cabayol23_fixp3d.npy` (283 s -> < 1 s). Rebuild with
   `LaCE/scripts/developers/save_nyx_archive_cache.py` when the HDF5 changes (the signature checks its size).
 
+## Setup time, JAX for forecasts, one Nyx version (2026-12-16, `scripts/validation/setup_time/`)
+
+- Setup on a login-node CPU: forecast 18.7 s (NumPy) -> 21.6 s on JAX with a warm compilation cache;
+  mpg_central mock 49.6 s -> 24.5 s. Trimmed: O(N^2) Python loops building mock covariances (9 s) and
+  inflating the full covariance in `set_icov` (6.5 s), whole-archive averaging in LaCE `get_testing_data`,
+  and XLA compilation (persistent cache in `$SCRATCH/cup1d_jax_cache`, 6.7 s -> 0.5 s). All bit for bit.
+- JAX now runs forecasts (`forecast_<label>`) and any fiducial cosmology (cosmo variations): chi2 equal
+  to NumPy within 1e-11. Still NumPy only: DR1-only or hires-only data, other DESI estimators, emu_cov
+  block/diagonal, BOSS HCD, SiVid metals, log amplitudes, other resolution models, kmax variations, LaCE
+  emulators.
+- One Nyx version for LaCE, cup1d and ForestFlow: `lace/configuration/versions.py` (`NYX_VERSION`,
+  `NYX_FILE_STEM`), Sept2025_include_Nyx_fid_rseed. `get_training_hc` (was Mar2025, another nyx_seed),
+  `simulation_star_params` and `Hull` (were Jul2024) now follow it.
+

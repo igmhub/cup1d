@@ -21,11 +21,12 @@ from cup1d.p1ds.observations import (
 )
 
 from cup1d.emulator.archive import set_archive
+from lace.configuration import NYX_VERSION
 
 # Nyx archive release read for Nyx, ACCEL2 and Sherwood simulation mocks (the
 # training set of lace_nyx); its nyx_seed is the fiducial (nyx_central)
 # cosmology run with another random seed.
-NYX_MOCK_VERSION = "Sept2025_include_Nyx_fid_rseed"
+NYX_MOCK_VERSION = NYX_VERSION  # lace/configuration/versions.py
 
 # separator of a simulation mock label and its reference (covariance) data
 # set, e.g. "mpg_central@Karacayli2022"

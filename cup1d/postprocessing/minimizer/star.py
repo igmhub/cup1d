@@ -16,15 +16,16 @@ from cup1d.postprocessing.style import styled
 STAR = ("Delta2_star", "n_star", "alpha_star")
 
 
-def simulation_star_params(emulator, nyx_version="Jul2024"):
+def simulation_star_params(emulator, nyx_version=None):
     """Star parameters of the training simulations of an emulator.
 
     Parameters
     ----------
     emulator : object
         cup1d/LaCE emulator exposing ``list_sim_cube``.
-    nyx_version : str, default: "Jul2024"
-        Version of the Nyx cosmology file.
+    nyx_version : str, optional
+        Version of the Nyx cosmology file (``nyx_emu_cosmo_<version>.npy``);
+        default ``NYX_FILE_STEM`` of lace/configuration/versions.py.
 
     Returns
     -------
@@ -35,9 +36,9 @@ def simulation_star_params(emulator, nyx_version="Jul2024"):
     if suite == "mpg":
         fname = os.path.join(get_path_repo("lace"), "data", "sim_suites", "Australia20", "mpg_emu_cosmo.npy")
     elif suite == "nyx":
-        from lace.configuration import get_nyx_path
+        from lace.configuration import NYX_FILE_STEM, get_nyx_path
 
-        fname = os.path.join(get_nyx_path(), f"nyx_emu_cosmo_{nyx_version}.npy")
+        fname = os.path.join(get_nyx_path(), f"nyx_emu_cosmo_{nyx_version or NYX_FILE_STEM}.npy")
     else:
         raise ValueError(f"unknown simulation suite {suite!r}")
     cosmo = np.load(fname, allow_pickle=True).item()

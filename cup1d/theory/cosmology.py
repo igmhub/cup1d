@@ -26,7 +26,7 @@ def set_cosmo(
     return_all : bool, default: False
         For MPG and Nyx catalogue labels, return the complete stored catalogue
         rather than the selected cosmology.
-    nyx_version : str, default: "models_Nyx_Mar2025_with_CGAN_val_3axes"
+    nyx_version : str, default: DEFAULT_NYX_VERSION (lace/configuration/versions.py)
         Nyx emulator catalogue version used for Nyx labels.
 
     Returns

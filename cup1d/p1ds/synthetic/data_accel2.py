@@ -7,6 +7,7 @@ from cup1d.p1ds.synthetic.base_p1d_mock import log_cubic_spline, p1d_kms_functio
 from cup1d.p1ds.synthetic.base_p1d_mock import (
     BaseMockP1D,
     reference_bin_edges,
+    reference_covariance,
     reference_layout,
 )
 from cup1d.models.observation import apply_observation_model
@@ -406,16 +407,7 @@ class Accel2_P1D(BaseMockP1D):
         full_P1D_kms = np.concatenate(P1D_kms)
 
         # remove scales not used from cov matrix
-        full_cov_kms = np.zeros((len(full_P1D_kms), len(full_P1D_kms)))
-        full_cov_stat_kms = np.zeros((len(full_P1D_kms), len(full_P1D_kms)))
-        for i0 in range(len(full_P1D_kms)):
-            ind0 = np.argwhere(full_zs[i0] == data.full_zs)[:, 0]
-            j0 = ind0[np.argmin(abs(full_k_ikms[i0] - data.full_k_ikms[ind0]))]
-            for i1 in range(len(full_P1D_kms)):
-                ind1 = np.argwhere(full_zs[i1] == data.full_zs)[:, 0]
-                j1 = ind1[np.argmin(abs(full_k_ikms[i1] - data.full_k_ikms[ind1]))]
-                full_cov_kms[i0, i1] = data.full_cov_P1D_kms[j0, j1]
-                full_cov_stat_kms[i0, i1] = data.full_cov_stat_P1D_kms[j0, j1]
+        full_cov_kms, full_cov_stat_kms = reference_covariance(data, full_zs, full_k_ikms)
 
         return (
             zs,
@@ -515,16 +507,7 @@ class Accel2_P1D(BaseMockP1D):
         full_zs_cov = np.concatenate(full_zs_cov)
         full_P1D_kms = np.concatenate(P1D_kms)
 
-        full_cov_kms = np.zeros((len(full_P1D_kms), len(full_P1D_kms)))
-        full_cov_stat_kms = np.zeros((len(full_P1D_kms), len(full_P1D_kms)))
-        for i0 in range(len(full_P1D_kms)):
-            ind0 = np.argwhere(full_zs_cov[i0] == data.full_zs)[:, 0]
-            j0 = ind0[np.argmin(abs(full_k_ikms[i0] - data.full_k_ikms[ind0]))]
-            for i1 in range(len(full_P1D_kms)):
-                ind1 = np.argwhere(full_zs_cov[i1] == data.full_zs)[:, 0]
-                j1 = ind1[np.argmin(abs(full_k_ikms[i1] - data.full_k_ikms[ind1]))]
-                full_cov_kms[i0, i1] = data.full_cov_P1D_kms[j0, j1]
-                full_cov_stat_kms[i0, i1] = data.full_cov_stat_P1D_kms[j0, j1]
+        full_cov_kms, full_cov_stat_kms = reference_covariance(data, full_zs_cov, full_k_ikms)
 
         return (
             zs_native,

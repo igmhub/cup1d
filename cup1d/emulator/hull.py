@@ -10,7 +10,7 @@ outside, and applies the ``hull_reject`` policy.
 import numpy as np
 import os
 from scipy.spatial import ConvexHull
-from lace.configuration import get_nyx_path
+from lace.configuration import NYX_FILE_STEM, get_nyx_path
 
 from cup1d.utils.utils import get_path_repo
 
@@ -49,7 +49,7 @@ class Hull(object):
         save=False,
         extra_factor=1.0,
         mpg_version="Cabayol23",
-        nyx_version="Jul2024",
+        nyx_version=NYX_FILE_STEM,
         recompute=False,
         tol=1e-12,
         multi_dim=False,
@@ -230,7 +230,7 @@ class Hull(object):
             np.dot(hull.equations[:, :-1], point) + hull.equations[:, -1] <= 0
         )
 
-    def save_hull(self, suite, mpg_version="Cabayol23", nyx_version="Jul2024"):
+    def save_hull(self, suite, mpg_version="Cabayol23", nyx_version=NYX_FILE_STEM):
         """Save the full-dimensional hull for a simulation suite.
 
         Parameters
@@ -249,7 +249,7 @@ class Hull(object):
 
         np.save(fname, vars(self.hull))
 
-    def load_hull(self, suite, mpg_version="Cabayol23", nyx_version="Jul2024"):
+    def load_hull(self, suite, mpg_version="Cabayol23", nyx_version=NYX_FILE_STEM):
         """Load a previously saved full-dimensional suite hull.
 
         Parameters
