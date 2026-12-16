@@ -28,10 +28,10 @@ INFERENCE_DEFAULTS = {
              "burn_in_min_tau": 1.5,
              "convergence_first_check": 10000, "adaptive_thin": True,
              # adaptive thinning keeps about this many steps per walker in chain.npy
-             # (1500 x 512 walkers: ~0.8 GB with derived.npz)
+             # (1500 x 256 walkers: ~0.4 GB with derived.npz)
              "stored_steps_per_walker": 1500,
              # total walkers of a new chain, CPU and GPU (0: n_walkers x ndim)
-             "n_walkers_total": 512,
+             "n_walkers_total": 256,
              # total walkers of a new chain with the JAX backend on a GPU (0: n_walkers x ndim)
              "n_walkers_gpu": 0,
              # print the emcee progress (step, ms/step) every this many steps (0: never)

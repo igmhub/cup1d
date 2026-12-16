@@ -3,18 +3,13 @@
 Work to do next for the DESI DR1 + hires paper, in order: runs, checks,
 convergence. It is not a list of bugs (`problems.md`) or of agreed side
 studies (`remaining_tests.md`); the overall plan is `roadmap_dr1_hires.md`.
-Delete an item once done (record the result in the roadmap). Each results
-page in `docs/reports/` lists the next steps and open problems of its date.
+Delete an item once done (record the result in the roadmap). Only the plan-status
+page in `docs/reports/` lists the next steps and open problems.
 
 ## Mocks (roadmap step 2)
 
-- **Walker count, 256 vs 512** (2026-12-16, to decide): GPU step ~5.3 ms with 256 walkers vs 10.4 ms with 512
-  (two half-ensemble batches of 128: 2.1 ms each; per walker-step cost the same, the GPU is not saturated below ~1024
-  points). In 10 min of sampling: ~110k steps (256) vs ~57k (512), i.e. steps/tau ~60 vs ~30 at tau ~1850 steps,
-  same number of independent samples. Check that tau in steps does not grow with 256 walkers (4.8 x 53 parameters):
-  one chain each from the same minimum, compare tau at equal steps.
-- **Nyx IC correction on the model side** (2026-12-15; scaling test done 2026-12-16, 512 walkers: ~12 min per 70k steps on a GPU; then update the "Nyx IC
-  Correction" artifact). The mocks themselves are never corrected; the model correction is `ic_correction: true`
+- **Nyx IC correction on the model side** (2026-12-15; 256 walkers, up to 100k steps, ~9 min of sampling on a GPU;
+  then update the "Nyx IC Correction" artifact). The mocks themselves are never corrected; the model correction is `ic_correction: true`
   (`*_dr1cont_icmodel.yaml`). Five chains, each job runs the minimizer, then emcee, on one GPU (2 h shared; resubmit
   the `chain_N` folder to continue):
 
@@ -36,14 +31,10 @@ page in `docs/reports/` lists the next steps and open problems of its date.
   nyx_central and nyx_seed without the model correction: the production chains
   `$SCRATCH/minimizer_lsq/all/nyx_central_results` and `nyx_seed_true_igm` (`scripts/validation/minimizer_lsq/chains_*.txt`).
   (`configs/mocks/nyx_3_noic` is the same setup as the nyx_3 row without correction: not needed.)
-- **JAX samplers that tolerate the hard hull support** (decision 2026-12-11: keep emcee, JAX batch posterior, for
-  production): implement and compare nested sampling (jaxns or blackjax) and tempered SMC (blackjax), both vectorizable
-  on GPU, against emcee on mpg_central. NUTS fails at the hull wall (lessons_learned 2026-12-11).
 - **Production chains from the least-squares minima: done** (jobs 62978179_0-9, 62978436_0-1, 70k steps, steps/tau
   11-13; figures `scripts/validation/mock_recovery/plot_mock_recovery.py`, Mock table report). 11 of 12 within 1.2 sigma
   (nyx_central -0.93 sigma against -2.06 for its minimizer). ACCEL2 l320_r50 (+2.0 / -1.1 sigma, posterior cut by the
-  upper As prior bound) is kept on record but dropped from validation (decision 2026-12-11). Optional: continue the
-  chains toward 50 tau.
+  upper As prior bound) is kept on record but dropped from validation (decision 2026-12-11).
 - **Why some MPG/Nyx boxes fail** (2026-12-10, `scripts/validation/mock_failures/`): emulator-exact mocks recover
   Delta2_star within 0.7 sigma (lessons_learned); the production chains decide the rest. Delta2_star profiles and
   DR1-only fits: not needed (decision 2026-12-10).

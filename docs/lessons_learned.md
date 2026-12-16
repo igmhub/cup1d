@@ -671,4 +671,18 @@ quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
   250 steps 87 / 174 / 345 ms (every 5000 steps in production: negligible).
 - tau is in steps and does not shrink with more walkers, so the wall time to a given steps/tau grows with the walkers:
   512 walkers reach 70k steps in ~12 min (vs 4.4 h with NumPy on 128 CPU ranks); 2048 give 1.5x more samples per
-  second but 2.7x longer per step. Decision proposed: keep 512 walkers.
+  second but 2.7x longer per step.
+- Decision (2026-12-16): 256 walkers (`mcmc.n_walkers_total`), up to 100k steps (`mcmc.n_steps`). The GPU costs the
+  same per walker-step below ~1024 points (two batches of 128: 2.1 ms each), so 256 walkers run ~5.3 ms/step, twice
+  the steps of 512 in the same time: 100k steps in ~9 min, steps/tau ~50 at tau ~1850, same number of independent
+  samples (4.8 walkers per parameter for 53 parameters).
+
+## Nyx archive cache (2026-12-16)
+
+- Nyx mocks read `models_Nyx_Sept2025_include_Nyx_fid_rseed.hdf5` (3.2 GB on CFS) at every setup: 81 s on a login
+  node. LaCE's `NyxArchive` already had a single-file cache, but it was never built, and its default place was the
+  shared DESI data directory. It now looks first in `<LaCE data>/sim_suites/Nyx/` (next to the MPG cache) and
+  `save_cache` writes there: 1.1 GB, 4.4 s to load from CFS. The MPG mocks already used
+  `archive_cache_Cabayol23_fixp3d.npy` (283 s -> < 1 s). Rebuild with
+  `LaCE/scripts/developers/save_nyx_archive_cache.py` when the HDF5 changes (the signature checks its size).
+

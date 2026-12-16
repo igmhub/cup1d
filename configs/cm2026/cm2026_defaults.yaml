@@ -713,16 +713,19 @@ mcmc:
   # Burn-in steps per walker: with adaptive_burn_in, the minimum discarded.
   n_burn_in: 500
   # The chain runs at most n_burn_in + n_steps steps: it stops earlier once
-  # converged (converged_steps_over_tau).
-  n_steps: 20000
+  # converged (converged_steps_over_tau). 100000 (2026-12-16): with 256
+  # walkers ~9 min on an A100 (5.3 ms/step), steps/tau ~50 at tau ~1850.
+  n_steps: 100000
   # Walkers per free parameter (nwalkers = n_walkers x ndim; at least
   # 2 ndim + 1, the emcee minimum). With mpi_ensemble single the total is
   # rounded to the closest multiple of 2 x the MPI ranks (no idle rank).
   n_walkers: 10
   # Total walkers of a new chain (CPU and GPU), instead of n_walkers x ndim
-  # (0: n_walkers x ndim). 512 (2026-12-15): a power of two, and a multiple of
-  # 2 x 128 MPI ranks for the NumPy runs.
-  n_walkers_total: 512
+  # (0: n_walkers x ndim). 256 (2026-12-16): the GPU costs the same per
+  # walker-step below ~1024 points, so halving the walkers doubles the steps in
+  # the same time (tau is in steps); 4.8 x 53 parameters; a multiple of 2 x 128
+  # MPI ranks for the NumPy runs.
+  n_walkers_total: 256
   # Total walkers of a new chain with numerical_backend jax on a GPU, instead of
   # n_walkers x ndim (0: no change). 0 (2026-12-11): 512 and 530 walkers cost
   # the same per step (emcee 2.1 ms, GPU batch ~10 ms), 1024 cost 2.4x with
