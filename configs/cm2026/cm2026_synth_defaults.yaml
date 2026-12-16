@@ -928,6 +928,10 @@ mcmc:
   # 2 ndim + 1, the emcee minimum). With mpi_ensemble single the total is
   # rounded to the closest multiple of 2 x the MPI ranks (no idle rank).
   n_walkers: 10
+  # Total walkers of a new chain (CPU and GPU), instead of n_walkers x ndim
+  # (0: n_walkers x ndim). 512 (2026-12-15): a power of two, and a multiple of
+  # 2 x 128 MPI ranks for the NumPy runs.
+  n_walkers_total: 512
   # Total walkers of a new chain with numerical_backend jax on a GPU, instead of
   # n_walkers x ndim (0: no change). 0 (2026-12-11): 512 and 530 walkers cost
   # the same per step (emcee 2.1 ms, GPU batch ~10 ms), 1024 cost 2.4x with
@@ -974,19 +978,22 @@ mcmc:
   convergence_check_every: 10000
   convergence_first_check: 10000
   convergence_tau_rtol: 0.05
-  # Burn-in decided at every check: the chain is cut in chunks of
-  # burn_in_chunk steps, each summarized by the median log posterior over its
-  # steps and all walkers; the burn-in ends at the first chunk within
-  # burn_in_nsigma x the scatter (median absolute deviation) of the chunks of
-  # their median. The autocorrelation times are estimated after it.
+  # Burn-in decided once, at the end of the chain: the larger of the
+  # log-posterior rule (the chain cut in chunks of burn_in_chunk steps, each
+  # summarized by the median log posterior over its steps and all walkers; the
+  # burn-in ends at the first chunk within burn_in_nsigma x the scatter of the
+  # chunks of the second half) and burn_in_min_tau x the largest
+  # autocorrelation time of the second half of the chain. During the run the
+  # convergence checks estimate tau on the second half of the chain.
   adaptive_burn_in: true
   burn_in_chunk: 250
   burn_in_nsigma: 3.0
-  # Thin the stored chain by half the shortest autocorrelation time.
+  burn_in_min_tau: 1.5
+  # Thin the stored chain (chain.npy, derived.npz) to about
+  # stored_steps_per_walker steps per walker: 1500 x 512 walkers is ~0.8 GB.
+  # emcee_chain.h5 keeps every step (to continue the chain).
   adaptive_thin: true
-  # ...but keep at least this many steps per walker (with tau of thousands of
-  # steps, half of tau leaves a few dozen: noisy contours).
-  stored_steps_per_walker: 250
+  stored_steps_per_walker: 1500
 # Array backend of the likelihood evaluations: numpy, jax or auto. jax
 # compiles the DR1+hires forest_mpg_gp baseline likelihood (exact Jacobians
 # for the least-squares minimizer and Gauss-Newton errors, compiled log

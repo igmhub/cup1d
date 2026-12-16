@@ -627,3 +627,26 @@ quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
   CPU and GPU (`n_walkers_gpu: 0`); launchers `scripts/data/launch_sampler_gpu.sh` (A100) and
   `scripts/data/launch_sampler.sh` (one JAX task on a CPU node; `BACKEND=numpy` for 128 MPI ranks).
 
+
+## emcee without blobs, burn-in at the end, derived.npz, IC correction in JAX (2026-12-15)
+
+- The whole chain stays in memory (`BufferedHDFBackend`, preallocated when emcee grows the backend; 70k steps x 512
+  walkers x 53 parameters is ~15 GB) and in `emcee_chain.h5` every 5000 steps. tau, burn-in and thinning at the end
+  read memory, not the file; a stopped chain is read from the file once.
+- emcee samples the log posterior only (no blobs: ~1 ms per step less at 512 walkers on the login-node test).
+- Convergence checks estimate tau on the second half of the chain; the burn-in is decided once, at the end:
+  max(log-posterior rule, 1.5 tau of the second half, `n_burn_in`). Problem #25 (burn-in jumping between checks) is
+  gone with it.
+- The stored chain keeps ~1500 steps per walker (`mcmc.stored_steps_per_walker`): 1500 x 512 = 768k samples,
+  `chain.npy` 326 MB (float64) + `derived.npz` ~0.5 GB (float32 per redshift), so ~0.8 GB per chain.
+- `derived.npz` (`cup1d.inference.derived`) replaces `blobs.npy`: Delta2_star, n_star (blinded) and, at each emulator
+  redshift, Delta2_p, n_p (blinded with the same offsets), mF, sigT_Mpc, gamma, kF_Mpc (comoving) and ForestFlow's GP mean
+  of the Arinyo coefficients (bias, bias_eta, q1, q2, kvav, av, bv, kp). JAX: compiled batch of 8192 samples
+  (`CompiledResiduals.derived_batch`); NumPy: theory + ForestFlow GP. JAX and NumPy agree to 2e-5
+  (`tests/test_jax_ic_derived.py`). Readers use `load_star_blobs` (falls back to `blobs.npy` for older chains).
+- The Nyx single-fluid IC correction of the model (`ic_correction: true`) is in the JAX likelihood (a fixed factor per
+  fine redshift); chi2 equal to NumPy to 1e-10 on nyx_central.
+- Default total walkers `mcmc.n_walkers_total: 512` (CPU and GPU).
+- chi2 at the mpg_central best fit 1.67 (saved) vs 1.87 (now): not chased further (decision 2026-12-15: the
+  likelihood gives the same chi2 for the same parameters with the same code). ForestFlow e615192 is not the cause: it
+  only matches the archive's Arinyo-fit rows by snapshot, with the same training values.

@@ -389,7 +389,8 @@ def plot_from_results(results, burn_in=None):
 # sampler settings taken from the current configuration when sampling from a
 # saved minimizer result (they do not change the best fit); seed, parallel
 # and explore stay those of the result
-REFRESHED_MCMC = ("n_burn_in", "n_steps", "n_walkers", "n_walkers_gpu", "progress_every", "h5_flush_every", "thin", "init_scale", "init_rms", "init_max_sigma", "init_region_prob",
+REFRESHED_MCMC = ("n_burn_in", "n_steps", "n_walkers", "n_walkers_total", "n_walkers_gpu",
+                  "stored_steps_per_walker", "progress_every", "h5_flush_every", "thin", "init_scale", "init_rms", "init_max_sigma", "init_region_prob",
                   "mpi_ensemble", "backend", "resume", "converged_steps_over_tau",
                   "convergence_check_every", "convergence_first_check", "convergence_tau_rtol", "moves",
                   "adaptive_burn_in", "burn_in_chunk", "burn_in_nsigma", "burn_in_min_tau", "adaptive_thin")
@@ -430,7 +431,8 @@ def refresh_sampler_settings(analysis, rank):
     fitter = analysis.fitter
     fitter.nburn, fitter.nsteps, fitter.thin = (settings["n_burn_in"], settings["n_steps"],
                                                 settings["thin"])
-    fitter.nwalkers = max(int(settings["n_walkers"]) * fitter.ndim, 2 * fitter.ndim + 1)
+    total = int(settings.get("n_walkers_total") or 0) or int(settings["n_walkers"]) * fitter.ndim
+    fitter.nwalkers = max(total, 2 * fitter.ndim + 1)
     fitter.mpi_ensemble = settings.get("mpi_ensemble", fitter.mpi_ensemble)
     fitter.backend = settings.get("backend", fitter.backend)
     fitter.resume = settings.get("resume", fitter.resume)

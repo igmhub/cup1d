@@ -157,7 +157,7 @@ def write_chain_products(folder, out_folder=None, nburn_extra=0, thin=1, contour
     Parameters
     ----------
     folder : str or path-like
-        Chain folder (``chain.npy``, ``blobs.npy``, ``lnprob.npy`` and the
+        Chain folder (``chain.npy``, ``derived.npz`` or ``blobs.npy``, ``lnprob.npy`` and the
         sampler manifest).
     out_folder : str or path-like, optional
         Output folder (default: ``folder``).

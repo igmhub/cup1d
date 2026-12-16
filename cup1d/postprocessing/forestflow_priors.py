@@ -66,7 +66,7 @@ def set_input_process_p1d_chain(
     zeff : float, default=2.33
         Effective redshift inserted into the configuration's redshift grid.
     chain_folder : str or path-like, optional
-        Folder with ``fitter_results.npy``, ``chain.npy`` and ``blobs.npy``;
+        Folder with ``fitter_results.npy``, ``chain.npy`` and ``derived.npz`` (or ``blobs.npy``);
         by default ``P1D_CHAINS[lab_sample]["folder"]`` below ``lya_data_path``.
     lya_data_path : str or path-like, optional
         Root of the external data (``forestflow.paths.get_lya_data_path``).
@@ -108,7 +108,9 @@ def set_input_process_p1d_chain(
     chain = np.load(folder / "chain.npy", mmap_mode="r")
     chain = chain.reshape(-1, len(names))
 
-    blobs = np.load(folder / "blobs.npy", allow_pickle=True)
+    from cup1d.inference.derived import load_star_blobs
+
+    blobs = load_star_blobs(folder, mmap_mode=None)
     d2star = np.array(blobs["Delta2_star"]).reshape(-1)
     nstar = np.array(blobs["n_star"]).reshape(-1)
     del blobs

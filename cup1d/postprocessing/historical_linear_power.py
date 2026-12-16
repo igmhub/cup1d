@@ -86,7 +86,9 @@ class HistoricalLinearPowerPlotter:
         self.desi_contours = np.load(
             desi_chain_directory / "line_sigmas.npy", allow_pickle=True
         ).item()
-        self.desi_blobs = np.load(desi_chain_directory / "blobs.npy")
+        from cup1d.inference.derived import load_star_blobs
+
+        self.desi_blobs = load_star_blobs(desi_chain_directory, mmap_mode=None)
         self.desi_summary = np.load(
             desi_chain_directory / "summary.npy", allow_pickle=True
         ).item()

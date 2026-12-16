@@ -380,6 +380,9 @@ class Fitter(object):
                 self.print(f"{nwalkers} walkers are too few for {self.ndim} parameters: "
                            f"using {2 * self.ndim + 1} (the emcee minimum)")
             nwalkers = 2 * self.ndim + 1
+        total = inference_setting(getattr(self.like, "args", None), "mcmc", "n_walkers_total")
+        if total:
+            nwalkers = max(int(total), 2 * self.ndim + 1)
         self.nwalkers = nwalkers
         self.mpi_ensemble = mpi_ensemble
         self.backend = backend
@@ -1288,18 +1291,24 @@ class Fitter(object):
         if vectorize is None:
             vectorize = self.like.theory.emulator.batches
         use_vectorized = vectorize and log_func is None
+        # emcee samples the log posterior only: the derived quantities (star
+        # parameters, emulator inputs, Arinyo coefficients) are computed for the
+        # stored samples at the end (cup1d.inference.derived)
+        blobs_dtype = None
         if log_func is None and zmask is None and getattr(self, "compiled_residuals", None) is not None:
             # JAX backend: compiled batch posterior, always vectorized
             use_vectorized = True
-            _log_func = self._jax_log_prob_and_blobs_batch
+            _log_func = self._jax_log_prob_batch
         elif log_func is None:
-            _log_func = (
-                self.log_prob_and_blobs_batch
-                if use_vectorized
-                else self.log_prob_and_blobs
-            )
+            if use_vectorized:
+                def _log_func(values, **kwargs):
+                    return np.array([row[0] for row in self.log_prob_and_blobs_batch(values, **kwargs)])
+            else:
+                def _log_func(value, **kwargs):
+                    return self.log_prob_and_blobs(value, **kwargs)[0]
         else:
             _log_func = log_func
+            blobs_dtype = self.blobs_dtype
         if zmask is not None:
             local_func = lambda x: _log_func(x, zmask=zmask)
         else:
@@ -1366,7 +1375,7 @@ class Fitter(object):
         else:
             raise ValueError(f"mcmc.moves must be 'stretch' or 'de', not {moves!r}")
         sampler = emcee.EnsembleSampler(
-            self.nwalkers, self.ndim, log_func, blobs_dtype=self.blobs_dtype,
+            self.nwalkers, self.ndim, log_func, blobs_dtype=blobs_dtype,
             vectorize=vectorized, backend=storage, moves=emcee_moves,
         )
         if moves != "stretch":
@@ -1375,12 +1384,12 @@ class Fitter(object):
         if resuming and convergence and convergence["target"] and done >= convergence["first_check"]:
             # tau of the stored chain: the first check after the restart can
             # already compare with it (otherwise it needs a check more)
-            burn_in = self._burn_in(sampler, convergence)
-            if burn_in is not None and done - burn_in >= 2 * self.thin:
+            discard = max(self.nburn, done // 2)
+            if done - discard >= 2 * self.thin:
                 convergence["previous"] = np.asarray(
-                    sampler.get_autocorr_time(discard=burn_in, thin=self.thin, tol=0))
-                self.print(f"stored chain: burn-in {burn_in}, largest autocorrelation time "
-                           f"{np.nanmax(convergence['previous']):.0f} steps")
+                    sampler.get_autocorr_time(discard=discard, thin=self.thin, tol=0))
+                self.print(f"stored chain: largest autocorrelation time "
+                           f"{np.nanmax(convergence['previous']):.0f} steps (second half)")
         self.print(
             f"Running MCMC with {self.nwalkers} walkers, {self.ndim} dimensions, "
             f"{'at most ' if convergence else ''}{self.nsteps} steps and {self.nburn} burn-in"
@@ -1498,6 +1507,16 @@ class Fitter(object):
             meta["nuts_settings"] = copy.deepcopy(getattr(self, "nuts_settings", None))
         return meta
 
+    def _jax_log_prob_batch(self, values):
+        """Compiled batch log posterior (emcee with the JAX backend; no blobs)."""
+        import jax.numpy as jnp
+
+        values = np.asarray(values, dtype=float)
+        if values.ndim != 2 or values.shape[1] != self.ndim:
+            raise ValueError(f"expected sampling points with shape (n, {self.ndim}); got {values.shape}")
+        out = self.compiled_residuals.evaluate_batch(jnp.asarray(values))
+        return np.asarray(out["legacy_log_posterior"], dtype=float)
+
     def _jax_log_prob_and_blobs_batch(self, values):
         """Compiled :meth:`log_prob_and_blobs_batch` (emcee with the JAX backend)."""
         import jax.numpy as jnp
@@ -1574,6 +1593,7 @@ class Fitter(object):
         self.lnprob = np.swapaxes(result["log_posterior"], 0, 1)
         blobs = np.stack([result["blobs"][name] for name in self.blob_names], axis=-1)
         self.blobs = np.swapaxes(blobs, 0, 1)
+        self.derived = None  # star parameters only (saved from the blobs)
         summary = summarize(result["cube"], list(self.like.free_params), result)
         summary["gates"] = {key: bool(value) for key, value in gates(summary).items()}
         summary["chain_axes"] = ("draw", "chain", "parameter")
@@ -1597,64 +1617,62 @@ class Fitter(object):
         return result
 
     def _finish_chain(self, sampler, convergence, zmask=None, burn_in=None, single=False):
-        """Burn-in, thinning, stored chain, diagnostics and MAP of a sampler.
+        """Burn-in, thinning, stored chain, derived quantities, diagnostics and MAP.
 
         ``burn_in`` (steps) replaces the adaptive or configured burn-in;
         ``single``: one ensemble evaluated by all MPI ranks (no gather).
+
+        Adaptive burn-in (decided once, here): the larger of the log-posterior
+        rule (:func:`burn_in_from_log_prob`) and ``burn_in_min_tau`` times the
+        largest autocorrelation time of the second half of the chain (and at
+        least ``n_burn_in``). The stored chain keeps about
+        ``stored_steps_per_walker`` steps per walker.
         """
-        adaptive_burn_in = burn_in is None and convergence is not None and convergence["adaptive"]
+        n_steps = sampler.iteration
+        fine = max(1, self.thin // 4)
+
+        def autocorr(discard):
+            if n_steps - discard < 2 * fine:
+                return None
+            return np.asarray(sampler.get_autocorr_time(discard=discard, thin=fine, tol=0), dtype=float)
+
         if burn_in is not None:
             self.nburn = int(burn_in)
         elif convergence is not None and convergence["adaptive"]:
-            burn_in = self._burn_in(sampler, convergence)
-            if burn_in is None:
-                burn_in = max(self.nburn, sampler.iteration // 2)
-                warn_once(f"the mean log posterior of the chain is not stable: discarding "
-                          f"half of it ({burn_in} steps); run it longer", key="burn-in-unstable")
-            self.nburn = burn_in
-        fine_tau = None
-        if convergence is not None and convergence["adaptive_thin"] and sampler.iteration > self.nburn:
-            # tau from a finer thinning than the configured one (memory: the
-            # full chain of hundreds of walkers is GBs)
-            fine = max(1, self.thin // 4)
-            tau = sampler.get_autocorr_time(discard=self.nburn, thin=fine, tol=0)
-            fine_tau = np.asarray(tau, dtype=float)
-            if adaptive_burn_in and np.isfinite(fine_tau).any():
-                # a slow transient (tau of thousands of steps) ends a few tau
-                # in, while the log-posterior rule cuts it earlier (no finite
-                # tau, e.g. a --test chain of a few dozen steps: no floor)
-                floor = float(convergence.get("min_tau", 0) or 0) * np.nanmax(fine_tau)
-                chunk = max(1, int(convergence.get("chunk", 1)))
-                floor = min(int(np.ceil(floor / chunk) * chunk), sampler.iteration // 2)
-                if floor > self.nburn:
-                    self.print(f"burn-in raised from {self.nburn} to {floor} steps "
-                               f"(mcmc.burn_in_min_tau = {convergence['min_tau']} x tau "
-                               f"{np.nanmax(fine_tau):.0f})")
-                    self.nburn = floor
-                    fine_tau = np.asarray(sampler.get_autocorr_time(
-                        discard=self.nburn, thin=fine, tol=0), dtype=float)
-                    tau = fine_tau
-            min_steps = int(convergence.get("stored_steps_per_walker", 0) or 0)
-            thin = thin_from_tau(tau, n_steps=sampler.iteration - self.nburn, min_steps=min_steps)
-            self.print(f"thinning the stored chain by {thin} (half the shortest autocorrelation "
-                       f"time, {np.nanmin(tau):.0f} steps, keeping at least {min_steps} steps per "
-                       f"walker; configured {self.thin})")
+            rule = burn_in_from_log_prob(sampler.get_log_prob(), convergence["chunk"], convergence["nsigma"])
+            if rule is None:
+                rule = n_steps // 2
+                warn_once(f"the mean log posterior of the chain is not stable: the log-posterior rule "
+                          f"discards half of it ({rule} steps); run it longer", key="burn-in-unstable")
+            tau_half = autocorr(n_steps // 2)
+            floor = 0
+            if tau_half is not None and np.isfinite(tau_half).any():
+                floor = min(int(np.ceil(float(convergence.get("min_tau", 0) or 0) * np.nanmax(tau_half))),
+                            n_steps // 2)
+            burn = max(rule, floor, self.nburn)
+            self.print(f"burn-in {burn} steps: log-posterior rule {rule}, "
+                       f"{convergence.get('min_tau', 0)} x tau {floor}, minimum {self.nburn}")
+            self.nburn = burn
+        tau = autocorr(self.nburn)
+        if convergence is not None and convergence["adaptive_thin"] and n_steps > self.nburn:
+            keep = int(convergence.get("stored_steps_per_walker", 0) or 0)
+            thin = max(1, (n_steps - self.nburn) // keep) if keep else self.thin
+            self.print(f"thinning the stored chain by {thin}: {(n_steps - self.nburn) // thin} steps per "
+                       f"walker (mcmc.stored_steps_per_walker {keep})")
             self.thin = thin
         _lnprob = sampler.get_log_prob(flat=False, discard=self.nburn, thin=self.thin)
         _chain = sampler.get_chain(flat=False, discard=self.nburn, thin=self.thin)
-        _blobs = sampler.get_blobs(flat=False, discard=self.nburn, thin=self.thin)
         _acceptance = np.asarray(sampler.acceptance_fraction)
         if self.parallel and not single and self.size > 1:
-            gathered = self.comm.gather((_lnprob, _chain, _blobs, _acceptance), root=0)
+            gathered = self.comm.gather((_lnprob, _chain, _acceptance), root=0)
             if self.rank != 0:
                 return sampler
             self.lnprob = np.concatenate([g[0] for g in gathered], axis=1)
             self.chain = np.concatenate([g[1] for g in gathered], axis=1)
-            self.blobs = np.concatenate([g[2] for g in gathered], axis=1)
-            acceptance = np.concatenate([g[3] for g in gathered])
+            acceptance = np.concatenate([g[2] for g in gathered])
             ensembles = self.size
         else:
-            self.lnprob, self.chain, self.blobs = _lnprob, _chain, _blobs
+            self.lnprob, self.chain = _lnprob, _chain
             acceptance, ensembles = _acceptance, 1
         self.sampler_name = "emcee"
 
@@ -1662,11 +1680,11 @@ class Fitter(object):
             self.chain, acceptance, ensembles=ensembles,
             names=list(self.like.free_params), thin=self.thin, burn_in=self.nburn,
         )
-        if fine_tau is not None:
-            # the stored chain is thinned by ~tau/2: report the finer estimate
-            self.sampler_diagnostics["tau"] = fine_tau
+        if tau is not None:
+            # the stored chain is thinned: report the estimate of the full chain
+            self.sampler_diagnostics["tau"] = tau
             self.sampler_diagnostics["steps_over_tau"] = float(
-                self.sampler_diagnostics["n_steps"] / np.nanmax(fine_tau))
+                self.sampler_diagnostics["n_steps"] / np.nanmax(tau))
         theory = self.like.theory
         checks = getattr(theory, "hull_checks", 0)
         if checks:
@@ -1680,9 +1698,21 @@ class Fitter(object):
         # error estimates) unless the chain found a better point.
         map_chi2 = self.get_chi2(map_chain, zmask=zmask)
         self.set_mle(map_chain, map_chi2)
-        # Blinding affects only derived star-parameter blobs.
-        self.blobs = blinding.apply_blinding(self.like.blind, self.blobs)
+        self.set_derived()
         return sampler
+
+    def set_derived(self):
+        """Derived quantities of the stored chain (:mod:`cup1d.inference.derived`).
+
+        Sets :attr:`derived` (saved as ``derived.npz``) and :attr:`blobs`
+        (star parameters, blinded, in the structured blob layout).
+        """
+        from cup1d.inference.derived import derived_quantities, star_blobs
+
+        start = time.time()
+        self.derived = derived_quantities(self, self.chain, log=self.print)
+        self.blobs = star_blobs(self.derived)
+        self.print(f"derived quantities in {time.time() - start:.1f} s")
 
     def reload_chain(self, burn_in=None):
         """Stored chain again from ``emcee_chain.h5``, with another burn-in.
@@ -1703,9 +1733,12 @@ class Fitter(object):
         path = Path(self.save_directory) / "emcee_chain.h5"
         if not path.is_file():
             raise FileNotFoundError(f"no stored chain {path}")
-        storage = emcee.backends.HDFBackend(str(path), read_only=True)
+        from cup1d.inference.emcee_backend import BufferedHDFBackend
+
+        # read once into memory: tau, burn-in and thinning then use the memory copy
+        storage = BufferedHDFBackend(str(path), read_only=True)
         sampler = emcee.EnsembleSampler(storage.shape[0], storage.shape[1], lambda x: 0.0,
-                                        blobs_dtype=self.blobs_dtype, backend=storage)
+                                        backend=storage)
         self.nwalkers = storage.shape[0]
         # configured thinning (the restored one is the adaptive thinning of the
         # previous extraction, too coarse to estimate tau again)
@@ -1750,42 +1783,26 @@ class Fitter(object):
             "previous": None,
         }
 
-    def _burn_in(self, sampler, settings):
-        """Steps to discard now: adaptive (at least ``n_burn_in``) or fixed.
-
-        ``None`` while the adaptive burn-in cannot be decided yet.
-        """
-        if settings is None or not settings["adaptive"]:
-            return self.nburn
-        found = burn_in_from_log_prob(sampler.get_log_prob(), settings["chunk"], settings["nsigma"])
-        return None if found is None else max(found, self.nburn)
-
     def _converged(self, sampler, settings):
-        """Whether the steps after the burn-in reach the convergence criterion.
+        """Whether the chain reaches the convergence criterion.
 
-        Every ``every`` steps the burn-in is decided again (:meth:`_burn_in`)
-        and the integrated autocorrelation time tau of each parameter is
-        estimated from the steps after it only, since a transient inflates it
-        (thinned by :attr:`thin`, ample for tau of tens of steps or more). The
-        chain is converged when those steps exceed ``target`` times
-        the largest tau and no tau changed by more than ``rtol`` since the
-        previous check (50 tau as emcee recommends; 5 per cent by default, because checks
-        apart differ by a few per cent from the estimate noise alone).
+        Every ``every`` steps the integrated autocorrelation time tau of each
+        parameter is estimated on the second half of the chain (free of the
+        start; the burn-in is decided once, at the end), thinned by
+        :attr:`thin`. The chain is converged when those steps exceed
+        ``target`` times the largest tau and no tau changed by more than
+        ``rtol`` since the previous check.
         """
         if (settings["target"] is None or sampler.iteration < settings["first_check"]
                 or sampler.iteration % settings["every"]):
             return False
-        burn_in = self._burn_in(sampler, settings)
-        if burn_in is None or sampler.iteration - burn_in < 2 * self.thin:
-            self.print(f"step {sampler.iteration}: mean log posterior not stable yet (burn-in)")
-            settings["previous"] = None
+        discard = max(self.nburn, sampler.iteration // 2)
+        production = sampler.iteration - discard
+        if production < 2 * self.thin:
             return False
-        production = sampler.iteration - burn_in
-        tau = np.asarray(sampler.get_autocorr_time(discard=burn_in, thin=self.thin, tol=0))
+        tau = np.asarray(sampler.get_autocorr_time(discard=discard, thin=self.thin, tol=0))
         if not np.isfinite(tau).any():
-            # emcee can return NaN for every parameter (seen at step 16000 of mpg_seed,
-            # 2026-12-10): no estimate this time, keep sampling
-            self.print(f"step {sampler.iteration}: burn-in {burn_in}, autocorrelation time not finite, check skipped")
+            self.print(f"step {sampler.iteration}: autocorrelation time not finite, check skipped")
             settings["previous"] = None
             return False
         previous, settings["previous"] = settings["previous"], tau
@@ -1794,9 +1811,8 @@ class Fitter(object):
         change = (np.nanmax(np.abs(tau - previous) / tau) if previous is not None else np.inf)
         converged = ratio > settings["target"] and change < settings["rtol"]
         self.print(
-            f"step {sampler.iteration}: burn-in {burn_in}, "
-            f"largest autocorrelation time {tau[worst]:.0f} steps "
-            f"({list(self.like.free_params)[worst]}), steps/tau = {ratio:.1f} "
+            f"step {sampler.iteration}: largest autocorrelation time {tau[worst]:.0f} steps "
+            f"({list(self.like.free_params)[worst]}, second half), steps/tau = {ratio:.1f} "
             f"(target {settings['target']:.0f}), largest change of tau "
             + (f"{100 * change:.1f}%" if np.isfinite(change) else "n/a")
             + (" -> converged, stopping" if converged else "")
@@ -2892,8 +2908,9 @@ class Fitter(object):
 
         Notes
         -----
-        The manifest references separate ``chain.npy``, ``blobs.npy``, and
-        ``lnprob.npy`` assets.
+        The manifest references separate ``chain.npy``, ``derived.npz``
+        (:mod:`cup1d.inference.derived`) and ``lnprob.npy`` assets. Results
+        saved before 2026-12-15 have ``blobs.npy`` instead of ``derived.npz``.
         """
 
         if self.save_directory is None:
@@ -2905,16 +2922,26 @@ class Fitter(object):
             raise ValueError(
                 "Cannot save sampler results without " + ", ".join(missing)
             )
+        from cup1d.inference.derived import save_derived
+
+        if getattr(self, "derived", None) is None:
+            # NUTS, or a chain restored from an older result: star parameters only
+            names = [n for n in (self.blobs.dtype.names or self.blob_names[: self.blobs.shape[-1]])]
+            self.derived = {name: (self.blobs[name] if self.blobs.dtype.names else self.blobs[..., i])
+                            for i, name in enumerate(names)}
 
         directory = Path(self.save_directory).resolve()
         paths = {
             "chain_path": directory / "chain.npy",
-            "blobs_path": directory / "blobs.npy",
+            "derived_path": directory / "derived.npz",
             "lnprob_path": directory / "lnprob.npy",
         }
         np.save(paths["chain_path"], self.chain)
-        np.save(paths["blobs_path"], self.blobs)
+        save_derived(paths["derived_path"], self.derived)
         np.save(paths["lnprob_path"], self.lnprob)
+        stale = directory / "blobs.npy"
+        if stale.is_file():  # from an earlier extraction of this chain
+            stale.unlink()
 
         payload = self._result_payload("sampler")
         # relative to the result file: the folder can be moved (e.g. rsync)
@@ -3010,16 +3037,21 @@ class Fitter(object):
         self.results_path = str(result_path)
         self.result_type = payload["result_type"]
         if self.result_type == "sampler":
-            for attribute, key in (
-                ("chain", "chain_path"),
-                ("blobs", "blobs_path"),
-                ("lnprob", "lnprob_path"),
-            ):
+            from cup1d.inference.derived import load_derived, star_blobs
+
+            for attribute, key in (("chain", "chain_path"), ("lnprob", "lnprob_path")):
                 array_path = Path(payload[key]).expanduser()
                 if not array_path.is_absolute() or not array_path.exists():
                     # relative name, or an absolute path from another machine
                     array_path = result_path.parent / array_path.name
                 setattr(self, attribute, np.load(array_path, allow_pickle=False))
+            if "derived_path" in payload:
+                self.derived = load_derived(result_path.parent)
+                self.blobs = star_blobs(self.derived)
+            else:  # results saved before 2026-12-15
+                self.derived = None
+                self.blobs = np.load(result_path.parent / Path(payload["blobs_path"]).name,
+                                     allow_pickle=False)
             if changed:
                 self.chain = self._convert_saved_cube(
                     self.chain, payload, conversions, changed

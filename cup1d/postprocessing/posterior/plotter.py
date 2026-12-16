@@ -156,8 +156,10 @@ class PosteriorPlotter:
         """DR1 baseline star samples blinded like ``like`` (None if unavailable)."""
         from cup1d.postprocessing.literature import dr1_chain_directory, dr1_star_reference
 
+        from cup1d.inference.derived import has_star_samples
+
         folder = dr1_chain_directory()
-        if not (folder / "blobs.npy").is_file():
+        if not has_star_samples(folder):
             log(f"star_posterior without the DR1 baseline: no chain at {folder}")
             return None
         blinding = like.blind if like.blind.is_blinded else None
@@ -183,50 +185,11 @@ class PosteriorPlotter:
 
     # ----- individual figures -------------------------------------------------
 
-    def star_posterior(self, steps_per_walker=500):
-        """``star_posterior``: Delta2_star and n_star with 16/50/84 titles.
-
-        The stored chain is thinned by ~tau/2 (a few dozen steps per walker in
-        slowly mixing chains), which makes the contours noisy. With the fitter
-        and its ``emcee_chain.h5``, this figure reads the star parameters
-        again from there, after the same burn-in, with ~``steps_per_walker``
-        steps per walker: the same posterior, smoother contours (correlated
-        samples add no information but reduce the histogram noise).
-        """
-        samples = self._fine_star_samples(steps_per_walker) or self.samples
-        return self.save(star.plot_star_posterior(samples, fontsize=self.fontsize,
+    def star_posterior(self):
+        """``star_posterior``: Delta2_star and n_star with 16/50/84 titles (stored chain)."""
+        return self.save(star.plot_star_posterior(self.samples, fontsize=self.fontsize,
                                                   reference=self.reference, truth=self.star_truth),
                          "star_posterior")
-
-    def _fine_star_samples(self, steps_per_walker):
-        """Star-parameter samples from ``emcee_chain.h5``, finely thinned, or None."""
-        if self.fitter is None or getattr(self.fitter, "save_directory", None) is None:
-            return None
-        path = Path(self.fitter.save_directory) / "emcee_chain.h5"
-        if not path.is_file():
-            return None
-        import emcee
-        from cup1d.postprocessing.posterior.samples import PosteriorSamples, STAR_PARAMETERS
-        from cup1d.utils.various_dicts import get_blob_value
-
-        try:
-            backend = emcee.backends.HDFBackend(str(path), read_only=True)
-            burn = int(self.fitter.nburn)
-            thin = max(1, (backend.iteration - burn) // steps_per_walker)
-            blobs = backend.get_blobs(discard=burn, thin=thin)
-            log_prob = backend.get_log_prob(discard=burn, thin=thin)
-            names = list(getattr(self.fitter, "blob_names", []) or [])
-            columns = [np.asarray(blobs[..., names.index(name)] if blobs.dtype.names is None and names
-                                  else get_blob_value(blobs, name)).reshape(-1)
-                       for name in STAR_PARAMETERS]
-        except (OSError, ValueError, KeyError) as error:
-            self.log(f"star_posterior: stored chain used, cannot read {path}: {error}")
-            return None
-        self.log(f"star_posterior: {log_prob.shape[0]} steps x {log_prob.shape[1]} walkers "
-                 f"from {path.name} (burn-in {burn}, thin {thin})")
-        return PosteriorSamples(np.column_stack(columns), list(STAR_PARAMETERS),
-                                minuslogpost=-log_prob.reshape(-1), sampled=[],
-                                label=self.samples.label, blinded=self.samples.blinded)
 
     def star_literature(self):
         """``star_literature``: comparison with SDSS/BOSS/eBOSS and DESI DR1 (Gaussian)."""

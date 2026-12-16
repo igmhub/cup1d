@@ -159,6 +159,39 @@ def prepare_forward_model(like, backend: Backend):
     return PreparedForwardModel(tuple(like.free_params), primordial, observation, projection)
 
 
+def build_derived_model(prepared: PreparedForwardModel, backend: Backend):
+    """Bind ``theta -> derived quantities`` of a batch (no P1D projection).
+
+    Returns ``z`` (the emulator redshifts), and for ``theta`` ``(n_batch,
+    n_free)``: ``emulator_inputs`` (``Delta2_p``, ``n_p``, ``mF``,
+    ``sigT_Mpc``, ``gamma``, ``kF_Mpc``, comoving units, ``(n_batch, n_z)``
+    each), ``star`` (``Delta2_star``, ``n_star``, ``(n_batch,)``) and
+    ``arinyo`` (ForestFlow's GP mean of the Arinyo coefficients,
+    ``(n_batch, n_z, n_arinyo)``, names in ``labels``).
+    """
+    xp = backend.xp
+    proj = prepared.projection
+    primordial = build_primordial_evaluator(prepared.primordial, backend)
+    igm_histories, _, _, _ = build_observation_evaluator(prepared.observation, backend)
+
+    def derived(theta):
+        theta = xp.atleast_2d(xp.asarray(theta))
+        As, ns = theta[:, proj.index_As], theta[:, proj.index_ns]
+        _, linear, star = primordial(As, ns)
+        igm = igm_histories(theta)
+        inputs = {
+            "Delta2_p": linear["Delta2_p"], "n_p": linear["n_p"], "mF": igm["mF"],
+            "sigT_Mpc": igm["sigT_kms"] / proj.M[None, :], "gamma": igm["gamma"],
+            "kF_Mpc": igm["kF_kms"] * proj.M[None, :],
+        }
+        physical = xp.stack([inputs[name] for name in GP_INPUTS], axis=-1)
+        arinyo = evaluate_numerical(physical, proj.gp_state, xp=xp)
+        return {"emulator_inputs": inputs, "star": {"Delta2_star": star["Delta2_star"],
+                                                    "n_star": star["n_star"]}, "arinyo": arinyo}
+
+    return derived, np.asarray(proj.z_union, dtype=float), tuple(proj.gp_state.output_labels)
+
+
 def build_forward_model(prepared: PreparedForwardModel, backend: Backend, safe_inputs=None):
     """Bind the pure forward model ``theta -> stages``.
 

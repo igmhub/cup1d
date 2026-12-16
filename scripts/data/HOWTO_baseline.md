@@ -73,8 +73,10 @@ python scripts/data/data_sampler.py --stage plot --results $SCRATCH/out_DESI_DR1
 Baseline since 2026-12-11: `numerical_backend: auto` (JAX for the DR1+hires
 forest_mpg_gp baseline and its mocks and forecasts, NumPy otherwise), emcee
 with differential-evolution moves (`mcmc.moves: de`, autocorrelation time
-~1.7x shorter than the stretch move on mpg_central), 530 walkers (`n_walkers`
-10 x 53 parameters) on CPU and GPU. Per emcee step: ~15-30 ms on one A100,
+~1.7x shorter than the stretch move on mpg_central), 512 walkers
+(`mcmc.n_walkers_total`, since 2026-12-15) on CPU and GPU. emcee samples the
+log posterior only; the derived quantities (`derived.npz`) are computed for the
+stored chain at the end. Per emcee step: ~15-30 ms on one A100,
 182 ms with JAX on one CPU node, 217 ms with NumPy on 128 MPI ranks. Both
 launchers run JAX in a single task (no MPI). Configurations JAX does not
 support stop with the reason; run them with NumPy on 128 ranks:
@@ -98,34 +100,33 @@ The sampler settings (`mcmc` section) are the current CM2026 defaults with the
 `mcmc` entries of the run's YAML on top, not those frozen in
 `minimizer_results.npy` (they do not change the best fit); `--n_steps`,
 `--n_burn_in`, `--n_walkers` and `--init_scale` override them. Defaults:
-- Walkers: `n_walkers` x ndim (530 for 53 parameters); with NumPy on MPI
-  ranks, rounded to the closest multiple of 2 x the ranks (emcee evaluates half
-  of the walkers at a time, so every rank evaluates the same number): 530 ->
-  512 for 128 ranks. `n_walkers_gpu` (0) sets another total on a GPU.
+- Walkers: `n_walkers_total` (512; 0 means `n_walkers` x ndim); with NumPy on
+  MPI ranks, rounded to the closest multiple of 2 x the ranks (emcee evaluates
+  half of the walkers at a time, so every rank evaluates the same number).
 - `init_scale: 1`: walkers start from the full Gauss-Newton spread of the best
   fit, already in the typical set (ln P about ndim/2 below the maximum); with
   0.1 they start at the maximum and take thousands of steps to spread out.
   Walkers outside the training hull are drawn again.
-- Adaptive burn-in (`adaptive_burn_in`): from step 10000
-  (`convergence_first_check`), every 10000 steps (`convergence_check_every`;
-  each check reads the whole stored chain) the chain is cut in chunks of
-  250 steps (`burn_in_chunk`), each summarized by the median ln P over its
-  steps and all walkers. The burn-in ends at the first chunk within 3 sigma
-  (`burn_in_nsigma`) of the median of all chunks, sigma from their median
-  absolute deviation (both robust while the transient is less than half of the
-  chain), and is at least `n_burn_in` (500).
-- Early stop: tau is estimated on the steps after that burn-in only (a
-  transient inflates it), and the chain stops once those steps exceed 50 tau
-  with tau stable to 5% (`converged_steps_over_tau`, `convergence_check_every`,
-  `convergence_tau_rtol`). The chain runs at most `n_burn_in + n_steps` steps.
-  The log prints the burn-in, tau and steps/tau at every check.
-- Thinning (`adaptive_thin`): the stored chain keeps one step every half of the
-  shortest autocorrelation time (closer steps are nearly copies; the effective
-  number of samples, steps x walkers / largest tau, does not change). `thin` is
-  then only used for the convergence checks. mpg_central mock with 1024
-  walkers: tau ~1800 steps (DE) and ~3200 (stretch) after 43000 steps, still
-  growing, so expect ~100000 steps: ~25-50 min on a GPU.
-- Writing: the chain is kept in memory and written to `emcee_chain.h5` every
+- Early stop: from step 10000 (`convergence_first_check`), every 10000 steps
+  (`convergence_check_every`), tau is estimated on the second half of the chain,
+  and the chain stops once that half exceeds 50 tau with tau stable to 5%
+  (`converged_steps_over_tau`, `convergence_tau_rtol`). The chain runs at most
+  `n_burn_in + n_steps` steps.
+- Burn-in, decided once at the end (`adaptive_burn_in`): the larger of the
+  log-posterior rule (chunks of 250 steps, `burn_in_chunk`, each summarized by
+  the median ln P over its steps and all walkers; the burn-in ends at the first
+  chunk within 3 sigma, `burn_in_nsigma`, of the median of the chunks), 1.5 tau
+  of the second half (`burn_in_min_tau`) and `n_burn_in` (500).
+- Thinning (`adaptive_thin`): the stored chain (`chain.npy`, `derived.npz`)
+  keeps ~1500 steps per walker (`stored_steps_per_walker`): ~0.8 GB with 512
+  walkers.
+- `derived.npz`: Delta2_star, n_star and, at each emulator redshift, Delta2_p,
+  n_p (blinded with the offsets of Delta2_star, n_star), mF, sigT_Mpc, gamma, kF_Mpc (comoving) and the
+  ForestFlow Arinyo coefficients (bias, bias_eta, q1, q2, kvav, av, bv, kp).
+  Chains written before 2026-12-15 have `blobs.npy` instead (star parameters
+  only); every reader accepts both.
+- Writing: the whole chain is kept in memory (70k steps x 512 walkers x 53
+  parameters is ~15 GB; tau, burn-in and thinning at the end read it there) and written to `emcee_chain.h5` every
   `h5_flush_every` (5000) steps, at the end, and when the job is stopped
   (SIGTERM at the time limit or preemption). Writing every step cost 30-55 ms
   per step, more than the GPU likelihood.
@@ -187,8 +188,8 @@ table lists its extent; `--no_priors` turns it off.
 Instead of the DR1 paper chain you can give its published Gaussian
 approximation, `gaussian:DESI_DR1` (no chain to copy; no chi2 in the table).
 Copy only the small files of the NERSC chains: `compare_star.py` reads
-`blobs.npy`, `lnprob.npy` and `sampler_results.npy`, not `emcee_chain.h5` or
-`chain.npy`:
+`derived.npz` (or `blobs.npy`), `lnprob.npy` and `sampler_results.npy`, not
+`emcee_chain.h5` or `chain.npy`:
 
 ```bash
 rsync -avP --exclude='emcee_chain.h5' --exclude='chain.npy' \

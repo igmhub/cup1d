@@ -23,11 +23,15 @@ INFERENCE_DEFAULTS = {
     "mcmc": {"init_scale": 1.0, "init_rms": 0.01, "init_max_sigma": 0.05, "init_region_prob": 0.68, "converged_steps_over_tau": 50,
              "convergence_check_every": 10000, "convergence_tau_rtol": 0.05,
              "adaptive_burn_in": True, "burn_in_chunk": 250, "burn_in_nsigma": 3.0,
-             # adaptive burn-in of at least this many autocorrelation times
-             "burn_in_min_tau": 3.0,
+             # adaptive burn-in (decided at the end): at least this many autocorrelation
+             # times of the second half of the chain
+             "burn_in_min_tau": 1.5,
              "convergence_first_check": 10000, "adaptive_thin": True,
-             # adaptive thinning keeps at least this many steps per walker (smooth contours)
-             "stored_steps_per_walker": 250,
+             # adaptive thinning keeps about this many steps per walker in chain.npy
+             # (1500 x 512 walkers: ~0.8 GB with derived.npz)
+             "stored_steps_per_walker": 1500,
+             # total walkers of a new chain, CPU and GPU (0: n_walkers x ndim)
+             "n_walkers_total": 512,
              # total walkers of a new chain with the JAX backend on a GPU (0: n_walkers x ndim)
              "n_walkers_gpu": 0,
              # print the emcee progress (step, ms/step) every this many steps (0: never)

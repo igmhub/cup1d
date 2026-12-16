@@ -277,7 +277,9 @@ def table_variations(base):
     fid_vals = {}
 
     table = []
-    blobs = np.load(os.path.join(base, variations["DESIY1_QMLE3_mpg"][1], "blobs.npy"))
+    from cup1d.inference.derived import load_star_blobs
+
+    blobs = load_star_blobs(os.path.join(base, variations["DESIY1_QMLE3_mpg"][1]), mmap_mode=None)
     corr_fid = np.corrcoef(
         get_blob_value(blobs, "Delta2_star").reshape(-1), get_blob_value(blobs, "n_star").reshape(-1)
     )[1, 0]

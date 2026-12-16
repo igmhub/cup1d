@@ -8,13 +8,40 @@ page in `docs/reports/` lists the next steps and open problems of its date.
 
 ## Mocks (roadmap step 2)
 
-- **Compare the GPU chains of mpg_central with the NumPy chain** (2026-12-11): both GPU chains (stretch 43,000 and DE
-  43,500 steps, 1024 walkers, stopped at ~1 h 07 min) are finished from `emcee_chain.h5`; figures in
-  `$SCRATCH/mocks_dr1cont_jax{,_de}/`. Before reading posterior shifts, find the commit that moved chi2 at the best fit
-  from 1.67 to 1.87 (problems #26).
-- **First chains with the new baseline** (JAX, DE moves, 530 walkers, buffered h5 writes,
-  `scripts/data/launch_sampler_gpu.sh` / `launch_sampler.sh`): measure ms per step on a GPU (expected ~15 ms) and on a
-  CPU node, and tau in steps against the 1024-walker DE chain.
+- **GPU scaling test, then the first chains with the new baseline** (2026-12-15): JAX, DE moves, 512 walkers
+  (`mcmc.n_walkers_total`), log posterior only (no blobs), chain in memory and in `emcee_chain.h5` every 5000 steps,
+  burn-in decided at the end (max of the log-posterior rule and 1.5 tau of the second half), ~1500 stored steps per
+  walker, `derived.npz` computed at the end. First the profile (approved; check `squeue --me` first):
+
+  ```bash
+  cd /global/cfs/projectdirs/desi/users/jjchaves/packages/cup1d && sbatch scripts/validation/jax/run_gpu_profile.sh
+  ```
+
+  (batches 1-4096, medians of 7 calls; 250-step DE chains at 512/1024/2048 walkers;
+  `$SCRATCH/jax_benchmark/gpu_step_profile/profile.json`). Then decide the walker count and launch the chains below.
+- **Nyx IC correction on the model side** (2026-12-15; launch only after the scaling test, then update the "Nyx IC
+  Correction" artifact). The mocks themselves are never corrected; the model correction is `ic_correction: true`
+  (`*_dr1cont_icmodel.yaml`). Five chains, each job runs the minimizer, then emcee, on one GPU (2 h shared; resubmit
+  the `chain_N` folder to continue):
+
+  | mock | model IC correction | configuration |
+  |---|---|---|
+  | nyx_central | yes | `configs/mocks/nyx_central/DESIY1_QMLE3__Karacayli2022_forest_mpg_gp_dr1cont_icmodel.yaml` |
+  | nyx_seed | yes | `configs/mocks/nyx_seed/DESIY1_QMLE3__Karacayli2022_forest_mpg_gp_dr1cont_icmodel.yaml` |
+  | nyx_3 | yes | `configs/mocks/nyx_3/DESIY1_QMLE3__Karacayli2022_forest_mpg_gp_dr1cont_icmodel.yaml` |
+  | nyx_3 | no | `configs/mocks/nyx_3/DESIY1_QMLE3__Karacayli2022_forest_mpg_gp_dr1cont.yaml` |
+  | nyx_3_ic (two-fluid run of nyx_3) | no | `configs/mocks/nyx_3_ic/DESIY1_QMLE3__Karacayli2022_forest_mpg_gp_dr1cont.yaml` |
+
+  ```bash
+  cd /global/cfs/projectdirs/desi/users/jjchaves/packages/cup1d
+  for box in nyx_central nyx_seed nyx_3; do sbatch scripts/data/launch_sampler_gpu.sh configs/mocks/$box/DESIY1_QMLE3__Karacayli2022_forest_mpg_gp_dr1cont_icmodel.yaml; done
+  for box in nyx_3 nyx_3_ic; do sbatch scripts/data/launch_sampler_gpu.sh configs/mocks/$box/DESIY1_QMLE3__Karacayli2022_forest_mpg_gp_dr1cont.yaml; done
+  ```
+
+  Outputs: `$SCRATCH/out_DESI_DR1/mock_<box>_dr1cont[_icmodel]/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_N`.
+  nyx_central and nyx_seed without the model correction: the production chains
+  `$SCRATCH/minimizer_lsq/all/nyx_central_results` and `nyx_seed_true_igm` (`scripts/validation/minimizer_lsq/chains_*.txt`).
+  (`configs/mocks/nyx_3_noic` is the same setup as the nyx_3 row without correction: not needed.)
 - **JAX samplers that tolerate the hard hull support** (decision 2026-12-11: keep emcee, JAX batch posterior, for
   production): implement and compare nested sampling (jaxns or blackjax) and tempered SMC (blackjax), both vectorizable
   on GPU, against emcee on mpg_central. NUTS fails at the hull wall (lessons_learned 2026-12-11).

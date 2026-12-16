@@ -196,7 +196,7 @@ class PosteriorSamples:
 
     @classmethod
     def star_from_cup1d_folder(cls, folder, offsets=None, blinded=False, label=""):
-        """Delta2_star and n_star of a native cup1d (emcee) run, from ``blobs.npy`` only.
+        """Delta2_star and n_star of a native cup1d (emcee) run, from ``derived.npz`` only.
 
         Lighter than :meth:`from_cup1d_folder` (the chain itself is not
         read), for comparing the compressed parameters of several runs.
@@ -204,7 +204,8 @@ class PosteriorSamples:
         Parameters
         ----------
         folder : str or path-like
-            Chain folder with ``blobs.npy`` and ``lnprob.npy`` (new or legacy).
+            Chain folder with ``derived.npz`` (``blobs.npy`` before 2026-12-15) and
+            ``lnprob.npy``.
         offsets : mapping, optional
             ``{"Delta2_star": offset, "n_star": offset}`` subtracted from the
             stored values (to unblind them, or to move them to another
@@ -218,9 +219,10 @@ class PosteriorSamples:
         -------
         PosteriorSamples
         """
+        from cup1d.inference.derived import load_star_blobs
         from cup1d.utils.various_dicts import get_blob_value
 
-        blobs = np.load(os.path.join(folder, "blobs.npy"), mmap_mode="r")
+        blobs = load_star_blobs(folder)
         lnprob = np.load(os.path.join(folder, "lnprob.npy"), mmap_mode="r")
         blob_names = None
         manifest = os.path.join(folder, "sampler_results.npy")
@@ -285,7 +287,8 @@ class PosteriorSamples:
         Parameters
         ----------
         folder : str or path-like
-            Folder with ``chain.npy`` (unit-cube walkers), ``blobs.npy``,
+            Folder with ``chain.npy`` (unit-cube walkers), ``derived.npz`` (or the
+            legacy ``blobs.npy``),
             ``lnprob.npy`` and ``sampler_results.npy`` (or the legacy
             ``fitter_results.npy``).
         nburn_extra : int, default=0
@@ -307,13 +310,14 @@ class PosteriorSamples:
         -------
         PosteriorSamples
         """
+        from cup1d.inference.derived import load_star_blobs
         from cup1d.postprocessing.chains.products import load_parameter_bounds
         from cup1d.utils.various_dicts import get_blob_value
 
         names, bounds = load_parameter_bounds(folder)
         steps = slice(nburn_extra, None, thin)
         chain = np.load(os.path.join(folder, "chain.npy"), mmap_mode="r")[steps]
-        blobs = np.load(os.path.join(folder, "blobs.npy"), mmap_mode="r")[steps]
+        blobs = load_star_blobs(folder)[steps]
         lnprob = np.load(os.path.join(folder, "lnprob.npy"))[steps]
         n_rows = chain.shape[0] * chain.shape[1]
         values = np.empty((n_rows, len(names) + len(STAR_PARAMETERS)))

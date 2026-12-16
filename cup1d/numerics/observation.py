@@ -172,6 +172,7 @@ class PreparedObservation:
     si_mult_constants: tuple
     si_add_constants: tuple
     hcd_constants: tuple
+    ic_correction: tuple | None = None  # Nyx IC factor per fine redshift (fixed: k, z only)
 
 
 def prepare_observation(like, backend: Backend):
@@ -189,16 +190,12 @@ def prepare_observation(like, backend: Backend):
     """
     theory = like.theory
     free_names = list(like.free_params)
-    if getattr(like.args, "ic_correction", False):
-        raise ValueError("the prepared observation model does not include the Nyx IC correction")
     cont = theory.model_cont
     if set(cont.metal_models) != {"Si_mult", "Si_add"} or not isinstance(cont.metal_models["Si_mult"], SiMult) \
             or not isinstance(cont.metal_models["Si_add"], SiAdd):
         raise ValueError("only the McDonald metal model (SiMult + SiAdd) is supported")
     if not isinstance(cont.hcd_model, HCD_Model_Rogers):
         raise ValueError("only the new_rogers HCD model is supported")
-    if cont.ic_correction:
-        raise ValueError("the prepared observation model does not include the Nyx IC correction")
     if getattr(theory, "resolution_correction", None):
         raise ValueError("emulator resolution correction is not supported")
     groups = like.Rebin_data.groups
@@ -243,7 +240,18 @@ def prepare_observation(like, backend: Backend):
         (si_mult.switches(), dict(si_mult.rat), dict(si_mult.dv)),
         (si_add.switches(), dict(si_add.rat), dict(si_add.dv)),
         (tuple(rogers.a_0), tuple(rogers.a_1), tuple(rogers.b_0), tuple(rogers.b_1), float(rogers.z_0)),
+        _ic_correction(cont, z_fine, k_fine, backend),
     )
+
+
+def _ic_correction(cont, z_fine, k_fine, backend):
+    """The Nyx single-fluid IC factor of the theory (``args.ic_correction``), or None."""
+    if not cont.ic_correction:
+        return None
+    from cup1d.models.contaminants.model_contaminants import ref_nyx_ic_correction
+
+    return tuple(_frozen(np.asarray(row, dtype=float)[None, :], backend)
+                 for row in ref_nyx_ic_correction(list(k_fine), z_fine))
 
 
 def _histories(prepared_histories, theta, n_z, xp):
@@ -304,9 +312,12 @@ def build_observation_evaluator(prepared: PreparedObservation, backend: Backend)
     def observe(theta, P1D_kms_fine, mF_union):
         theta = xp.atleast_2d(xp.asarray(theta))
         cont = contaminants(theta, mF_union)
-        # P_obs = (C_HCD C_mul IC P + C_add) C_res, IC = 1; the group is
-        # contaminated once, each data set then applies its own resolution
-        group = [(cont["cont_HCD"][iz] * cont["cont_mul_metals"][iz] * P1D_kms_fine[iz]
+        # P_obs = (C_HCD C_mul IC P + C_add) C_res (IC = 1 without the Nyx IC
+        # correction); the group is contaminated once, each data set then
+        # applies its own resolution
+        ic = prepared.ic_correction
+        group = [(cont["cont_HCD"][iz] * cont["cont_mul_metals"][iz]
+                  * (P1D_kms_fine[iz] if ic is None else ic[iz] * P1D_kms_fine[iz])
                   + cont["cont_add_metals"][iz]) for iz in range(n_fine)]
         out = {}
         correction = resolution(theta) if prepared.resolution_keys else None

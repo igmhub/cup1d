@@ -96,7 +96,7 @@ def load_blinding_dr1():
 
 
 def load_dr1_star_samples(chain_directory=None, unblind=True):
-    """Delta2_star and n_star samples of a DR1 chain (``blobs.npy``).
+    """Delta2_star and n_star samples of a DR1 chain (``blobs.npy`` or ``derived.npz``).
 
     Parameters
     ----------
@@ -113,7 +113,9 @@ def load_dr1_star_samples(chain_directory=None, unblind=True):
     from cup1d.utils.various_dicts import get_blob_value
 
     folder = Path(chain_directory) if chain_directory is not None else dr1_chain_directory()
-    blobs = np.load(folder / "blobs.npy", mmap_mode="r")
+    from cup1d.inference.derived import load_star_blobs
+
+    blobs = load_star_blobs(folder)
     offsets = load_blinding_dr1() if unblind else {}
     return {name: np.asarray(get_blob_value(blobs, name)).reshape(-1) - offsets.get(name, 0.0)
             for name in ("Delta2_star", "n_star")}

@@ -43,7 +43,9 @@ def minimizer_summary(folder):
 def chain_summary(folder):
     from cup1d.postprocessing.posterior.samples import PosteriorSamples
 
-    if not (Path(folder) / "blobs.npy").is_file():
+    from cup1d.inference.derived import has_star_samples
+
+    if not has_star_samples(folder):
         return None
     samples = PosteriorSamples.star_from_cup1d_folder(folder)
     return {name: samples.quantiles(name) for name in STAR} | {"samples": samples}

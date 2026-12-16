@@ -39,6 +39,7 @@ import matplotlib
 matplotlib.use("Agg")
 import numpy as np
 
+from cup1d.inference.derived import has_star_samples
 from cup1d.postprocessing.chains.products import chain_summary
 from cup1d.postprocessing.io import save_figure
 from cup1d.postprocessing.literature import DR1, LITERATURE, gaussian_constraint, load_blinding_dr1
@@ -115,9 +116,9 @@ def main():
     if len(labels) != len(arguments.runs):
         raise ValueError("give one label per run")
     missing = [run for run, function in zip(arguments.runs, functions)
-               if function is None and not (Path(run) / "blobs.npy").is_file()]
+               if function is None and not has_star_samples(run)]
     if missing:
-        raise FileNotFoundError("no chain (blobs.npy) in: " + ", ".join(missing)
+        raise FileNotFoundError("no chain (derived.npz or blobs.npy) in: " + ", ".join(missing)
                                 + " (finished emcee runs only)")
 
     zero = {name: 0.0 for name in STAR_PARAMETERS}

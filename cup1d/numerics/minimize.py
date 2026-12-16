@@ -74,6 +74,8 @@ class CompiledResiduals:
                                               "log_density")}
 
         self._batch_posterior = jax.jit(batch_posterior)
+        self._derived_function = None
+        self._to_physical = to_physical
 
         def cost(cube):
             r, (support, _, _) = residual(cube)
@@ -156,6 +158,27 @@ class CompiledResiduals:
         """
         self.n_value += 1
         return self._batch_posterior(cubes)
+
+    def derived_batch(self, cubes):
+        """Derived quantities of a ``(n, n_free)`` batch of cube points.
+
+        Returns ``(out, z, labels)``: ``out`` as
+        :func:`cup1d.numerics.projection.build_derived_model` (NumPy arrays),
+        the emulator redshifts and the Arinyo coefficient names. Compiled once
+        per batch size.
+        """
+        import jax
+        import jax.numpy as jnp
+
+        from cup1d.numerics.projection import build_derived_model
+
+        if self._derived_function is None:
+            derived, z, labels = build_derived_model(self.prepared.forward, self.backend)
+            to_physical = self._to_physical
+            self._derived_function = (jax.jit(lambda cubes: derived(to_physical(cubes))), z, labels)
+        function, z, labels = self._derived_function
+        out = jax.tree_util.tree_map(np.asarray, function(jnp.asarray(cubes)))
+        return out, z, labels
 
     def prediction_jacobians(self, cube, keys):
         """``d(binned model of key)/d(cube)`` for each data set, flattened by redshift."""

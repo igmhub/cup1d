@@ -34,7 +34,9 @@ def ess_per_column(folder, names):
 
     payload = manifest(folder)
     chain = np.load(os.path.join(folder, "chain.npy"), mmap_mode="r")
-    blobs = np.load(os.path.join(folder, "blobs.npy"), mmap_mode="r")
+    from cup1d.inference.derived import load_star_blobs
+
+    blobs = load_star_blobs(folder)
     stored, _ = load_parameter_bounds(folder)
     blob_names = list(payload.get("blob_names", []))
     out = {}

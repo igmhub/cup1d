@@ -50,3 +50,28 @@ def test_buffered_backend_matches_emcee(tmp_path):
     for key in attrs_a:
         np.testing.assert_array_equal(attrs_a[key], attrs_b[key], err_msg=key)
     assert attrs_b["iteration"] == 220
+
+
+def _log_prob_only(x):
+    return -0.5 * np.sum(x**2, axis=1)
+
+
+def test_buffered_backend_memory_without_blobs(tmp_path):
+    """No blobs: reads come from memory and equal the file; a read-only reload sees the same chain."""
+    path = tmp_path / "chain.h5"
+    backend = BufferedHDFBackend(str(path), flush_every=40)
+    backend.reset(10, 4)
+    np.random.seed(2)
+    sampler = emcee.EnsembleSampler(10, 4, _log_prob_only, vectorize=True, backend=backend,
+                                    moves=[(emcee.moves.DEMove(), 1.0)])
+    sampler.run_mcmc(np.random.default_rng(3).normal(size=(10, 4)), 130, progress=False)
+    in_memory = sampler.get_chain(discard=10, thin=3)
+    assert sampler.get_blobs() is None
+    backend.flush()
+    plain = emcee.backends.HDFBackend(str(path), read_only=True)
+    np.testing.assert_array_equal(plain.get_chain(discard=10, thin=3), in_memory)
+    np.testing.assert_array_equal(plain.get_log_prob(), sampler.get_log_prob())
+    np.testing.assert_array_equal(plain.accepted, backend.accepted)
+    reloaded = BufferedHDFBackend(str(path), read_only=True)
+    assert reloaded.iteration == 130
+    np.testing.assert_array_equal(reloaded.get_chain(flat=True), sampler.get_chain(flat=True))

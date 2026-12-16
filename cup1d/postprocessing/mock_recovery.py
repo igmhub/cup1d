@@ -25,7 +25,7 @@ class RecoveryRun:
     label : str
         Legend label.
     folder : str
-        Chain folder (``sampler_results.npy``, ``blobs.npy``, ``lnprob.npy``; ``line_sigmas.npy``
+        Chain folder (``sampler_results.npy``, ``derived.npz`` or ``blobs.npy``, ``lnprob.npy``; ``line_sigmas.npy``
         when written by ``chain_products``).
     truth : dict
         ``Delta2_star`` and ``n_star`` of the mock.
@@ -302,9 +302,13 @@ class MockRecoveryPlotter:
 
 
 def _fine_star_samples(folder, manifest, steps_per_walker):
-    """Delta2_star, n_star from ``emcee_chain.h5`` after the burn-in, or None without it."""
+    """Delta2_star, n_star from ``emcee_chain.h5`` after the burn-in (chains before 2026-12-15), or None.
+
+    Chains with ``derived.npz`` keep ~1500 steps per walker already, and their h5 has no blobs:
+    None (the stored samples are used).
+    """
     path = os.path.join(folder, "emcee_chain.h5")
-    if not os.path.isfile(path):
+    if not os.path.isfile(path) or os.path.isfile(os.path.join(folder, "derived.npz")):
         return None
     import emcee
 
@@ -314,6 +318,8 @@ def _fine_star_samples(folder, manifest, steps_per_walker):
     burn = int(manifest.get("chain_burn_in") or 0)
     thin = max(1, (backend.iteration - burn) // int(steps_per_walker))
     blobs = backend.get_blobs(discard=burn, thin=thin)
+    if blobs is None:
+        return None
     names = list(manifest.get("blob_names") or [])
     columns = [np.asarray(blobs[..., names.index(name)] if blobs.dtype.names is None and names
                           else get_blob_value(blobs, name)).reshape(-1) for name in STAR]
