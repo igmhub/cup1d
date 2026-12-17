@@ -350,6 +350,12 @@ def set_p1d(args, data_label, archive=None, theory=None):
     cuts = resolved_scale_cuts(args, data_label)
     # settings of the smooth P1D scaling the emulator covariance
     smooth_settings = getattr(args, "smooth_p1d", None)
+    # synthetic data: covariance scaled to their signal, P1D scaling the emulator error
+    synthetic_options = dict(
+        cov_scaling=getattr(args, "mock_cov_scaling", None) or "signal",
+        emu_cov_p1d=getattr(args, "emu_cov_p1d", None) or "lya",
+        smooth_settings=smooth_settings,
+    )
 
     sim_label, mock_reference = split_mock_label(data_label)
     if sim_label.startswith(("mpg", "nyx")) or sim_label in ("accel2", "sherwood"):
@@ -409,7 +415,7 @@ def set_p1d(args, data_label, archive=None, theory=None):
         if scale_cut_options(cov_label):
             cov_data = set_p1d(args, cov_label)
 
-        mock_options = {}
+        mock_options = {"synthetic_options": synthetic_options}
         from cup1d.p1ds.synthetic.single_fluid_ic import has_single_fluid_ic
         ic_form = getattr(args, "mock_ic_correction", None)  # off by default (2026-12-10)
         if ic_form and has_single_fluid_ic(sim_label):
@@ -451,6 +457,7 @@ def set_p1d(args, data_label, archive=None, theory=None):
             k_rebin_factor=args.k_rebin_factor,
             n_k_emu=getattr(args, "n_k_emu", None),
             k_rebin_margin=getattr(args, "k_rebin_margin", 0.05),
+            synthetic_options=synthetic_options,
         )
     elif data_label == "Chabanier2019":
         data = data_Chabanier2019.P1D_Chabanier2019(z_min=args.z_min, z_max=args.z_max)

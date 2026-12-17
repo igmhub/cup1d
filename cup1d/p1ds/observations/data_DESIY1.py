@@ -64,7 +64,7 @@ def set_p1d_filename(data_label="QMLE3"):
     return p1d_fname
 
 
-def compute_cov(syst, type_measurement="QMLE", type_analysis="red"):
+def compute_cov(syst, type_measurement="QMLE", type_analysis="red", split=False):
     """Build the systematic covariance selected for a DESI P1D analysis.
 
     Parameters
@@ -78,11 +78,17 @@ def compute_cov(syst, type_measurement="QMLE", type_analysis="red"):
         Systematic model: fully correlated, reduced, reduced with selected
         components moved to the covariance diagonal, or extended-reduced.
 
+    split : bool, default: False
+        Return the multiplicative and additive (``*_ADD`` columns) parts
+        separately: the first scales with the P1D, the second does not
+        (covariance of synthetic data scaled to their signal).
+
     Returns
     -------
-    ndarray or None
+    ndarray or tuple or None
         Systematic covariance with shape ``(ndata, ndata)`` and units
-        ``(km / s)**2``; None for an unsupported measurement type.
+        ``(km / s)**2`` (with ``split``: its multiplicative and additive
+        parts); None for an unsupported measurement type.
     """
     diag = type_analysis == "red_diag"
     if diag:
@@ -218,12 +224,15 @@ def compute_cov(syst, type_measurement="QMLE", type_analysis="red"):
 
     zz_unique = np.unique(syst["Z"])
     nelem = syst[sys_labels[0]].shape[0]
-    cov = np.zeros((nelem, nelem))
-    ind_diag = np.diag_indices_from(cov)
+    # one matrix unless split (the same summation order as before for the data)
+    cov_mult = np.zeros((nelem, nelem))
+    cov_add = np.zeros((nelem, nelem)) if split else cov_mult
+    ind_diag = np.diag_indices_from(cov_mult)
     for lab in sys_labels:
         if lab not in syst.dtype.names:
             warn_once(f"systematic {lab} not in {type_measurement} file", key=("syst", lab))
             continue
+        cov = cov_add if lab.endswith("_ADD") else cov_mult
         if lab in sys_labels_ucorr:
             cov[ind_diag] += syst[lab] ** 2
         elif lab in sys_labels_corr:
@@ -232,7 +241,9 @@ def compute_cov(syst, type_measurement="QMLE", type_analysis="red"):
                 cov[:, slice(ind[0], ind[-1] + 1)][
                     slice(ind[0], ind[-1] + 1), :
                 ] += np.outer(syst[lab][ind], syst[lab][ind])
-    return cov
+    if split:
+        return cov_mult, cov_add
+    return cov_mult
 
 
 class P1D_DESIY1(BaseDataP1D):
@@ -327,6 +338,7 @@ class P1D_DESIY1(BaseDataP1D):
             cov_stat,
             k_ikms_min,
             k_ikms_max,
+            raw_layout,
         ) = res
 
         super().__init__(
@@ -345,6 +357,8 @@ class P1D_DESIY1(BaseDataP1D):
             k_ikms_min=k_ikms_min,
             k_ikms_max=k_ikms_max,
         )
+        # whole measurement before cuts (synthetic data on this layout)
+        self.raw_layout = raw_layout
 
         return
 
@@ -453,9 +467,18 @@ def read_from_file(
         type_measurement=type_measurement,
         type_analysis=cov_syst_type,
     )
+    # multiplicative and additive parts (synthetic data scaled to their signal)
+    cov_syst_mult_raw, cov_syst_add_raw = compute_cov(
+        hdu_cov[dict_with_keys["SYSTEMATICS"]].data,
+        type_measurement=type_measurement,
+        type_analysis=cov_syst_type,
+        split=True,
+    )
     # data_bias rescales the measurement: every error scales with it, so the
     # relative statistical and systematic errors are unchanged
     cov_syst_raw = cov_syst_raw * data_bias**2
+    cov_syst_mult_raw = cov_syst_mult_raw * data_bias**2
+    cov_syst_add_raw = cov_syst_add_raw * data_bias**2
     cov_raw = cov_stat_raw + cov_syst_raw
 
     zs_raw = hdu[iuse].data["Z"]
@@ -520,6 +543,20 @@ def read_from_file(
     full_cov_kms = cov_raw[mask_raw, :][:, mask_raw]
     full_cov_stat_kms = cov_stat_raw[mask_raw, :][:, mask_raw]
 
+    # the whole measurement, for synthetic data on this layout (covariance scaled
+    # to their signal, spline of the emulator error over the same scales)
+    names = hdu[iuse].data.columns.names
+    p_noise = hdu[iuse].data["PNOISE"] * data_bias if "PNOISE" in names else np.zeros_like(P1D_kms_raw)
+    raw_layout = dict(
+        z=np.asarray(zs_raw, dtype=float), k=np.asarray(k_ikms_raw, dtype=float),
+        k_min=np.asarray(k_ikms_min_raw, dtype=float), k_max=np.asarray(k_ikms_max_raw, dtype=float),
+        P=np.asarray(P1D_kms_raw, dtype=float), P_smooth=np.asarray(P1Dsmooth_kms_raw, dtype=float),
+        P_noise=np.asarray(p_noise, dtype=float), cov=cov_raw, cov_stat=cov_stat_raw,
+        cov_syst_mult=cov_syst_mult_raw, cov_syst_add=cov_syst_add_raw,
+        usable=(diag_cov_raw > 0) & (diag_cov_raw < max_cov) & np.isfinite(P1D_kms_raw)
+        & np.isfinite(diag_cov_raw),
+    )
+
     return (
         zs,
         k_ikms,
@@ -534,4 +571,5 @@ def read_from_file(
         cov_stat,
         k_ikms_min,
         k_ikms_max,
+        raw_layout,
     )

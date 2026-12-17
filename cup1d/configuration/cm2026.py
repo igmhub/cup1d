@@ -52,6 +52,8 @@ _CONFIG_GROUPS = (
             "synth_cov_label",
             "add_noise",
             "seed_noise",
+            "emu_cov_p1d",
+            "mock_cov_scaling",
         ),
     ),
     ("Emulator", ("emulator_label", "projection", "emu_resolution_correction")),

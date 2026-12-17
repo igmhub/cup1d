@@ -278,6 +278,17 @@ synth_cov_label: Chabanier2019
 add_noise: false
 # Random seed used when adding noise.
 seed_noise: 0
+# P1D of synthetic data (mocks, forecasts) that scales the relative emulator
+# covariance: lya (the Lyman-alpha-only P1D, before contaminants, resolution and
+# noise) or spline (the smooth_p1d spline of the synthetic P1D, contaminated and
+# noisy, over the whole range of the measurement as for the observational data;
+# use it with add_noise: true to mimic the data).
+emu_cov_p1d: lya
+# Covariance of synthetic data: signal keeps the relative errors of the reference
+# measurement (statistical part times (P + P_noise) / (P_data + P_noise),
+# multiplicative systematics times P / P_data, additive ones unchanged; P_data its
+# spline), none copies the measurement's covariance.
+mock_cov_scaling: signal
 
 ## Emulator
 # Identifier of the P1D emulator.
@@ -752,8 +763,9 @@ fid_syst:
   # analysis; for amplitudes the smallest allowed (contribution switched off).
   fixed_values:
     R_coeff: 0.0
-# Data labels to which the spectrograph-resolution correction (R_coeff) is
-# applied; null applies it to every data set.
+# Data labels to which the spectrograph-resolution correction (R_coeff, the DESI
+# resolution model) is applied; null applies it to the DESI measurements and the
+# mocks and forecasts on their layout (high-resolution data get none).
 syst_data_labels: null
 # Whether to apply the initial-condition correction.
 ic_correction: false

@@ -541,8 +541,9 @@ fid_syst:
   # analysis; for amplitudes the smallest allowed (contribution switched off).
   fixed_values:
     R_coeff: 0.0
-# Data labels to which the spectrograph-resolution correction (R_coeff) is
-# applied; null applies it to every data set.
+# Data labels to which the spectrograph-resolution correction (R_coeff, the DESI
+# resolution model) is applied; null applies it to the DESI measurements and the
+# mocks and forecasts on their layout (high-resolution data get none).
 syst_data_labels: null
 # Whether to apply the initial-condition correction.
 ic_correction: false

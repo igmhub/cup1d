@@ -98,7 +98,7 @@ class ExternalP1DLikelihood:
             Include covariance log determinant in likelihood values.
         syst_data_labels : sequence of str, optional
             Data sets that receive the resolution correction, as native
-            ``args.syst_data_labels``; ``None`` applies it to all of them.
+            ``args.syst_data_labels``; ``None``: the DESI data sets.
         shared_k_grid : bool, default=True
             One fine grid per redshift for data sets with the same redshifts,
             as native ``args.shared_k_grid`` (:class:`Rebinning`).

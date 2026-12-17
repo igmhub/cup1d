@@ -31,6 +31,44 @@ page in `docs/reports/` lists the next steps and open problems.
   nyx_central and nyx_seed without the model correction: the production chains
   `$SCRATCH/minimizer_lsq/all/nyx_central_results` and `nyx_seed_true_igm` (`scripts/validation/minimizer_lsq/chains_*.txt`).
   (`configs/mocks/nyx_3_noic` is the same setup as the nyx_3 row without correction: not needed.)
+- **Emulator-covariance scaling of mocks, lya against spline** (2026-12-16): mocks and forecasts scale the
+  relative emulator covariance by the Lyman-alpha-only P1D (`emu_cov_p1d: lya`, before contaminants,
+  resolution and noise); the data keep the spline of the measurement. Test whether the data procedure
+  (`emu_cov_p1d: spline`: spline of the noisy, contaminated mock over the whole uncut range of the measurement,
+  synthetic P1D and conditional noise outside the kept scales) gives the same posterior. Both configs have the
+  same kept data vector (mpg_central dr1cont, seed 1, covariance scaled to the signal), two GPU chains:
+
+  ```bash
+  cd /global/cfs/projectdirs/desi/users/jjchaves/packages/cup1d
+  for m in lya spline; do sbatch scripts/data/launch_sampler_gpu.sh configs/mocks/mpg_central/DESIY1_QMLE3__Karacayli2022_forest_mpg_gp_dr1cont_noise_$m.yaml; done
+  ```
+
+  Outputs `$SCRATCH/out_DESI_DR1/mock_mpg_central_dr1cont_noise_{lya,spline}/.../chain_N`. Compare
+  Delta2_star, n_star (shift in sigma) and the widths. If they differ, decide whether the data should
+  move to a Lyman-alpha-only scale (reference model with contaminants and resolution off).
+- **Rerun mock validations with the signal-scaled covariance** (2026-12-16): `mock_cov_scaling: signal` is
+  now the default; mpg_central errors are up to 20% (DESI) and 24% (HIRES) larger at z = 4 than with the DR1
+  covariance, Nyx up to 8% / 21%. Earlier mock chains used the DR1 covariance: rerun the ones we quote
+  (mpg_central, nyx_central, the IC tests) before comparing them with new results.
+- **Mock noise without the systematic part** (2026-12-16, to change later, not now): `add_noise` draws one
+  realization of the full covariance, statistical plus systematic. In the data the systematic part is a
+  coherent bias, not a random draw. Draw the noise from the statistical covariance only (and, optionally,
+  add one coherent systematic shift as a separate test).
+- **Mocks with contaminants or resolution outside the model** (2026-12-16): mocks carry exactly the model's
+  contaminant and resolution forms (dr1cont truth, `R_coeff = 0`), so they cannot detect a wrong model, the
+  main risk for the data. Build mocks with other forms (e.g. other HCD templates, SiII/SiIII shapes, a DESI
+  resolution error from `E_RESOLUTION`) and check the cosmology shift.
+- **Estimator window of the P1D bins** (2026-12-16): mocks and model both average over top-hat bins; the
+  QMLE/FFT response of the real measurement is in neither. Check whether DESI and HIRES provide a window and
+  how much it changes the model at the bin scale.
+- **HIRES bin edges** (2026-12-16): `data_Karacayli2022` puts the edges halfway (linearly) between
+  log-spaced k (ratio 1.26) and makes the last bin symmetric. Use the paper's bins (log edges, or the
+  published ones) and measure the change of the model and chi2.
+- **HCD of DESI and HIRES** (2026-12-16): both share the HCD (and metal) parameters, which assumes the same
+  DLA masking (catalogue masking for DESI, visual for HIRES). Check how Karacayli+2022 masked them; test
+  separate HCD amplitudes for HIRES.
+- **Per-data-set resolution models** (2026-12-16): `R_coeff` now applies by default to the DESI data sets
+  only (`syst_data_labels: null`). Later: one resolution model per data set (own parameters).
 - **Production chains from the least-squares minima: done** (jobs 62978179_0-9, 62978436_0-1, 70k steps, steps/tau
   11-13; figures `scripts/validation/mock_recovery/plot_mock_recovery.py`, Mock table report). 11 of 12 within 1.2 sigma
   (nyx_central -0.93 sigma against -2.06 for its minimizer). ACCEL2 l320_r50 (+2.0 / -1.1 sigma, posterior cut by the

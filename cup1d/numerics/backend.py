@@ -80,6 +80,13 @@ def validate_jax_baseline(args) -> None:
     }
     def current(name):
         value = getattr(args, name, None)
+        if name == "syst_data_labels" and value is None:
+            # null: the DESI data sets (cup1d.models.observation.applies_resolution)
+            from cup1d.models.observation import applies_resolution
+
+            synth_cov = getattr(args, "synth_cov_label", None)
+            value = [label for label in (getattr(args, "data_label", None) or [])
+                     if applies_resolution(label, None, synth_cov)]
         if name in ("data_label", "syst_data_labels") and value is not None:
             # synthetic data on the same measurements (``<mock>@DESIY1_QMLE3``):
             # same grids and covariance, only the data vector differs

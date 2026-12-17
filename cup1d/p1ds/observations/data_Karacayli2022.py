@@ -40,6 +40,7 @@ class P1D_Karacayli2022(BaseDataP1D):
             cov_stat,
             k_ikms_min,
             k_ikms_max,
+            raw_layout,
         ) = res
 
         super().__init__(
@@ -58,6 +59,8 @@ class P1D_Karacayli2022(BaseDataP1D):
             k_ikms_min=k_ikms_min,
             k_ikms_max=k_ikms_max,
         )
+        # whole measurement before cuts (synthetic data on this layout)
+        self.raw_layout = raw_layout
 
         return
 
@@ -151,6 +154,24 @@ def read_from_file(kmax_kms, kmin_kms=None, smooth_settings=None):
     full_cov_kms = cov_raw[mask_raw, :][:, mask_raw]
     full_cov_stat_kms = cov_stat_raw[mask_raw, :][:, mask_raw]
 
+    # the whole measurement, for synthetic data on this layout. The conservative
+    # covariance has no statistical/systematic split nor noise power: all of it is
+    # treated as statistical with zero noise power (scales with the P1D).
+    k_min_raw, k_max_raw = np.empty_like(k_ikms_raw), np.empty_like(k_ikms_raw)
+    for z in z_unique:
+        rows = np.flatnonzero(zs_raw == z)
+        k = k_ikms_raw[rows]
+        dk = np.append(0.5 * (k[1:] - k[:-1]), 0.5 * (k[-1] - k[-2]))
+        k_min_raw[rows], k_max_raw[rows] = k - dk, k + dk
+    zero = np.zeros_like(cov_raw)
+    raw_layout = dict(
+        z=np.asarray(zs_raw, dtype=float), k=np.asarray(k_ikms_raw, dtype=float),
+        k_min=k_min_raw, k_max=k_max_raw, P=np.asarray(P1D_kms_raw, dtype=float),
+        P_smooth=np.asarray(P1Dsmooth_kms_raw, dtype=float), P_noise=np.zeros_like(P1D_kms_raw),
+        cov=cov_raw, cov_stat=cov_stat_raw, cov_syst_mult=zero, cov_syst_add=zero,
+        usable=np.isfinite(P1D_kms_raw) & (np.diag(cov_raw) > 0),
+    )
+
     return (
         zs,
         k_ikms,
@@ -164,4 +185,5 @@ def read_from_file(kmax_kms, kmin_kms=None, smooth_settings=None):
         cov_stat,
         k_ikms_min,
         k_ikms_max,
+        raw_layout,
     )

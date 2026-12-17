@@ -146,6 +146,7 @@ class Accel2_P1D(BaseMockP1D):
         interp_to_cov=False,
         cov_data=None,
         single_fluid_ic=None,
+        synthetic_options=None,
     ):
         """Build an ACCEL2 mock on a selected observational covariance layout.
 
@@ -181,6 +182,9 @@ class Accel2_P1D(BaseMockP1D):
         cov_data : BaseDataP1D, optional
             Configured reference data set (grids, covariance, bin edges);
             built from ``data_cov_label`` with reader defaults when omitted.
+        synthetic_options : mapping, optional
+            ``reference``-independent options of :class:`BaseMockP1D`: ``cov_scaling``,
+            ``emu_cov_p1d``, ``smooth_settings``.
         """
 
         # covariance matrix settings
@@ -257,6 +261,7 @@ class Accel2_P1D(BaseMockP1D):
                                        mF, dkms_diMpc)
         full_P1D_kms = np.concatenate(P1D_kms)
         # do not carry the (observed, possibly blinded) reference P1D along
+        reference = self.reference
         self.cov_data = None
         self.reference = None
 
@@ -278,6 +283,8 @@ class Accel2_P1D(BaseMockP1D):
             theory=theory,
             k_ikms_min=k_ikms_min,
             k_ikms_max=k_ikms_max,
+            reference=reference,
+            **(synthetic_options or {}),
         )
 
         return
@@ -390,10 +397,11 @@ class Accel2_P1D(BaseMockP1D):
             dkms_diMpc = theory.fid_cosmo["cosmo"].get_dkms_dMpc(zs[ii])
             # convert Mpc to km/s
             data_k_iMpc = _k_ikms * dkms_diMpc
-            # cutting scales too large for the simulation
-            _ = data_k_iMpc >= k_iMpc_sim[0].min()
+            # every scale of the data: below the simulation's lowest k (the box
+            # fundamental) the P1D continues as a power law (p1d_kms_function)
+            _ = np.ones(len(data_k_iMpc), dtype=bool)
             sim_p1d, sim_k = simulation_p1d_at_z(self.testing_data, zs[ii])
-            P1D_Mpc = sim_p1d(data_k_iMpc[_])
+            P1D_Mpc = p1d_kms_function(sim_p1d, sim_k, dkms_diMpc)(_k_ikms) / dkms_diMpc
             # convert Mpc to km/s
             k_ikms.append(_k_ikms[_])
             P1D_kms.append(P1D_Mpc * dkms_diMpc)
@@ -447,15 +455,6 @@ class Accel2_P1D(BaseMockP1D):
         # get redshifts in testing simulation
         z_sim = np.array([data["z"] for data in self.testing_data])
 
-        # unit conversion, at zmin to get lowest possible k_min_kms
-        dkms_diMpc_zmin = self.dkms_diMpc[np.argmin(z_sim)]
-
-        # Get k_min for the sim data & cut k values below that
-        k_min_Mpc = self.testing_data[0]["k_iMpc"][0]
-        if k_min_Mpc == 0:
-            k_min_Mpc = self.testing_data[0]["k_iMpc"][1]
-        k_min_kms = k_min_Mpc / dkms_diMpc_zmin
-
         k_ikms = []
         P1D_kms = []
         cov = []
@@ -469,7 +468,9 @@ class Accel2_P1D(BaseMockP1D):
             # print(z, data.z[iz_data])
 
             # interpolate native k to cov k
-            Ncull = np.sum(data.k_ikms[iz_data] < k_min_kms)
+            # every scale of the data: below the simulation's lowest k (the box
+            # fundamental) the P1D continues as a power law (p1d_kms_function)
+            Ncull = 0
             _k_ikms = data.k_ikms[iz_data][Ncull:]
             k_ikms.append(_k_ikms)
 
@@ -486,7 +487,8 @@ class Accel2_P1D(BaseMockP1D):
                 sim_P1D_Mpc = sim_P1D_Mpc[1:]
 
             interp_sim_Mpc = log_cubic_spline(sim_k_iMpc, sim_P1D_Mpc)
-            sim_P1D_kms = interp_sim_Mpc(data_k_iMpc) * self.dkms_diMpc[iz]
+            sim_P1D_kms = p1d_kms_function(interp_sim_Mpc, sim_k_iMpc, self.dkms_diMpc[iz])(
+                np.array(_k_ikms))
 
             # append redshift, p1d and covar
             zs_native.append(z)

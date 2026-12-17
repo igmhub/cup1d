@@ -31,3 +31,14 @@ JAX for forecasts and fiducial-cosmology variations: `validate_jax_baseline` now
 `theory.fid_cosmo` in As, ns as NumPy does). `jax_vs_numpy.py`: chi2 JAX = NumPy within 1e-11 at
 random points for the forecasts (plain, cosmic variance x1, emulator x2, LLS), `cosmo.yaml`,
 `cosmo_mnu_varh.yaml` and the baseline; Delta2_star, n_star within 2e-16.
+
+## Synthetic data checks (2026-12-16)
+
+- `emu_scale_check.py config [lya|spline] [noise]`: P1D scaling the emulator covariance and chi2.
+- `synthetic_cov_spline_check.py config [seeds]`: covariance ratio per z (`mock_cov_scaling`), same kept data in
+  both `emu_cov_p1d` modes, spline against the noiseless P1D (uncut grid and kept scales). Log of the DR1+hires
+  forecast, mpg_central and nyx_central: `$SCRATCH/setup_profile/synthetic_cov_spline_check.log`; numbers in
+  `docs/lessons_learned.md`.
+- `lowk_tail_check.py`: mpg_central mock bins below the box fundamental, power-law tail against a quadratic
+  extrapolation and the forecast at the truth (log `$SCRATCH/setup_profile/lowk_tail_check.log`).
+

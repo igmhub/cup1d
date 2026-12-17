@@ -1,0 +1,8 @@
+# mpg_central dr1cont mock with one noise realization (seed 1, full covariance), emulator
+# covariance scaled by the Lyman-alpha-only P1D (baseline for mocks).
+# Test of the emulator-covariance scaling, lya against spline on the same realization (2026-12-16).
+base_config: DESIY1_QMLE3__Karacayli2022_forest_mpg_gp_dr1cont.yaml
+add_noise: true
+seed_noise: 1
+emu_cov_p1d: lya
+out_folder: ./mock_mpg_central_dr1cont_noise_lya/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp

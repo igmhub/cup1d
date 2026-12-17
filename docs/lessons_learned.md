@@ -700,3 +700,53 @@ quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
   `NYX_FILE_STEM`), Sept2025_include_Nyx_fid_rseed. `get_training_hc` (was Mar2025, another nyx_seed),
   `simulation_star_params` and `Hull` (were Jul2024) now follow it.
 
+## Emulator covariance of synthetic data, and mock noise (2026-12-16)
+
+- The relative emulator error is defined against the Lyman-alpha P1D the emulator predicts. Data: scaled by
+  the spline of the (contaminated) measurement, unchanged. Mocks: now by the smoothed simulation P1D averaged
+  over the bins, before contaminants, resolution and noise (`BaseMockP1D.observed_binned`); forecasts: by the
+  model with contaminants and resolution off (the emulator P1D, `p1d_emu_kms`). Before, both used the final
+  synthetic P1D (no `P1Dsmooth_kms` was set). With DR1 contaminants the Lyman-alpha-only P1D is up to 22%
+  below the observed one at low k (HCD), median 2.6-3.4%.
+- `emu_cov_p1d: spline` reproduces the data procedure on synthetic data (spline of the noisy, contaminated
+  P1D) for the lya-vs-spline test (next_steps).
+- Bug fixed: `add_noise` perturbed only the per-redshift P1D, while the likelihood uses the full vector, which
+  stayed noiseless; noisy mocks were noiseless in practice (no production run used them). The noise is now one
+  realization of the full covariance (correlated across redshifts) in both: chi2 at the truth 0 -> 712 for the
+  DR1+hires forecast.
+- Resolution correction default (2026-12-16): `syst_data_labels: null` now applies `R_coeff` to the DESI
+  measurements (readers DESIY1, Karacayli2024) and the mocks and forecasts on their layout, no longer to every
+  data set (a config forgetting the key put the DESI correction on HIRES). Production configs already listed
+  DESI only: same chi2 with the key or null (mpg_central DR1+hires, NumPy and JAX).
+
+## Synthetic data: covariance scaled to the signal, emulator-error spline on the uncut grid (2026-12-16)
+
+- `mock_cov_scaling: signal` (default) keeps the relative errors of the reference measurement for mocks and
+  forecasts: statistical part times r r^T with r = (P + P_noise) / (P_data + P_noise) (DESI `PNOISE`),
+  multiplicative systematics times (P / P_data)^2, additive ones (`*_ADD` columns) unchanged; P_data is the
+  spline of the measurement. HIRES has neither noise power nor a split: all its covariance scales as
+  (P / P_data)^2. The readers keep the whole measurement before cuts (`raw_layout`).
+- The ratio depends on z (sqrt of the diagonal ratio, median over k): mpg_central on DESI 0.99 (z = 2.2) to
+  1.21 (z = 4.2), on HIRES 1.05-1.24; nyx_central on DESI 0.95-1.08, on HIRES 1.02-1.21; the mpg_central
+  forecast as mpg_central. The truths are above DR1 at high z, so the errors of earlier mock runs were too
+  small there by up to ~20%.
+- `emu_cov_p1d: spline` now follows the data: synthetic observed P1D on every usable bin of the uncut
+  measurement (DESI up to Nyquist, HIRES k up to 0.1 s/km and z 2.0-4.6; mocks within the snapshot
+  redshifts), noise there drawn conditionally on the kept noise (the kept data are identical in lya and
+  spline modes, checked for 6 seeds), spline with the data settings, then the kept points. Spline against the
+  noiseless P1D at the kept points, rms over seeds (uncut / kept only): DESI all 2.4 / 2.6%, 3 highest-k bins
+  2.0 / 3.6% (forecast), 2.4 / 3.4% (mpg_central), 2.3 / 3.0% (nyx_central), 3 lowest-k bins 4.3 / 4.8%,
+  3.2 / 3.4%, 3.9 / 5.3%; HIRES unchanged (5.9 / 5.8%: only 2 more k bins and 3 redshifts).
+- Nyx snapshots beyond the data redshifts (z = 4.4, 4.6) borrow the covariance of z = 4.2 until the z_max cut
+  (harmless: no measurement above 4.2).
+- Mocks keep every data bin (2026-12-16): the loaders no longer drop the bins below the simulation's lowest k
+  (MPG box fundamental 0.093/Mpc: 3 DESI bins at z = 2.2-2.6; Nyx and ACCEL2 boxes are larger and lost none).
+  Below the grid the simulation P1D continues as a power law with the interpolator's local slope at the
+  lowest k (dlnP/dlnk ~ -0.1); the chord to the next mode (0.186/Mpc, slope ~ -0.23) overshot the forecast at
+  the truth by 0.8-1.2% (0.44-0.56 sigma) while the neighbouring simulated bins agree to 0.02-0.16%. Now:
+  0.4-0.6% (0.23-0.28 sigma) from the forecast, 0.04-0.16% from a quadratic in (ln k, ln P) through the 4 lowest
+  modes (`scripts/validation/setup_time/lowk_tail_check.py`). The same tail sets the first kept bins' averages
+  where their lower edge is below the grid, so every mock moves slightly there.
+- Summing the DESI systematic parts separately changed the data chi2 by 3e-10 relative (round-off); the data
+  keep the original summation, bit for bit.
+

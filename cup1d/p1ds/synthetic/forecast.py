@@ -25,6 +25,7 @@ class Forecast_P1D(BaseMockP1D):
         k_rebin_factor=1,
         n_k_emu=None,
         k_rebin_margin=K_REBIN_MARGIN,
+        synthetic_options=None,
     ):
         """Build a forecast from a theory prediction and reference data layout.
 
@@ -56,6 +57,9 @@ class Forecast_P1D(BaseMockP1D):
             Emulator grid of the rebinning (YAML ``n_k_emu``).
         k_rebin_margin : float, default: 0.05
             Fine-grid margin of the rebinning (YAML ``k_rebin_margin``).
+        synthetic_options : mapping, optional
+            Options of :class:`BaseMockP1D`: ``cov_scaling``, ``emu_cov_p1d``,
+            ``smooth_settings``.
 
         Raises
         ------
@@ -71,8 +75,12 @@ class Forecast_P1D(BaseMockP1D):
         zs = np.array(data_from_obs.z)
         theory.model_igm.set_fid_igm(zs)
         theory.set_fid_cosmo(zs)
+        # the Lyman-alpha-only P1D (emulator output, before contaminants and
+        # resolution) scales the emulator covariance
         if k_rebin_factor == 1:
-            P1D_kms = theory.get_p1d_kms(zs, data_from_obs.k_ikms, return_blob=False)
+            P1D_kms, terms = theory.get_p1d_kms(zs, data_from_obs.k_ikms, return_blob=False,
+                                                return_contaminants=True)
+            lya_kms = [np.asarray(term["p1d_emu_kms"], dtype=float) for term in terms]
         else:
             # average the model over the reference bins, as the likelihood
             rebin = Rebinning(
@@ -81,13 +89,15 @@ class Forecast_P1D(BaseMockP1D):
                 n_k_emu=n_k_emu,
                 k_rebin_margin=k_rebin_margin,
             )
-            fine = theory.get_p1d_kms(
+            fine, terms = theory.get_p1d_kms(
                 zs,
                 rebin.k_ikms[data_label],
                 return_blob=False,
                 k_ikms_emu=rebin.k_ikms_emu[data_label],
+                return_contaminants=True,
             )
             P1D_kms = rebin.rebinning(data_label, fine)
+            lya_kms = rebin.rebinning(data_label, [term["p1d_emu_kms"] for term in terms])
         full_P1D_kms = np.concatenate([np.asarray(p, dtype=float) for p in P1D_kms])
 
         super().__init__(
@@ -107,4 +117,26 @@ class Forecast_P1D(BaseMockP1D):
             theory=theory,
             k_ikms_min=data_from_obs.k_ikms_min,
             k_ikms_max=data_from_obs.k_ikms_max,
+            P1Dsmooth_kms=[np.asarray(p, dtype=float) for p in lya_kms],
+            reference=data_from_obs,
+            **(synthetic_options or {}),
         )
+
+    def _synthetic_z_range(self):
+        """Any redshift: the theory evaluates the forecast everywhere."""
+        return -np.inf, np.inf
+
+    def _observed_on_rows(self, theory, z_rows, k_min_rows, k_max_rows, n_fine=32):
+        """Theory at the truth (contaminants and resolution included) averaged over arbitrary bins."""
+        out = np.empty(len(z_rows))
+        u = (np.arange(n_fine) + 0.5) / n_fine
+        zs = np.unique(z_rows)
+        theory.model_igm.set_fid_igm(zs)
+        theory.set_fid_cosmo(zs)
+        sel = [np.flatnonzero(z_rows == z) for z in zs]
+        fine = [(k_min_rows[s][:, None] + u[None, :] * (k_max_rows[s] - k_min_rows[s])[:, None]).ravel()
+                for s in sel]
+        P1D_kms = theory.get_p1d_kms(zs, fine, return_blob=False)
+        for s, p in zip(sel, P1D_kms):
+            out[s] = np.asarray(p, dtype=float).reshape(len(s), n_fine).mean(axis=1)
+        return out

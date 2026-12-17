@@ -7,8 +7,37 @@ and the external likelihood (:class:`cup1d.likelihood.external.ExternalP1DLikeli
 
 import numpy as np
 
+# readers of DESI measurements: the data sets the resolution correction (R_coeff, a model of
+# the DESI spectrograph resolution) applies to when syst_data_labels is null
+RESOLUTION_READERS = ("DESIY1", "Karacayli2024")
 
-def dataset_nuisance(key, like_params, syst_data_labels=None):
+
+def measurement_label(key, synth_cov_label=None):
+    """Observational data set behind a data label: itself, or the reference of a mock or forecast."""
+    key = str(key)
+    if key.startswith("forecast_"):
+        return key.removeprefix("forecast_")
+    sim, sep, reference = key.partition("@")
+    if sep:
+        return reference
+    if sim.startswith(("mpg", "nyx")) or sim in ("accel2", "sherwood"):
+        return synth_cov_label or sim
+    return key
+
+
+def applies_resolution(key, syst_data_labels=None, synth_cov_label=None):
+    """Whether the resolution correction (``R_coeff_*``) applies to data set ``key``.
+
+    ``syst_data_labels`` lists the data sets; ``None`` (default) selects the DESI
+    measurements and the mocks and forecasts on their layout
+    (:data:`RESOLUTION_READERS`), so high-resolution data get no DESI correction.
+    """
+    if syst_data_labels is not None:
+        return key in syst_data_labels
+    return measurement_label(key, synth_cov_label).startswith(RESOLUTION_READERS)
+
+
+def dataset_nuisance(key, like_params, syst_data_labels=None, synth_cov_label=None):
     """Return the nuisance parameters that apply to one data set.
 
     Parameters
@@ -19,16 +48,18 @@ def dataset_nuisance(key, like_params, syst_data_labels=None):
         Scalar or columnar nuisance values.
     syst_data_labels : sequence of str, optional
         Data sets that receive the resolution correction (``R_coeff_*``);
-        ``None`` applies it to every data set (``args.syst_data_labels``).
+        ``None``: the DESI ones (:func:`applies_resolution`, ``args.syst_data_labels``).
+    synth_cov_label : str, optional
+        Reference of mock labels without ``@`` (``args.synth_cov_label``).
 
     Returns
     -------
     mapping
-        ``like_params`` unchanged when ``syst_data_labels`` is ``None`` or
-        contains ``key``; otherwise a copy without ``R_coeff_*`` entries, so
-        no resolution correction is applied to this data set.
+        ``like_params`` unchanged when the correction applies to ``key``;
+        otherwise a copy without ``R_coeff_*`` entries, so no resolution
+        correction is applied to this data set.
     """
-    if syst_data_labels is None or key in syst_data_labels:
+    if applies_resolution(key, syst_data_labels, synth_cov_label):
         return like_params
     return {name: value for name, value in like_params.items()
             if not name.startswith("R_coeff")}

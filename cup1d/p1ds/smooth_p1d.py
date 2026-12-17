@@ -256,6 +256,30 @@ def smooth_per_redshift(source_file, z_list, k_list, pk_list, var_list, settings
     return np.split(smooth, np.cumsum(sizes)[:-1])
 
 
+def smooth_rows_settings(z, k, pk, var, settings=None):
+    """:func:`smooth_rows` with the YAML settings (no cache): rows sorted by z, then k."""
+    settings = smooth_settings(settings)
+    return smooth_rows(np.asarray(z, dtype=float), np.asarray(k, dtype=float),
+                       np.asarray(pk, dtype=float), np.asarray(var, dtype=float),
+                       lam_factor=settings["lam_factor"], n_iterations=settings["n_iterations"],
+                       z_median=settings["z_median_width"] > 1,
+                       z_median_width=int(settings["z_median_width"]),
+                       gcv_grid=settings["gcv_grid"],
+                       gcv_refine_half_width=settings["gcv_refine_half_width"])
+
+
+def smooth_lists(z_list, k_list, pk_list, var_list, settings=None):
+    """:func:`smooth_rows` with the YAML settings, per-redshift lists in and out (no cache).
+
+    For synthetic data (``emu_cov_p1d: spline``), which change with every seed and setting.
+    """
+    sizes = [len(k) for k in k_list]
+    z = np.repeat(np.asarray(z_list, dtype=float), sizes)
+    smooth = smooth_rows_settings(z, np.concatenate(k_list), np.concatenate(pk_list),
+                                  np.concatenate(var_list), settings)
+    return np.split(smooth, np.cumsum(sizes)[:-1])
+
+
 def _write_atomic(path, cache):
     """Write the cache through a temporary file, so readers never see half a file."""
     flat = {f"{key}_{f}": entry[f] for key, entry in cache.items() for f in FIELDS}

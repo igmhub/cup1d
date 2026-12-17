@@ -477,7 +477,9 @@ class Likelihood(object):
             cov_P1D_kms = []
             cov_emu_P1D_kms = []
 
-            # TBD need to ensure that we have a P1Dsmooth_kms for the emulator covariance
+            # smooth P1D scaling the relative emulator covariance: spline of the measurement
+            # (data), Lyman-alpha-only P1D or spline of the synthetic P1D (mocks, forecasts:
+            # emu_cov_p1d)
             if data.P1Dsmooth_kms is not None:
                 pksmooth = data.P1Dsmooth_kms
             else:
@@ -1004,14 +1006,16 @@ class Likelihood(object):
         Returns
         -------
         mapping
-            ``like_params`` unchanged when ``args.syst_data_labels`` is
-            ``None`` or contains ``key``; otherwise a copy without
+            ``like_params`` unchanged when the resolution correction applies
+            to ``key`` (``args.syst_data_labels``; null: the DESI data sets);
+            otherwise a copy without
             ``R_coeff_*`` entries, so the theory applies no resolution
             correction to this data set.
         """
         from cup1d.models.observation import dataset_nuisance
 
-        return dataset_nuisance(key, like_params, getattr(self.args, "syst_data_labels", None))
+        return dataset_nuisance(key, like_params, getattr(self.args, "syst_data_labels", None),
+                                getattr(self.args, "synth_cov_label", None))
 
     def _group_params(self, keys, like_params):
         """Parameters for the contaminated P1D of a group of data sets.

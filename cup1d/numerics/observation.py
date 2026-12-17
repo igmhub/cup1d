@@ -228,7 +228,11 @@ def prepare_observation(like, backend: Backend):
     resolution = prepare_history(resolution_model, "R_coeff", z_fine, free_names, backend)
     syst_labels = getattr(like.args, "syst_data_labels", None)
     has_r = any(name.startswith("R_coeff") for name in free_names)
-    resolution_keys = tuple(key for key in keys if has_r and (syst_labels is None or key in syst_labels))
+    from cup1d.models.observation import applies_resolution
+
+    synth_cov = getattr(like.args, "synth_cov_label", None)
+    resolution_keys = tuple(key for key in keys
+                            if has_r and applies_resolution(key, syst_labels, synth_cov))
 
     si_mult = cont.metal_models["Si_mult"]
     si_add = cont.metal_models["Si_add"]
