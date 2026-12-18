@@ -442,6 +442,10 @@ class Likelihood(object):
             fiducial_conversion = self.theory.fid_cosmo["cosmo"].get_dkms_dMpc
         else:
             emu_cov = emulator_covariance
+        if getattr(self.theory.emulator, "label", None) == "arinyo_direct":
+            # no emulator: no emulator covariance (user decision 2026-12-18); the zero
+            # covariance keeps every block (per z, full, cross terms) consistent
+            emu_cov = dict(emu_cov, cov_zk=np.zeros_like(np.asarray(emu_cov["cov_zk"])))
         # contains:
         # dict_save["zz"] = zz
         # dict_save["k_iMpc"] = k_iMpc
@@ -2346,6 +2350,12 @@ class Likelihood(object):
             pname, iistr = split_string(name)
             ii = int(iistr)
 
+            if pname in getattr(self.args, "arinyo_params", ()) and \
+                    getattr(self.args, "emulator_label", None) == "arinyo_direct":
+                # Arinyo coefficients (arinyo_direct): never in IC files, keep the training fiducial
+                if verbose and (self.rank == 0):
+                    print(f"{name}: Arinyo coefficient, keeping its fiducial value")
+                continue
             if (pname + "_znodes") in self.args.fid_igm:
                 znode = self.args.fid_igm[pname + "_znodes"][ii]
             elif (pname + "_znodes") in self.args.fid_cont:
@@ -2441,6 +2451,12 @@ class Likelihood(object):
             pname, iistr = split_string(name)
             ii = int(iistr)
 
+            if pname in getattr(self.args, "arinyo_params", ()) and \
+                    getattr(self.args, "emulator_label", None) == "arinyo_direct":
+                # Arinyo coefficients (arinyo_direct): never in IC files, keep the training fiducial
+                if verbose and (self.rank == 0):
+                    print(f"{name}: Arinyo coefficient, keeping its fiducial value")
+                continue
             if (pname + "_znodes") in self.args.fid_igm:
                 znode = self.args.fid_igm[pname + "_znodes"][ii]
                 isfixed = self.args.fid_igm[pname + "_fixed"]

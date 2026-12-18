@@ -13,6 +13,8 @@ _TRAINING_SETS = {
     "lace_nyx": NYX_FILE_STEM,
     "CH24_mpgcen_gpr": "Cabayol23_fixp3d",
     "CH24_nyxcen_gpr": NYX_FILE_STEM,
+    # the Arinyo model reuses forest_mpg_gp's training suite (cosmology priors)
+    "arinyo_direct": "Cabayol23_fixp3d",
 }
 
 
@@ -151,6 +153,8 @@ class Args:
         # section, in YAML order, with their null values
         self.cont_params = self._families(self.fid_cont)
         self.syst_params = self._families(self.fid_syst)
+        # Arinyo coefficient families (emulator_label: arinyo_direct; cup1d.models.arinyo)
+        self.arinyo_params = [key[2:] for key in self.fid_arinyo if key.startswith("n_")]
         # nodes and covariance factors are derived by update_cm2026_derived
         self.cov_factor["z"] = np.asarray(self.cov_factor["z"], dtype=float)
         self._set_fiducial_values()

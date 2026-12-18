@@ -365,10 +365,61 @@ class PosteriorPlotter:
                              f"{chi2_chain:.2f} < minimizer {chi2:.2f}: the minimizer missed the minimum")
         return self.best_fit_p1d(bins, chi2, dof, ndata=p1d.ndata, title="best fit (minimizer)")
 
+    def _chain_folder(self):
+        if self.fitter is not None and getattr(self.fitter, "save_directory", None):
+            return Path(self.fitter.save_directory)
+        return self.out
+
+    def arinyo_histories(self, split=None, name="arinyo_histories"):
+        """``arinyo_histories``: Arinyo coefficients and beta against z, with the training range.
+
+        Derived (``forest_mpg_gp``, GP mean per sample) or fitted (``arinyo_direct``)
+        coefficients from ``derived.npz``, at the data redshifts and at z = 2.33.
+        Skipped for chains without Arinyo coefficients (LaCE) or without
+        ``derived.npz``; chains saved before 2026-12-18 need
+        :func:`cup1d.inference.derived.recompute_derived` first for beta and z = 2.33.
+
+        Parameters
+        ----------
+        split : tuple, optional
+            ``(parameter, threshold)``: draw the samples below and above the
+            threshold of a free parameter separately (e.g. ``("gamma_1", 1.05)``,
+            the two IGM branches of the DR1+hires forest_mpg chain).
+        """
+        from cup1d.inference.derived import arinyo_samples, load_derived
+        from cup1d.postprocessing.posterior import arinyo
+
+        folder = self._chain_folder()
+        derived = load_derived(str(folder))
+        samples = None if derived is None else arinyo_samples(derived)
+        if samples is None:
+            self.log("arinyo_histories skipped: no Arinyo coefficients in derived.npz")
+            return None
+        ref = arinyo_samples(derived, reference=True)
+        groups = [("posterior", "C0", None)]
+        if split is not None:
+            parameter, threshold = split
+            if self.fitter is None or parameter not in self.fitter.like.free_param_names:
+                raise ValueError(f"cannot split on {parameter}: not a free parameter of the chain")
+            chain = np.load(folder / "chain.npy", mmap_mode="r")
+            index = list(self.fitter.like.free_param_names).index(parameter)
+            values = np.asarray(self.fitter.value_from_cube(parameter, np.asarray(chain[..., index])))
+            low = values < threshold
+            if low.shape != samples["bias"].shape[:-1]:
+                raise ValueError("chain.npy and derived.npz have different shapes")
+            groups = [(f"{parameter} < {threshold:g} ({100 * low.mean():.0f}%)", "C3", low),
+                      (f"{parameter} > {threshold:g} ({100 * (1 - low.mean()):.0f}%)", "C0", ~low)]
+        posteriors = [{"label": label, "color": color, "bands": arinyo.arinyo_bands(samples, mask),
+                       "bands_ref": None if ref is None else arinyo.arinyo_bands(ref, mask)}
+                      for label, color, mask in groups]
+        fig = arinyo.plot_arinyo_histories(posteriors, training=arinyo.load_training_arinyo(),
+                                           fontsize=self.fontsize - 2)
+        return self.save(fig, name)
+
     # ----- everything -----------------------------------------------------------
 
     FIGURES = ("star_posterior", "star_literature", "parameters_vs_star", "parameters_vs_star_raw", "correlation",
-               "systematics", "igm_histories", "metals", "hcd", "best_fit_minimizer")
+               "systematics", "igm_histories", "arinyo_histories", "metals", "hcd", "best_fit_minimizer")
 
     def plot_all(self, skip=()):
         """Write every figure of :attr:`FIGURES` not in ``skip``.

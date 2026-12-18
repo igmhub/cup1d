@@ -12,6 +12,7 @@ from collections.abc import Mapping
 
 import numpy as np
 
+from cup1d.emulator.arinyo_direct import ARINYO_LABELS
 from cup1d.utils.batch import as_columns
 
 LINEAR_POWER_INPUTS = ("Delta2_p", "n_p", "alpha_p")
@@ -34,7 +35,9 @@ def emulator_inputs(emu_params, zs, linP_Mpc_params, dkms_diMpc, model_igm, like
     dkms_diMpc : array_like
         ``dkms/dMpc`` (km/s per Mpc), ``(n_z,)`` or ``(n_batch, n_z)``.
     model_igm : cup1d.models.igm.model_igm.IGM
-        IGM histories (``F_model``, ``T_model``, ``P_model``).
+        IGM histories (``F_model``, ``T_model``, ``P_model``; with
+        ``arinyo_direct`` also ``A_model``, the Arinyo coefficients, which
+        are then inputs too).
     like_params : mapping, optional
         IGM parameter values (physical, native names): scalars for one point
         or columns of shape ``(n_batch,)``; fiducial histories if omitted.
@@ -75,6 +78,9 @@ def emulator_inputs(emu_params, zs, linP_Mpc_params, dkms_diMpc, model_igm, like
             inputs[key] = models["P_model"].get_kF_kms(zs, like_params=columns) * dkms_diMpc
         elif key == "lambda_P":
             inputs[key] = 1000 / (models["P_model"].get_kF_kms(zs, like_params=columns) * dkms_diMpc)
+        elif key in ARINYO_LABELS and "A_model" in models:
+            # arinyo_direct: the fitted coefficient histories (cup1d.models.arinyo)
+            inputs[key] = models["A_model"].get_arinyo(key, zs, like_params=columns)
         else:
             raise ValueError(f"no theory model for emulator input {key!r}")
     # (n_batch, n_z) arrays of their own (no broadcast views)

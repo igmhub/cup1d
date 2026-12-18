@@ -26,6 +26,10 @@ hcd_dict = ["LLS", "sub-DLA", "small DLA", "large DLA"]
 
 for ii in range(11):
     param_dict["tau_eff_" + str(ii)] = r"$f_{\tau_{\rm eff_{" + str(ii) + "}}}$"
+    # arinyo_direct coefficient histories (cup1d.models.arinyo)
+    for _name, _tex in (("bias", r"b_\delta"), ("bias_eta", r"b_\eta"), ("q1", "q_1"), ("q2", "q_2"),
+                        ("kvav", "k_v^{a_v}"), ("av", "a_v"), ("bv", "b_v"), ("kp", "k_p")):
+        param_dict[f"{_name}_{ii}"] = rf"${_tex}\,[{ii}]$"
     param_dict["sigT_kms_" + str(ii)] = (
         r"$f_{\sigma_{\rm T_{" + str(ii) + "}}}$"
     )

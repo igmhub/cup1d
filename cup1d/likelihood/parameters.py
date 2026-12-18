@@ -13,8 +13,9 @@ def set_free_likelihood_parameters(args, emulator_label="lace_mpg"):
     Returns
     -------
     list of str
-        Cosmology parameters followed by indexed IGM, contaminant, and
-        systematic parameter names in configuration order.
+        Cosmology parameters followed by indexed IGM (``arinyo_direct``: Arinyo,
+        ``fid_arinyo``), contaminant, and systematic parameter names in
+        configuration order.
     """
 
     # cosmology
@@ -28,10 +29,17 @@ def set_free_likelihood_parameters(args, emulator_label="lace_mpg"):
         else:
             free_parameters = ["As", "ns"]
 
-    # IGM
-    for key in args.igm_params:
-        for ii in range(args.fid_igm["n_" + key]):
-            free_parameters.append(f"{key}_{ii}")
+    if emulator_label == "arinyo_direct":
+        # the Arinyo coefficients replace the IGM parameters (fixed fiducial IGM:
+        # the mean flux of the metal contaminants)
+        for key in args.arinyo_params:
+            for ii in range(args.fid_arinyo["n_" + key]):
+                free_parameters.append(f"{key}_{ii}")
+    else:
+        # IGM
+        for key in args.igm_params:
+            for ii in range(args.fid_igm["n_" + key]):
+                free_parameters.append(f"{key}_{ii}")
 
     # Contaminants
     for key in args.cont_params:

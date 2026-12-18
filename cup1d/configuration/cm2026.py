@@ -70,7 +70,7 @@ _CONFIG_GROUPS = (
         ("fid_cosmo_label", "z_star", "kp_kms", "fix_cosmo", "vary_alphas", "cobaya_H0_domain",
          "cobaya_snapshot_nodes", "cobaya_camb_extra_args"),
     ),
-    ("IGM model", ("igm_params", "fid_igm")),
+    ("IGM model", ("igm_params", "fid_igm", "fid_arinyo")),
     ("Contamination model", ("fid_cont",)),
     ("Instrumental systematics", ("fid_syst", "syst_data_labels", "ic_correction")),
     ("Covariance", ("smooth_p1d", "include_logdet", "analytic_marg", "cov_syst_type", "emu_cov_type", "covariance_method", "extra_cov_file", "cov_factor")),
@@ -254,6 +254,7 @@ def update_cm2026_derived(
         "fid_igm": config["igm_params"],
         "fid_cont": _parameter_names(config["fid_cont"]),
         "fid_syst": _parameter_names(config["fid_syst"]),
+        "fid_arinyo": _parameter_names(config["fid_arinyo"]),
     }
     for section, names in parameter_sections.items():
         values = config[section]

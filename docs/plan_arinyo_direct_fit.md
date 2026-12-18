@@ -1,6 +1,11 @@
 # Plan: P1D fit with the Arinyo model directly (no emulator)
 
-Status: draft, 2026-12-18. Not started. Decisions still open: see the last section.
+Status (2026-12-18): phases 1, 2, 3.1-3.2, 3.4 and 4.1 done (minimizers and smoke tests; no chains); phase 0, 3.3, 4.2
+open. Decisions taken: 1 (power laws for b_delta, b_eta, two nodes for the rest, configurable), 2 (fixed Turner+24 fit),
+3 (2x the training range). Results: `scripts/validation/arinyo_direct/README.md`, lessons_learned 2026-12-18,
+report `docs/reports/2026-12-18_arinyo_direct.html`.
+Second stage (same day, user): 4 nodes per coefficient, very wide priors (Arinyo, As, ns), no emulator covariance;
+minimizer node scans done (lessons_learned). Next: start from the forest_mpg best fit, refit, then the chain.
 
 ## Goal
 

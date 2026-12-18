@@ -130,7 +130,8 @@ def prepare_likelihood(like, backend: Backend):
     forward_prepared = prepare_forward_model(like, backend)
     # safe GP inputs for rejected rows: those of the stored parameter values
     numpy_backend = Backend("numpy", np)
-    numpy_forward = build_forward_model(prepare_forward_model(like, numpy_backend), numpy_backend)
+    numpy_forward = build_forward_model(prepare_forward_model(like, numpy_backend, reference=False),
+                                        numpy_backend)
     theta0 = np.array([like.free_params[n]["value"] for n in names], dtype=float)
     inputs0 = numpy_forward(theta0)["emulator_inputs"]
     safe = {name: _frozen(np.asarray(inputs0[name])[0], backend) for name in GP_INPUTS}

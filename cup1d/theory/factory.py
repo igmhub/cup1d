@@ -67,6 +67,17 @@ def set_theory(
         raise ValueError("fid_or_true must be 'fid' or 'true'")
 
     model_igm = IGM(free_param_names=free_parameters, pars_igm=pars_igm)
+    if as_emulator(emulator).label == "arinyo_direct":
+        if use_hull:
+            raise ValueError("emulator_label arinyo_direct has no training hull: set use_hull: false")
+        # the Arinyo coefficients as fitted histories; the IGM stays at its
+        # fiducial (only the mean flux is used, by the metal contaminants)
+        from cup1d.models.arinyo import ArinyoHistories
+
+        pars_arinyo = dict(args.fid_arinyo)
+        pars_arinyo.setdefault("z_range", (float(np.min(zs)), float(np.max(zs))))
+        model_igm.models["A_model"] = ArinyoHistories(free_param_names=free_parameters,
+                                                      pars_arinyo=pars_arinyo)
 
     model_cont = Contaminants(
         free_param_names=free_parameters,

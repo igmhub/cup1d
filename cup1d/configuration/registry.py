@@ -29,7 +29,8 @@ EXTERNAL_OPTIONS = frozenset({"cobaya_camb_extra_args", "cobaya_snapshot_nodes"}
 # attributes set on Args at run time, not configuration options
 RUNTIME_ATTRIBUTES = frozenset({"config_path", "config_loader"})
 # nested options whose keys are built from family names and suffixes in the code
-MODEL_SECTIONS = frozenset({"igm_params", "fid_igm", "fid_cont", "fid_syst", "true_igm", "true_cont", "true_syst"})
+MODEL_SECTIONS = frozenset({"igm_params", "fid_igm", "fid_arinyo", "fid_cont", "fid_syst", "true_igm", "true_cont",
+                            "true_syst"})
 
 _PACKAGE = Path(__file__).resolve().parents[1]
 # args.<name> or getattr(args, "<name>"), not module paths such as configuration.args.Args

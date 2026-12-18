@@ -176,5 +176,11 @@ Ideas kept on record, not planned: decide before moving one to the sections abov
 - **forest_mpg upper Delta2_star branch** (lessons 2026-12-18): the main mode sits below the training n_p range
   and at a gamma hull wall. Proposed: DR1+hires forest_mpg chain with hull_extend off (GPU, approval) to see the
   posterior without the extended region; Arinyo coefficients derived per sample (plan phase 1).
-- **Arinyo direct fit**: plan in `docs/plan_arinyo_direct_fit.md`; agree the open decisions, then phase 0
-  (ForestFlow-only checks of the fits and the emulator at small scales) and phase 1.
+- **Arinyo direct fit** (`emulator_label: arinyo_direct`, plan `docs/plan_arinyo_direct_fit.md`, lessons_learned 2026-12-18,
+  `scripts/validation/arinyo_direct/README.md`): now 4 nodes per coefficient, very wide priors (Arinyo and As, ns), no
+  emulator covariance. Minimizer node scans done (DR1 and DR1+hires; kp keeps 4 nodes: fewer moves the cosmology at
+  no chi2 cost). Next (user, 2026-12-18): start from the forest_mpg (emulator) best fit projected onto the histories,
+  refit to the minimum (`node_scan.py --start <forest minimizer_results.npy>` needs a loader for emulator results, or
+  `second_start.py`), then launch the chain from that minimum (GPU, approval; smoke test first). Node set to settle
+  between 4/4/4 and 5/4/4 (biases/others/kp), watching Delta2_star, n_star and beta, not only chi2. DR1 alone has
+  several minima (653.95, 663.11 at 4/4/4). Rerun the emulator forecast with the chosen nodes; phase 0 still open.

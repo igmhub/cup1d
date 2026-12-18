@@ -15,6 +15,7 @@
 - `projection.py` P1D interpolation in (ln k, ln P) (`interpolate_p1d`, `interpolate_signed`), ForestFlow/Arinyo projection (`make_integrator`, `fused_projection_Mpc`, `project_fused`, `project_metal_moments`, `emulate_request`), and the external-theory contract (`PredictionRequest`, `PredictionGroup`, `PredictionContext`, `InvalidPrediction`, `fingerprint`).
 - `cosmology.py` `set_cosmo(label)` (LaCE labeled cosmologies; used by postprocessing/mocks); `linear_power.py` `get_linP_params` (helper, not on the main path).
 - `cup1d/emulator/factory.py` `Emulator` (one batched interface over LaCE GP and ForestFlow; attributes `forestflow`, `batches`, `suite`, `kmin_iMpc`/`kmax_iMpc`, `zmin`/`zmax`, `check_redshifts`), `set_emulator`, `as_emulator`, `check_emulator_k_range`, `FORESTFLOW_LABELS`, `_LACE_ALIASES` (`lace_mpg` -> `CH24_mpgcen_gpr`, `lace_nyx` -> `CH24_nyxcen_gpr`). Removed labels (`forest_mpg`, `forest_mpg_cinn`, ...) raise.
+- `cup1d/emulator/arinyo_direct.py` `arinyo_direct_model()`: emulator for `arinyo_direct` (inputs `Delta2_p`, `n_p`, `mF` + the 8 `ARINYO_LABELS`; no GP: `evaluate_arinyo` returns its inputs; reuses the forest_mpg_gp bundle for the projection and the emulator covariance). `emulator_inputs` reads the coefficients from `models["A_model"]`; `set_theory` builds it (no hull allowed).
 - `cup1d/emulator/hull.py` `TrainingDomain` (hull + reject policy + `checks`/`outside` counters), `Hull`; `utils_sims.py` `get_training_hc(suite)`; `archive.py` `set_archive(training_set)`.
 
 ## Units and conventions

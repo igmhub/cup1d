@@ -968,3 +968,74 @@ to both posteriors, tension from the difference of means against the summed cova
   -0.14 to -0.05): tau_eff_1 > -0.16 keeps 20% of the upper and 99% of the main blob (mean Delta2_star 0.444 blinded,
   sd 0.045); > -0.14: 8% / 95%. That bound is far inside the old DR1 prior (+-0.22, 95th percentile without
   rescalings) and removes the solution whose mean flux is closer to Turner+24.
+
+## 2026-12-18: arinyo_direct, the Arinyo model fitted directly (plan phases 1-4, minimizers only)
+
+Plan `docs/plan_arinyo_direct_fit.md`; scripts and tables `scripts/validation/arinyo_direct/README.md`;
+report `docs/reports/2026-12-18_arinyo_direct.html`.
+
+- **Derived Arinyo coefficients in every chain (phase 1):** `derived.npz` stores the 8 coefficients, `beta = b_eta f / b_delta`
+  and the growth rate at the data z and at z_ref = 2.33 (Lya BAO). Recomputed for both forest_mpg chain_3 (DR1+hires,
+  DR1) from the stored samples (star values reproduced to < 1e-6). DR1+hires: both gamma_1 branches stay inside the
+  training range; b_delta hugs the low-|b| edge at z >~ 3, kp the lower edge at low z; the branches differ mostly in
+  q1, av, kvav. At z = 2.33 the forest_mpg chain gives b_delta = -0.112 (-0.119, -0.103) and beta = 1.68 (1.61, 1.75),
+  close to the DESI DR1 BAO values (b_delta sigma8/sigma8_fid = -0.132 +- 0.006, beta = 1.55 +- 0.09).
+- **Model decisions (user, 2026-12-18):** b_delta, b_eta power laws in (1+z)/4; q1, q2, kvav, av, bv, kp two nodes
+  (log for the positive four); flat priors 2x the training range; metal mean flux fixed to the Turner+24 fit
+  (chi2 0.80 / 22 points); emulator covariance of forest_mpg_gp kept (open question). 46 free parameters (forest_mpg 48).
+- **Arinyo-exact forecast passes** (chi2 at truth 4e-26, fit 0.000, Delta2_star and n_star within 0.08 sigma).
+  sigma(Delta2_star) = 0.096 (DR1+hires), ~3x forest_mpg: the b_delta^2-As degeneracy is only broken by the
+  z-evolution and the small scales.
+- **Emulator forecast fails** (data = forest_mpg at the DR1 best fit): DR1+hires chi2 19.4, Delta2_star +2.8 sigma,
+  n_star +2.4 sigma; DR1 chi2 12.7, -1.3 / +2.4 sigma. The two-node / power-law histories cannot follow the GP's
+  (chi2 305 at their best projection), the valley is flat with several minima, and the mismatch goes into n_star.
+- **Data, DR1+hires:** chi2 797.00 against 786.27 for forest_mpg (2 fewer parameters); a second start from the
+  forest_mpg best fit (chi2 1094) reaches the same point (max unit-cube difference 3e-4): one minimum. The fit leaves
+  the training range: |b_delta| ~40% below it at every z (b_delta(2.33) = -0.072, beta(2.33) = 3.6 against
+  BAO 1.55), b_eta beyond its edge at low z, av ~1.4 (training 0.1-0.9), kvav 3-8x, bv falling with z; three parameters
+  sit on their prior bounds (ln|b(3)| lower, kvav high-z node upper, kp low-z node lower). Delta2_star moves +0.049
+  (0.9 sigma of the forest_mpg chain), n_star +0.046 (1.8 sigma) relative to the forest_mpg chain median; direct
+  sigma 0.087 / 0.050 (Hessian), rho 0.10. Reading: with the Arinyo form free the P1D prefers a low-bias, high-beta,
+  strongly non-linear solution outside the simulations, so the training range (or a BAO bias prior) carries
+  the information on b_delta; the forest_mpg fit is not explained by a better Arinyo history inside the range.
+- **Data, DR1:** with the default 200 least-squares steps the fit stopped short (684.97); with 1000 (now in
+  `arinyo_direct.yaml`) it converges at chi2 683.56 against 668.31 for forest_mpg (+15.2, 2 fewer parameters). The
+  second start converges (ftol) to another minimum, chi2 688.24, at a very different cosmology: relative to the
+  forest_mpg chain median, Delta2_star -0.121 / +0.105 and n_star +0.113 / -0.064 for the two minima (chain sd 0.077 /
+  0.045; Hessian sd 0.073 / 0.057 at the best one). Both minima leave the training range in different coefficients
+  (best: q1 = 0 at both nodes, kvav on its lower bound, b_v and k_p above the range; second: q1 ~1-2, q2 < 0, a_v ~0.05)
+  and share low |b_delta| (b_delta(2.33) = -0.072 / -0.069) and high beta (2.9 / 4.0). DR1 alone does not determine
+  the 16 Arinyo parameters; the cosmology of a direct DR1 fit depends on the start.
+- **Smoke tests (login node, CPU):** both pass with `numerical_backend auto: jax` (DR1+hires: 30 steps, acceptance
+  0.18, all ln P finite, derived.npz and figures written, 870 s, ~15 GB peak; DR1 chain_2: acceptance 0.15, 860 s).
+  Because the best fits sit on prior bounds, most Hessian-drawn initial walkers fall outside the priors and are
+  redrawn (217 of 256 DR1+hires, 247 of 256 DR1). Login nodes cap a user at 30 GB:
+  three JAX runs at once (minimizer, second start, smoke test) got the smoke test killed without a message.
+
+## 2026-12-18: arinyo_direct with 4 nodes, very wide priors, no emulator covariance (minimizer node scans)
+
+User decisions (2026-12-18): no emulator, so no emulator covariance (`set_icov` zeroes it for `arinyo_direct`); very
+wide flat priors on the Arinyo nodes (`fid_arinyo.flat_priors` in the defaults) and on As, ns ([2e-10, 1e-8],
+[0.5, 1.5] in `arinyo_direct.yaml`; the emulator-training ones were 0.96-3.57e-9, 0.842-1.098); same kmax; 4 nodes per
+coefficient (linear interpolation at z = 2.2, 2.73, 3.39, 4.2); node groups: biases together, q1-bv together, kp alone.
+Do not read the BAO chains for now. Minimizers only (`scripts/validation/arinyo_direct/node_scan.py`, each fit started
+at the previous best fit), no chain.
+
+- **chi2 scale:** without the emulator covariance the forest_mpg best fits have chi2 2021.5 (DR1+hires) and 1545.9 (DR1)
+  instead of 786.27 and 668.31 (same points, not refitted). The direct 4/4/4 fits reach 780.71 and 653.95 without any
+  emulator covariance: the free Arinyo histories fit the data as well as the GP does with its own error budget.
+- **DR1+hires node scan, emulator-training As/ns priors (greedy, AIC):** removing kp nodes costs +1.4, +0.8, +0.6 in
+  chi2 (4 -> 1) but moves n_star from +2.3 to +4.0 sd of the forest_mpg chain and beta(2.33) from 1.9 to 0.9; with one
+  node kp goes to its upper bound (~400/Mpc, no cutoff). AIC alone is blind to such flat directions: kp keeps 4 nodes
+  (user), and node choices are judged also by Delta2_star, n_star and beta. Bias nodes 3: +5.5 (rejected); 5: -1.1.
+  Others 3: +17.3 (not a minimum); 5: -8.3; 6: -13.6 (10 parameters).
+- **Wide As, ns priors:** the 4/4/4 best fit is unchanged (780.71) but sigma(Delta2_star) from the exact Hessian grows from
+  0.133 to 0.325: the training-range As prior was what broke the b_delta^2-As degeneracy. Then (DR1+hires) 5/4/4: chi2
+  773.58 (-7.1 for 2 parameters), 4/5/4: 772.85, 5/5/4: 769.24. Delta2_star and n_star move between these by more than
+  their own errors (n_star +0.06 -> +0.19 -> +0.08 relative to the forest_mpg chain median for 4/4/4, 5/4/4, 5/5/4);
+  beta(2.33) stays 1.9-2.3, b_delta(2.33) -0.073 to -0.085.
+- **DR1 has several minima:** 4/4/4 from the two-node best fit: chi2 653.95 (b_delta(2.33) = -0.031, beta = 16); from the
+  training medians: 663.11 (b_delta -0.069, beta 0.21, Delta2_star 0.14 higher, blinded).
+- **Reloading old results:** the two-node minimizer results saved `fid_arinyo.flat_priors: {}`; `Analysis.from_results`
+  merges the new default priors into it and maps their best fit to another point (chi2 52068 instead of 797; problem #23).
+  `node_scan.py` reads such results through their saved `parameter_bounds`.

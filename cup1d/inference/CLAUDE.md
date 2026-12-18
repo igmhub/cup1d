@@ -31,6 +31,7 @@
 - `set_mle` only replaces the stored MLE if chi2 decreases (unless `force=True`); replacing it drops stale error estimates. The sampler's best point replaces the minimizer MLE only if better.
 - Blinding: `set_mle` blinds `mle_cosmo` (and hides physical `As`/`ns` in prints when blinded); sampler blobs are blinded after the MLE is chosen. Never print or save unblinded star values by default.
 - `zmask` must be a single redshift (enforced in the likelihood); multi-z masks are rejected because cross-z covariance would be lost.
+- `derived.py`: `derived.npz` of every chain (after sampling, JAX or NumPy): blinded `Delta2_star`, `n_star`, per-z emulator inputs (`Delta2_p`, `n_p` blinded with the same offsets), the 8 Arinyo coefficients, `beta = b_eta f / b_delta`, `growth_rate`, and the same at `z_ref = 2.33` (`*_ref`). `recompute_derived(folder)` redoes it for an old chain (checks the stored star values); `arinyo_samples`.
 - `blobs.npy` is dense float `(step, walker, n_blob)` in `fitter.blob_names` order; legacy structured arrays are handled in postprocessing.
 - `estimate_errors=True` inside `Fitter.run_minimizer` is avoided by `Analysis` so that a failure in the curvature does not lose the fit.
 - Docs drift: `docs/workflow.rst` says walkers start at 0.1 x Gauss-Newton sigma; the code uses `mcmc.init_scale` (default 1.0) x the covariance.

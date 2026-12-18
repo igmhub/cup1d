@@ -1,0 +1,7 @@
+# Hand-written (not by generate_hires_variations.py). DESI DR1 alone with the Arinyo model
+# fitted directly (see arinyo_direct.yaml).
+base_config: arinyo_direct.yaml
+data_label: [DESIY1_QMLE3]
+name_variation: DESI_only_arinyo_direct
+out_folder: ./DESIY1_QMLE3/DESI_only_arinyo_direct/arinyo_direct
+file_ic: DESIY1_QMLE3_forest_mpg_gp_ic_global.npy

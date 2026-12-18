@@ -217,6 +217,66 @@ fid_igm:
   # Whether Pressure-smoothing scale in inverse velocity units. is fixed.
   kF_kms_fixed: false
 
+## Arinyo model (emulator_label: arinyo_direct)
+# The eight Arinyo coefficients fitted as redshift histories instead of the
+# forest_mpg_gp mapping from the IGM parameters (cup1d.models.arinyo); used
+# only with emulator_label: arinyo_direct, which then ignores the IGM
+# parameters (fid_igm keeps the fiducial mean flux of the metal model).
+fid_arinyo:
+  # Pivot redshift z_0 of pivot-type histories (polynomials in
+  # ln((1+z)/(1+z_0)); with otype exp and two terms, a power law).
+  z_0: 3.0
+  # Flat priors of coefficients not in flat_priors: the range of the training
+  # simulations (power-law amplitude and slope for pivot exp families, values
+  # over z_min-z_max otherwise) widened by this factor about its centre
+  # (data/arinyo/training_arinyo.json).
+  prior_width_factor: 2.0
+  # Explicit flat priors per coefficient, in the sampled space (ln|c| for otype
+  # exp), replacing the training-derived ones (pivot: [[min, max] higher orders,
+  # [min, max] constant]; nodes: [[min, max]]). Default: very wide, not tied to
+  # the training range (user decision 2026-12-18).
+  flat_priors:
+    bias: [[-6.0, 1.0]]
+    bias_eta: [[-6.0, 1.0]]
+    q1: [[0.0, 10.0]]
+    q2: [[-10.0, 10.0]]
+    kvav: [[-8.0, 6.0]]
+    av: [[-6.0, 2.0]]
+    bv: [[-4.0, 2.5]]
+    kp: [[0.0, 6.0]]
+  # Explicit fiducial coefficients, replacing the training medians (the start
+  # of a fit without an IC for them).
+  fiducial_values: {}
+  # Number of free coefficients (pivot: polynomial terms; interp_lin: nodes,
+  # geometric between z_min and z_max). Node scans: bias and bias_eta move
+  # together, q1-bv together, kp alone (user decision 2026-12-18).
+  n_bias: 4
+  # ztype: pivot or interp_lin; otype: exp (history of ln|c|; bias and
+  # bias_eta keep their negative sign) or const (history of c).
+  bias_ztype: interp_lin
+  bias_otype: exp
+  n_bias_eta: 4
+  bias_eta_ztype: interp_lin
+  bias_eta_otype: exp
+  n_q1: 4
+  q1_ztype: interp_lin
+  q1_otype: const
+  n_q2: 4
+  q2_ztype: interp_lin
+  q2_otype: const
+  n_kvav: 4
+  kvav_ztype: interp_lin
+  kvav_otype: exp
+  n_av: 4
+  av_ztype: interp_lin
+  av_otype: exp
+  n_bv: 4
+  bv_ztype: interp_lin
+  bv_otype: exp
+  n_kp: 4
+  kp_ztype: interp_lin
+  kp_otype: exp
+
 ## Contamination model
 # Fiducial contamination model and priors.
 fid_cont:

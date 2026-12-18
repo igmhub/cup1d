@@ -96,15 +96,22 @@ def validate_jax_baseline(args) -> None:
     # DESI DR1 alone (DESI_only variation) shares the DESI grids and covariance block
     # lace_mpg (LaCE GP, cup1d.numerics.lace_gp) instead of the ForestFlow projection
     allowed = {"data_label": (expected["data_label"], ["DESIY1_QMLE3"]),
-               "emulator_label": ("forest_mpg_gp", "lace_mpg"),
+               # arinyo_direct: the Arinyo histories instead of the GP, no training hull
+               "emulator_label": ("forest_mpg_gp", "lace_mpg", "arinyo_direct"),
                # the DR1 paper baseline: no hull extension, no kmax cut (none binds DESI)
                "kmax_ikms": (0.07, None)}
+    if getattr(args, "emulator_label", None) == "arinyo_direct":
+        # no training hull: its options do not matter
+        for name in ("use_hull", "hull_reject", "hull_margin", "hull_extend"):
+            expected.pop(name)
+        allowed["use_hull"] = (False,)
+        expected["use_hull"] = False
     mismatches = [f"{name}={getattr(args, name, None)!r} (expected {value!r})"
                   for name, value in expected.items()
                   if name != "hull_extend" and current(name) not in allowed.get(name, (value,))]
     # any hull extension: the JAX likelihood takes the hull equations from the domain built
     # with the configured extension (prepare_likelihood)
-    extension = current("hull_extend")
+    extension = current("hull_extend") if "hull_extend" in expected else None
     if extension is not None and not (isinstance(extension, dict) and set(extension) <= {"n_p", "Delta2_p"}):
         mismatches.append(f"hull_extend={extension!r} (expected None or a mapping of n_p, Delta2_p)")
     projection = getattr(args, "projection", {})
@@ -127,4 +134,5 @@ def validate_jax_baseline(args) -> None:
     if systematics.get("R_form") != "exponential" or systematics.get("n_R_coeff") != 11:
         mismatches.append("fid_syst must use exponential resolution with 11 nodes")
     if mismatches:
-        raise ValueError("JAX currently supports only the DR1+hires (or DR1) baseline with forest_mpg_gp or lace_mpg: " + "; ".join(mismatches))
+        raise ValueError("JAX currently supports only the DR1+hires (or DR1) baseline with forest_mpg_gp, "
+                         "arinyo_direct or lace_mpg: " + "; ".join(mismatches))

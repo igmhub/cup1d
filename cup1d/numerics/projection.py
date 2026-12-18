@@ -42,6 +42,11 @@ from .cosmology import build_primordial_evaluator, prepare_primordial
 from .observation import build_observation_evaluator, prepare_observation
 
 GP_INPUTS = ("Delta2_p", "n_p", "mF", "sigT_Mpc", "gamma", "kF_Mpc")
+# reference redshift of the derived quantities beside the data redshifts
+# (effective redshift of the DESI Lya BAO measurements)
+Z_REF = (2.33,)
+# emulator inputs of arinyo_direct kept as derived quantities
+DIRECT_STORED = ("Delta2_p", "n_p", "mF")
 
 
 def _frozen(values, backend):
@@ -86,14 +91,19 @@ class PreparedProjection:
     lace_basis: object = None
     lace_mF_grid: object = None
     lace_norm: object = None
+    # arinyo_direct: the coefficient histories at z_union, ((label, history, sign), ...)
+    # in ARINYO_LABELS order, instead of the GP (gp_state None)
+    arinyo_histories: tuple = None
 
 
 def prepare_projection(like, backend: Backend):
     """Freeze the emulator P1D (ForestFlow projection or LaCE GP) of a built baseline likelihood."""
     theory, emulator = like.theory, like.theory.emulator
     lace = not getattr(emulator, "forestflow", False) and emulator.label == "lace_mpg"
-    if not lace and (not getattr(emulator, "forestflow", False) or emulator.label != "forest_mpg_gp"):
-        raise ValueError("the prepared projection supports forest_mpg_gp and lace_mpg only")
+    direct = getattr(emulator, "forestflow", False) and emulator.label == "arinyo_direct"
+    if not lace and (not getattr(emulator, "forestflow", False)
+                     or emulator.label not in ("forest_mpg_gp", "arinyo_direct")):
+        raise ValueError("the prepared projection supports forest_mpg_gp, arinyo_direct and lace_mpg only")
     if "Si_kaiser" in getattr(theory.model_cont, "metal_models", {}):
         raise ValueError("Kaiser metal moments are not supported")
     names = list(like.free_params)
@@ -142,7 +152,10 @@ def prepare_projection(like, backend: Backend):
             raise ValueError("data sets of a group must share their emulator rows")
     rebin = {key: tuple(_frozen(w, backend) for w in like.Rebin_data._weights(key)) for key in group}
     state = None
-    if not lace:
+    arinyo_histories = None
+    if direct:
+        arinyo_histories = prepare_arinyo_histories(like, z_union, backend)
+    elif not lace:
         state = emulator.model.emulator.numerical_state(xp=backend.xp)
         if tuple(state.input_labels) != GP_INPUTS:
             raise ValueError(f"unexpected GP input order {state.input_labels}")
@@ -154,8 +167,67 @@ def prepare_projection(like, backend: Backend):
         float(fid_primordial["As"]), float(fid_primordial["ns"]),
         float(fid.CAMBparams.InitPower.pivot_scalar), state, tuple(interpolation),
         {key: tuple(item[0] for item in slices[key]) for key in group}, rebin, group,
-        names.index("As"), names.index("ns"), *lace_arrays,
+        names.index("As"), names.index("ns"), *lace_arrays, arinyo_histories,
     )
+
+
+def prepare_arinyo_histories(like, z, backend: Backend):
+    """Freeze the ``arinyo_direct`` coefficient histories (``theory.model_igm.models["A_model"]``) at ``z``."""
+    from cup1d.emulator.arinyo_direct import ARINYO_LABELS
+
+    from .observation import prepare_history
+
+    model = like.theory.model_igm.models["A_model"]
+    free = list(like.free_params)
+    return tuple((name, prepare_history(model, name, np.asarray(z, dtype=float), free, backend),
+                  float(model.sign(name))) for name in ARINYO_LABELS)
+
+
+def evaluate_arinyo_histories(histories, theta, n_z, xp):
+    """``(n_batch, n_z, 8)`` Arinyo coefficients of the prepared ``arinyo_direct`` histories."""
+    from .observation import _constant_width, evaluate_history
+
+    return xp.stack([sign * _constant_width(history, n_z, xp, evaluate_history(history, theta, xp))
+                     for _, history, sign in histories], axis=-1)
+
+
+@dataclass(frozen=True)
+class PreparedReference:
+    """Emulator inputs at reference redshifts (``Z_REF``) for the derived quantities only.
+
+    ``primordial`` gives ``Delta2_p``, ``n_p`` there, ``igm`` the IGM
+    histories (:data:`cup1d.numerics.observation.IGM_FAMILIES`, with their
+    fiducial at ``z``), ``M`` and ``growth_rate`` the fixed background.
+    """
+
+    z: object
+    primordial: object
+    igm: dict
+    M: object
+    growth_rate: object
+    arinyo_histories: tuple = None  # arinyo_direct: the coefficient histories at z
+
+
+def prepare_reference(like, backend: Backend, z_ref=Z_REF):
+    """Freeze the histories and linear power at the reference redshifts ``z_ref``."""
+    from .observation import IGM_FAMILIES, prepare_history
+
+    theory = like.theory
+    z = np.atleast_1d(np.asarray(z_ref, dtype=float))
+    fid = theory.fid_cosmo["cosmo"]
+    free = list(like.free_params)
+    primordial = prepare_primordial(theory, z, tuple(np.ones(1) for _ in z), backend)
+    igm = {}
+    for model_key, name in IGM_FAMILIES:
+        model = theory.model_igm.models[model_key]
+        fiducial = np.asarray(model.fid_interp[name](z), dtype=float)
+        igm[name] = prepare_history(model, name, z, free, backend, fiducial=fiducial)
+    arinyo = None
+    if getattr(theory.emulator, "label", None) == "arinyo_direct":
+        arinyo = prepare_arinyo_histories(like, z, backend)
+    return PreparedReference(_frozen(z, backend), primordial, igm,
+                             _frozen(np.asarray(fid.get_dkms_dMpc(z), dtype=float), backend),
+                             _frozen(np.asarray(fid.get_growth_rate(z), dtype=float), backend), arinyo)
 
 
 @dataclass(frozen=True)
@@ -166,10 +238,14 @@ class PreparedForwardModel:
     primordial: object
     observation: object
     projection: PreparedProjection
+    reference: object = None  # PreparedReference: derived quantities at Z_REF
 
 
-def prepare_forward_model(like, backend: Backend):
-    """Prepare cosmology (T2), observation (T4) and projection (T5) arrays."""
+def prepare_forward_model(like, backend: Backend, reference=True):
+    """Prepare cosmology (T2), observation (T4) and projection (T5) arrays.
+
+    ``reference``: also the inputs at :data:`Z_REF` (derived quantities only).
+    """
     projection = prepare_projection(like, backend)
     k_rows = tuple(np.asarray(projection.k_emu_kms[iz]) * float(projection.M[iz])
                    for iz in range(len(projection.z_union)))
@@ -178,7 +254,17 @@ def prepare_forward_model(like, backend: Backend):
     observation = prepare_observation(like, backend)
     if not np.array_equal(np.asarray(observation.z_union), np.asarray(projection.z_union)):
         raise ValueError("observation and projection redshift grids differ")
-    return PreparedForwardModel(tuple(like.free_params), primordial, observation, projection)
+    ref = prepare_reference(like, backend) if reference else None
+    return PreparedForwardModel(tuple(like.free_params), primordial, observation, projection, ref)
+
+
+def _gp_inputs(linear, igm, M):
+    """GP inputs (comoving units) from the linear power and the IGM histories at fixed ``M(z)``."""
+    return {
+        "Delta2_p": linear["Delta2_p"], "n_p": linear["n_p"], "mF": igm["mF"],
+        "sigT_Mpc": igm["sigT_kms"] / M[None, :], "gamma": igm["gamma"],
+        "kF_Mpc": igm["kF_kms"] * M[None, :],
+    }
 
 
 def build_derived_model(prepared: PreparedForwardModel, backend: Backend):
@@ -187,34 +273,60 @@ def build_derived_model(prepared: PreparedForwardModel, backend: Backend):
     Returns ``z`` (the emulator redshifts), and for ``theta`` ``(n_batch,
     n_free)``: ``emulator_inputs`` (``Delta2_p``, ``n_p``, ``mF``,
     ``sigT_Mpc``, ``gamma``, ``kF_Mpc``, comoving units, ``(n_batch, n_z)``
-    each), ``star`` (``Delta2_star``, ``n_star``, ``(n_batch,)``) and
+    each), ``star`` (``Delta2_star``, ``n_star``, ``(n_batch,)``),
     ``arinyo`` (ForestFlow's GP mean of the Arinyo coefficients,
-    ``(n_batch, n_z, n_arinyo)``, names in ``labels``).
+    ``(n_batch, n_z, n_arinyo)``, names in ``labels``) and ``growth_rate``
+    (``(n_z,)``, fixed background). With ``prepared.reference``, also
+    ``reference``: ``z``, ``emulator_inputs``, ``arinyo`` and
+    ``growth_rate`` at :data:`Z_REF` (same layout, ``n_ref`` redshifts).
     """
     xp = backend.xp
     proj = prepared.projection
     primordial = build_primordial_evaluator(prepared.primordial, backend)
     igm_histories, _, _, _ = build_observation_evaluator(prepared.observation, backend)
+    ref = prepared.reference
+    ref_primordial = None if ref is None else build_primordial_evaluator(ref.primordial, backend)
+
+    direct = proj.arinyo_histories is not None
+
+    def arinyo_of(inputs, theta, histories):
+        if direct:
+            return evaluate_arinyo_histories(histories, theta, inputs["mF"].shape[1], xp)
+        physical = xp.stack([inputs[name] for name in GP_INPUTS], axis=-1)
+        if proj.lace_state is None:
+            return evaluate_numerical(physical, proj.gp_state, xp=xp)
+        return xp.zeros(physical.shape[:-1] + (0,))  # LaCE: no Arinyo coefficients
+
+    def stored(inputs):
+        # arinyo_direct: only the inputs it uses (the other IGM histories are fixed)
+        return {name: inputs[name] for name in DIRECT_STORED} if direct else inputs
 
     def derived(theta):
         theta = xp.atleast_2d(xp.asarray(theta))
         As, ns = theta[:, proj.index_As], theta[:, proj.index_ns]
         _, linear, star = primordial(As, ns)
-        igm = igm_histories(theta)
-        inputs = {
-            "Delta2_p": linear["Delta2_p"], "n_p": linear["n_p"], "mF": igm["mF"],
-            "sigT_Mpc": igm["sigT_kms"] / proj.M[None, :], "gamma": igm["gamma"],
-            "kF_Mpc": igm["kF_kms"] * proj.M[None, :],
-        }
-        physical = xp.stack([inputs[name] for name in GP_INPUTS], axis=-1)
-        if proj.lace_state is None:
-            arinyo = evaluate_numerical(physical, proj.gp_state, xp=xp)
-        else:  # LaCE: no Arinyo coefficients
-            arinyo = xp.zeros(physical.shape[:-1] + (0,))
-        return {"emulator_inputs": inputs, "star": {"Delta2_star": star["Delta2_star"],
-                                                    "n_star": star["n_star"]}, "arinyo": arinyo}
+        inputs = _gp_inputs(linear, igm_histories(theta), proj.M)
+        out = {"emulator_inputs": stored(inputs), "star": {"Delta2_star": star["Delta2_star"],
+                                                           "n_star": star["n_star"]},
+               "arinyo": arinyo_of(inputs, theta, proj.arinyo_histories), "growth_rate": proj.growth_rate}
+        if ref is not None:
+            from .observation import evaluate_history
 
-    labels = () if proj.lace_state is not None else tuple(proj.gp_state.output_labels)
+            igm = {name: evaluate_history(history, theta, xp) for name, history in ref.igm.items()}
+            n_ref = ref.z.shape[0]
+            igm = {name: value * xp.ones((1, n_ref)) for name, value in igm.items()}
+            igm["mF"] = xp.exp(-igm["tau_eff"])
+            _, ref_linear, _ = ref_primordial(As, ns)
+            ref_inputs = _gp_inputs(ref_linear, igm, ref.M)
+            out["reference"] = {"z": ref.z, "emulator_inputs": stored(ref_inputs),
+                                "arinyo": arinyo_of(ref_inputs, theta, ref.arinyo_histories),
+                                "growth_rate": ref.growth_rate}
+        return out
+
+    if direct:
+        labels = tuple(name for name, _, _ in proj.arinyo_histories)
+    else:
+        labels = () if proj.lace_state is not None else tuple(proj.gp_state.output_labels)
     return derived, np.asarray(proj.z_union, dtype=float), labels
 
 
@@ -267,9 +379,14 @@ def build_forward_model(prepared: PreparedForwardModel, backend: Backend, safe_i
             p1d = xp.exp(xp.einsum("bzc,zkc->bzk", coefficients, proj.lace_basis)) * normalization(
                 inputs["mF"], proj.lace_mF_grid, proj.lace_norm, xp=xp)
             return coefficients, None, p1d
-        arinyo = evaluate_numerical(physical, proj.gp_state, xp=xp)
-        coefficient = {name: arinyo[..., i][..., None, None]
-                       for i, name in enumerate(proj.gp_state.output_labels)}
+        if proj.arinyo_histories is not None:
+            # arinyo_direct: the coefficients are the fitted histories
+            arinyo = evaluate_arinyo_histories(proj.arinyo_histories, theta, physical.shape[1], xp)
+            labels = tuple(name for name, _, _ in proj.arinyo_histories)
+        else:
+            arinyo = evaluate_numerical(physical, proj.gp_state, xp=xp)
+            labels = tuple(proj.gp_state.output_labels)
+        coefficient = {name: arinyo[..., i][..., None, None] for i, name in enumerate(labels)}
         scale = primordial_power_scaling(
             proj.k3d[None], As=As[:, None, None, None], ns=ns[:, None, None, None],
             fid_As=proj.fid_As, fid_ns=proj.fid_ns, pivot_scalar=proj.pivot_scalar, xp=xp)

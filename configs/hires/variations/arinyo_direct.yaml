@@ -1,0 +1,25 @@
+# Hand-written (not by generate_hires_variations.py). DR1 + hires with the Arinyo model
+# fitted directly (no emulator): the eight Arinyo coefficients as redshift histories
+# (fid_arinyo, cup1d.models.arinyo) replace the IGM parameters and the forest_mpg_gp GP;
+# no training hull. Plan: docs/plan_arinyo_direct_fit.md.
+base_config: ../hires_forestflow.yaml
+emulator_label: arinyo_direct
+name_variation: arinyo_direct
+# fixed mean flux of the metal contaminants: the smooth (quadratic in z of ln tau_eff)
+# fit to Turner+24 (user decision 2026-12-18)
+fid_igm:
+  label_mF: Turner24
+use_hull: false
+out_folder: ./DESIY1_QMLE3__Karacayli2022/arinyo_direct/arinyo_direct
+# start: contaminants, resolution and As, ns of the forest_mpg DR1 + hires best fit (the Arinyo
+# coefficients are not in IC files: they start at the training medians)
+file_ic: DESIY1_QMLE3_Karacayli2022_forest_mpg_gp_ic_global.npy
+# the direct fit needs more least-squares steps than the emulator fits: on DR1 the default 200
+# stopped short (chi2 684.97 and 688.24 from two starts, 2026-12-18)
+minimizer:
+  lsq_max_nfev: 1000
+# no emulator: As and ns not limited to the emulator training range (user decision
+# 2026-12-18; the training-derived bounds were 0.96e-9 - 3.57e-9 and 0.842 - 1.098)
+cosmo_priors:
+  As: [2.0e-10, 1.0e-8]
+  ns: [0.5, 1.5]

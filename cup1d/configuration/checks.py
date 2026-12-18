@@ -80,6 +80,17 @@ def ineffective_options(args):
     if changed("nrun_prior_half_width") and not (
             args.vary_alphas and ("nyx" in args.emulator_label or "Nyx" in args.emulator_label)):
         out.append(("nrun_prior_half_width", "nrun is not varied"))
+    direct = args.emulator_label == "arinyo_direct"
+    if not direct and any(changed(name, "fid_arinyo") for name in defaults.get("fid_arinyo", {})):
+        out.append(("fid_arinyo", "used only with emulator_label: arinyo_direct"))
+    if direct:
+        for name in [f"n_{family}" for family in args.igm_params] + ["priors", "tau_prior_rescalings"]:
+            if changed(name, "fid_igm"):
+                out.append((f"fid_igm.{name}", "arinyo_direct fits the Arinyo coefficients, not the IGM "
+                            "(the fiducial IGM gives only the mean flux of the metal model)"))
+        for name in ("hull_margin", "hull_reject", "hull_extend"):
+            if changed(name) and getattr(args, "use_hull", True):
+                out.append((name, "arinyo_direct has no training hull (set use_hull: false)"))
     if changed("tau_training_rescalings", "fid_igm") and not args.fid_igm.get("tau_prior_rescalings", False):
         out.append(("fid_igm.tau_training_rescalings", "used only with tau_prior_rescalings: true"))
     # cosmological prior bounds act only on free parameters

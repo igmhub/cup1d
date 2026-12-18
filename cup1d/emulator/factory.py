@@ -20,7 +20,9 @@ _LACE_ALIASES = {
 }
 # ForestFlow Gaussian process (the cINN is kept in ForestFlow only for its
 # 2025 figures)
-FORESTFLOW_LABELS = ("forest_mpg_gp",)
+# arinyo_direct: the Arinyo model with fitted coefficients, no GP
+# (cup1d.emulator.arinyo_direct); projected to P1D as forest_mpg_gp
+FORESTFLOW_LABELS = ("forest_mpg_gp", "arinyo_direct")
 _REMOVED_LABELS = ("forest_mpg", "forest_mpg_fix", "forest_mpg_old", "forest_mpg_cinn")
 # lowest snapshot of the MPG and Nyx training suites, the lower redshift
 # limit of emulators whose bundle does not store one
@@ -72,6 +74,12 @@ class Emulator:
             model is not None and hasattr(model, "evaluate_arinyo"))
         if model is not None:
             self.model = model
+        elif label == "arinyo_direct":
+            if options:
+                raise ValueError(f"options {sorted(options)} do not apply to arinyo_direct")
+            from cup1d.emulator.arinyo_direct import arinyo_direct_model
+
+            self.model = arinyo_direct_model()
         elif self.forestflow:
             from forestflow.emulator import P1DEmulator
 

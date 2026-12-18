@@ -11,6 +11,7 @@
   - `hcd_model_type: new_rogers` (default) -> `HCD/hcd_model_rogers_class.HCD_Model_Rogers`; `BOSS` -> `HCD/hcd_boss.HCD_BOSS`. (`HCD/hcd_model_McDonald2005.py` is not wired in.)
   - `get_contamination(...)` returns `cont_mul_metals`, `cont_add_metals`, `cont_HCD`, `IC_corr` per redshift; `ref_nyx_ic_correction` when `ic_correction: true`.
 - `contaminants/model_systematics.py` `Systematics` wraps `contaminants/resolution.Resolution` (`R_coeff`; `resolution_correction` = `exp(x)` or `1+x`, `x = 2 R_coeff R(z)^2 k^2`, `R(z)` from `get_Rz_Naim`). `contaminants/base_contaminants.Contaminant` is the base of every contaminant.
+- `arinyo.py` `ArinyoHistories(CoefficientHistories)`: the 8 Arinyo coefficients as free histories for `emulator_label: arinyo_direct` (section `fid_arinyo`; stored as `model_igm.models["A_model"]`). `get_arinyo(name, z, like_params)` restores the negative sign of `bias`/`bias_eta` (sampled as `ln|b|`); fiducials and flat priors from the training simulations (`data/arinyo/training_arinyo.json`, `load_training_arinyo`), widened by `prior_width_factor`.
 - `metals/_common.py` line data helpers (`vel_diff`, `rstrength`, `line_data`).
 
 ## How values flow
