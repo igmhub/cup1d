@@ -945,3 +945,26 @@ to both posteriors, tension from the difference of means against the summed cova
 - DR1 lace_mpg: 1.6 sigma (Delta2_star +2.1, n_star +0.2 sigma).
 - All above Planck in Delta2_star; adding hires pulls n_star below Planck. The raw DR1+hires posterior is cut by
   straight diagonal edges in Delta2_star-n_star (training hull / prior box), so its Gaussian is approximate.
+- Restricting the hull does not remove the upper blob (`$SCRATCH/upper_branch/hull_scan.py`, 1500 samples of the
+  DR1+hires forest_mpg chain; the hull is a hard prior, so a smaller hull = the same samples truncated, exactly).
+  hull_margin 0.05 kept. With n_p extension 0.08: Delta2_p extension 0.3 -> 0 keeps 100% -> 80% of the upper blob and
+  100% -> 79% of the main one (upper share 0.18-0.20). The upper blob's Delta2_p excess at z = 2.2 is within the 5%
+  margin. Removing the n_p extension cuts the main blob harder (no extension at all: 39% of the upper, 19% of the main
+  admitted, upper share 0.31). Mean Delta2_star (blinded) of the admitted samples 0.446-0.458 in every case (all:
+  0.454). So the hull_extend-off chain is not needed to see this; the blobs are not a hull artefact in Delta2_p.
+- Restricting one input at a time (training points pulled to their mean by s; `hull_shrink.py`, `hull_shrink_mf.py`):
+  tau_eff (mF) separates the blobs: s = 0.12 / 0.14 / 0.16 admits 72 / 21 / 0% of the upper blob and 96 / 76 / 15% of the
+  main one, always failing at z = 2.2 (upper blob mF there 0.828 median vs 0.822; s = 0.14 moves the training mF max
+  0.883 -> 0.821). Restricting gamma or kF cuts the main blob first (kF s = 0.2: upper share 0.52). sigT: no effect.
+- gamma_1 lies on a continuous curved degeneracy with tau_eff_1 (r +0.90) and sigT_kms_1 (r -0.82); the upper blob is
+  its far end, the main end is cut by the gamma_1 hull wall near 1.2.
+- What a 16% tau_eff shrink means (`hull_subsets.py`): training mF max 0.883 -> 0.812, the same as dropping every z = 2.0
+  and 2.25 snapshot (0.813). The mean-flux rescalings (tau x0.9-1.1) move it by < 0.01: hull without them admits 92% of
+  the upper and 82% of the main blob. Dropping the z = 2.0 snapshots cuts the main blob harder (65% / 34%).
+- Mean flux of the blobs (`meanflux_blobs.py`): the upper blob has the higher mF (z = 2.2: 0.829 vs 0.822, z = 3.0: 0.713
+  vs 0.692), closer to Turner+24 (0.836 +- 0.015 at 2.25, 0.710 +- 0.022 at 2.95); much lower gamma at z < 3. At every z
+  the data mean flux is at the top of the training mF range.
+- Cutting tau_eff_1 (flat prior +-0.43 from the training coverage with rescalings; upper blob 5-95% -0.22 to -0.13, main
+  -0.14 to -0.05): tau_eff_1 > -0.16 keeps 20% of the upper and 99% of the main blob (mean Delta2_star 0.444 blinded,
+  sd 0.045); > -0.14: 8% / 95%. That bound is far inside the old DR1 prior (+-0.22, 95th percentile without
+  rescalings) and removes the solution whose mean flux is closer to Turner+24.
