@@ -914,3 +914,22 @@ projection effect on Delta2_star: the posterior mean stays ~1 sigma above the be
 terms) and the chain width stays 1.6 x the Hessian error. The Delta2_star posteriors are skewed with a shoulder
 (DR1 + hires: peak near the best fit, shoulder ~+0.1 above). Script: `$SCRATCH/projection/projection_shift.py`;
 figure `out_DESI_DR1/star_comparison/baseline_1218/`.
+
+## 2026-12-18: the upper Delta2_star branch of forest_mpg is a second IGM mode; the main mode sits at training edges
+
+Scripts in `$SCRATCH/upper_branch/` (walkers.py, gamma_split.py, training_distance.py, grid.py).
+- Separator: gamma_1 (also tau_eff_1-3 lower, sigT_kms_1 higher). Branch with gamma_1 < 1.05: 21% of DR1+hires
+  forest_mpg, 67% of DR1 forest_mpg, 89% of DR1 lace_mpg. Every walker visits both branches (~90-100 switches
+  each), weight constant along the chain: not unconverged walkers.
+- Delta2_star (blinded) low / high branch: forest_mpg DR1+hires 0.512 / 0.443, DR1 0.460 / 0.402; lace_mpg 0.507 /
+  0.488. With forest_mpg Delta2_star depends on the IGM branch (~1.3 sigma); with lace_mpg barely.
+- Training edges (6 GP inputs vs the 1650 MPG training snapshots, positions as a fraction of the training range):
+  the forest_mpg DR1+hires main branch has n_p at -0.03 (below the training minimum, inside the hull_extend region),
+  58-83% of samples per z outside the un-extended hull, violations nearly all involve n_p; gamma_0, gamma_1 stop
+  at a hull wall near 1.2 (flat prior 1.27). The low-gamma branch: n_p at 0.10, 40-72% outside. lace_mpg: n_p at
+  0.4-0.5, 10-30% outside.
+- Minimizer DR1+hires forest_mpg (baseline with one node for f_Lya_SiII, f_SiIIa_SiIII) with hull_extend off:
+  chi2 787.52 vs 787.04, Delta2_star -0.14 sigma, n_star +0.11 sigma: the best fit does not need the extension;
+  the extension changes the explored volume only.
+- The fitted Arinyo range (`fit_pflux.py`: P1D to 6/Mpc, P3D to 4.5/Mpc) vs the DR1+hires data: 4.4/Mpc (z=2.2) to
+  5.4/Mpc (z=4.2). The ForestFlow archive already reads LaCE's single-file cache (1.2 s; 4.3 s with the fits).

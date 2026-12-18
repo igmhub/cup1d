@@ -1,6 +1,7 @@
 """Model parameters against the compressed parameters, and their correlations."""
 
 import matplotlib.pyplot as plt
+from matplotlib.colors import PowerNorm
 import numpy as np
 from matplotlib.ticker import MaxNLocator
 
@@ -150,7 +151,7 @@ def parameters_vs_star_data(samples, names, transforms=None):
 
 @styled
 def plot_parameters_vs_star(samples, names, title=None, fontsize=16, show_correlation=True,
-                            transforms=None, truth=None):
+                            transforms=None, truth=None, raw=False):
     """Plot the joint posterior of each parameter with Delta2_star and n_star.
 
     Parameters
@@ -171,6 +172,10 @@ def plot_parameters_vs_star(samples, names, title=None, fontsize=16, show_correl
     truth : mapping, optional
         True values of a mock or forecast (parameters, ``Delta2_star``,
         ``n_star``), drawn as red dashed lines and a marker.
+    raw : bool, default=False
+        Draw the weighted 2D histogram of the samples (no smoothing, square-root
+        colour scale) instead of the smoothed 68/95 per cent contours: shows
+        secondary modes, ridges and prior edges that the smoothing hides.
 
     Returns
     -------
@@ -199,9 +204,13 @@ def plot_parameters_vs_star(samples, names, title=None, fontsize=16, show_correl
         xrange = _range_with_bounds(values, w, bounds)
         for i, star in enumerate(stars):
             ax = axes[i, j]
-            X, Y, H, thresholds = density_contours(values, star, w, ranges=[xrange, star_ranges[i]])
-            ax.contourf(X, Y, H, levels=thresholds, cmap="Blues", alpha=0.8)
-            ax.contour(X, Y, H, levels=thresholds[:-1], colors="C0", linewidths=1)
+            if raw:
+                ax.hist2d(values, star, bins=60, weights=w, range=[xrange, star_ranges[i]], cmap="Greys",
+                          norm=PowerNorm(0.5), rasterized=True)
+            else:
+                X, Y, H, thresholds = density_contours(values, star, w, ranges=[xrange, star_ranges[i]])
+                ax.contourf(X, Y, H, levels=thresholds, cmap="Blues", alpha=0.8)
+                ax.contour(X, Y, H, levels=thresholds[:-1], colors="C0", linewidths=1)
             if bounds is not None:
                 for edge in bounds:
                     if xrange[0] <= edge <= xrange[1]:

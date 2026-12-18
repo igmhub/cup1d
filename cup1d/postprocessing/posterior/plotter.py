@@ -222,8 +222,11 @@ class PosteriorPlotter:
         return self.save(star.plot_star_literature(self.samples, fontsize=self.fontsize),
                          "star_literature")
 
-    def parameters_vs_star(self, max_columns=6, include_cosmology=False, amplitudes=False):
+    def parameters_vs_star(self, max_columns=6, include_cosmology=False, amplitudes=False, raw=False):
         """``params_vs_star_<group>``: every parameter group against the star parameters.
+
+        ``raw=True`` draws the unsmoothed 2D histograms instead of the contours (debugging: secondary modes,
+        ridges, prior edges) and adds ``_raw`` to the names.
 
         By default in the sampled coordinates; ``amplitudes=True`` shows the metal and HCD amplitudes as A
         (``exp``, ``exp_soft``, ``square`` otypes; :func:`parameters.amplitude_otype_transforms`) and saves the
@@ -238,9 +241,14 @@ class PosteriorPlotter:
                 transforms = (parameters.amplitude_otype_transforms(chunk, self.param_otypes, self.param_soft_floors)
                               if amplitudes else None)
                 fig = parameters.plot_parameters_vs_star(self.samples, chunk, title=group, fontsize=self.fontsize,
-                                                         truth=self.param_truth, transforms=transforms)
-                paths += self.save(fig, f"params_vs_star_{slug}{suffix}" + ("_amplitudes" if amplitudes else ""))
+                                                         truth=self.param_truth, transforms=transforms, raw=raw)
+                paths += self.save(fig, f"params_vs_star_{slug}{suffix}" + ("_amplitudes" if amplitudes else "")
+                                   + ("_raw" if raw else ""))
         return paths
+
+    def parameters_vs_star_raw(self, **kwargs):
+        """``params_vs_star_<group>_raw``: :meth:`parameters_vs_star` with unsmoothed 2D histograms."""
+        return self.parameters_vs_star(raw=True, **kwargs)
 
     def correlation(self):
         """``correlation_matrix``: weighted correlations of all parameters."""
@@ -359,7 +367,7 @@ class PosteriorPlotter:
 
     # ----- everything -----------------------------------------------------------
 
-    FIGURES = ("star_posterior", "star_literature", "parameters_vs_star", "correlation",
+    FIGURES = ("star_posterior", "star_literature", "parameters_vs_star", "parameters_vs_star_raw", "correlation",
                "systematics", "igm_histories", "metals", "hcd", "best_fit_minimizer")
 
     def plot_all(self, skip=()):

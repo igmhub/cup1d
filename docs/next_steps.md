@@ -172,3 +172,9 @@ Ideas kept on record, not planned: decide before moving one to the sections abov
   between the nodes and need two (one node for all metals: chi2 +19.5 for 8 fewer, p 0.012). Hard to justify
   physically (why would only some metals evolve?), so not adopted. Configs
   `configs/hires/variations/amps_soft_metals1_{unconstrained,evolving2,all}.yaml`; numbers in lessons_learned.
+
+- **forest_mpg upper Delta2_star branch** (lessons 2026-12-18): the main mode sits below the training n_p range
+  and at a gamma hull wall. Proposed: DR1+hires forest_mpg chain with hull_extend off (GPU, approval) to see the
+  posterior without the extended region; Arinyo coefficients derived per sample (plan phase 1).
+- **Arinyo direct fit**: plan in `docs/plan_arinyo_direct_fit.md`; agree the open decisions, then phase 0
+  (ForestFlow-only checks of the fits and the emulator at small scales) and phase 1.
