@@ -933,3 +933,15 @@ Scripts in `$SCRATCH/upper_branch/` (walkers.py, gamma_split.py, training_distan
   the extension changes the explored volume only.
 - The fitted Arinyo range (`fit_pflux.py`: P1D to 6/Mpc, P3D to 4.5/Mpc) vs the DR1+hires data: 4.4/Mpc (z=2.2) to
   5.4/Mpc (z=4.2). The ForestFlow archive already reads LaCE's single-file cache (1.2 s; 4.3 s with the fits).
+
+## 2026-12-18: compatibility with Planck 2018 (unblinded, user request; only tensions recorded here)
+
+Planck 2018 base_mnu plikHM TTTEEE lowl lowE (`planck_linP_chains/.../plikHM_TTTEEE_lowl_lowE_linP`), Gaussian fits
+to both posteriors, tension from the difference of means against the summed covariance
+(`$SCRATCH/planck_compare/planck_vs_chains.py`; figures `~/claude_figures/star_planck_unblinded_*.png`).
+- DR1+hires forest_mpg: 1.3 sigma 2D (Delta2_star +1.1, n_star -1.6 sigma 1D). By gamma_1 branch: low 2.7 sigma,
+  high (main) 1.3 sigma.
+- DR1 forest_mpg (not converged): 0.2 sigma.
+- DR1 lace_mpg: 1.6 sigma (Delta2_star +2.1, n_star +0.2 sigma).
+- All above Planck in Delta2_star; adding hires pulls n_star below Planck. The raw DR1+hires posterior is cut by
+  straight diagonal edges in Delta2_star-n_star (training hull / prior box), so its Gaussian is approximate.
