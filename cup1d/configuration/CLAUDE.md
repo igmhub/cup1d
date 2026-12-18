@@ -6,7 +6,7 @@
   - `to_config()` plain dict of the resolved settings (saved in results); `config_fingerprint()` SHA-256 of it (checked by lya_interface Cobaya configs); `write_yaml()`.
   - `get_training_set(emulator_label)` -> LaCE archive (`_TRAINING_SETS`, else "mpg" substring heuristic).
 - `loader.py` `read_config`, `apply_overrides` (deep merge + validation), `restore_runtime_types` (lists -> arrays), `rename_legacy_keys`, `RETIRED_KEYS`, `print_resolved_values`.
-- `cm2026.py` `make_cm2026_defaults`, `make_cm2026_synth_defaults`, `update_cm2026_derived`; `_CONFIG_GROUPS` (canonical top-level key order/grouping).
+- `cm2026.py` `make_cm2026_defaults(kind)` (general defaults + layers of `RUN_KINDS`), `layer_options`, `make_cm2026_synth_defaults` (= kind mock), `update_cm2026_derived`; `_CONFIG_GROUPS` (canonical top-level key order/grouping).
 - `checks.py` `ineffective_options` / `warn_ineffective_options`: one-time warning for non-default options that do nothing for the chosen data/emulator (called by `Analysis.__init__`).
 
 ## Call chain
@@ -15,8 +15,8 @@
 `from_variation(name)` merges `configs/cm2026/cm2026_base.yaml` + `variations/<name>.yaml` first; `name` may also be a YAML path. `None`/`"None"` -> baseline.
 
 ## Defaults and derivations
-- Defaults live in `configs/cm2026/cm2026_defaults.yaml` / `cm2026_synth_defaults.yaml` (located through `get_path_repo("cup1d")`, not package data). `path_ic` is forced to `<repo>/data/ics` and is excluded from `to_config` (`_MACHINE_KEYS`).
-- Adding a new top-level option: add it to BOTH defaults YAMLs and to a group in `_CONFIG_GROUPS`, else `_organize_config` raises "missing a configuration group". Unknown top-level keys in user YAML raise; nested unknown keys only warn (`_is_known_extension` whitelists `<family>_znodes`, `cov_factor.z`, ...).
+- Defaults live in `configs/cm2026/cm2026_defaults.yaml` (general) and the layers `cm2026_synthetic_layer.yaml`, `cm2026_mock_layer.yaml` (only new options; repeating one raises) (located through `get_path_repo("cup1d")`, not package data). `path_ic` is forced to `<repo>/data/ics` and is excluded from `to_config` (`_MACHINE_KEYS`).
+- Adding a new top-level option: add it to ONE defaults file (general, or the layer of the only kind of run that uses it) and to a group in `_CONFIG_GROUPS`, else `_organize_config` raises "missing a configuration group". Unknown keys in user YAML raise, top-level and nested (nested: since 2026-12-18) (`_is_known_extension` whitelists `<family>_znodes`, `cov_factor.z`, ...).
 - `update_cm2026_derived` (skipped for values explicitly given in overrides):
   - `<family>_znodes`: `n_<family>` nodes, `np.geomspace(z_min, z_max)` for `fid_igm`/`fid_cont`, `np.linspace` for `fid_syst`, `[z_star]` when n == 1.
   - `cov_factor.z = arange(z_min, z_max + width/2, zbin_width)`; `val_stat/val_syst/val_emu/val_full` broadcast to that grid (`_expand_cov_factor`).
@@ -34,3 +34,4 @@
 - Changing `z_min`/`z_max`/`n_<family>` moves nodes; saved ICs are interpolated to the new nodes (`cup1d/utils/otypes.py::interp_ic_history`).
 - Values in the emulator/data alias tables must stay in sync: `_TRAINING_SETS` here vs `_LACE_ALIASES` in `cup1d/emulator/factory.py`; `reader_scale_cuts` / `smooth_p1d` in the defaults YAML vs `READER_SCALE_CUTS` (`cup1d/p1ds/factory.py`) and `SMOOTH_DEFAULTS` (`cup1d/p1ds/smooth_p1d.py`) fallbacks; `minimizer`/`errors`/`mcmc` vs `INFERENCE_DEFAULTS` (`cup1d/inference/minimize.py`).
 - Tests: `tests/test_forecast_truth.py` (YAML + `fid_cont` override merge, end to end).
+- `registry.py` `check_registry()`: every `_CONFIG_GROUPS` option declared in exactly one defaults file, read by the code (except `EXTERNAL_OPTIONS`), every `args.<name>` read declared, every key of the fixed nested options (mcmc, minimizer, ...) read. Run by `tests/test_config_registry.py`, which also loads every YAML in `configs/`.

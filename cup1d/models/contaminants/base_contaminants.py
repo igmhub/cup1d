@@ -63,6 +63,9 @@ class Contaminant(CoefficientHistories):
             except KeyError:
                 raise ValueError("must specify ztype in prop_coeffs for:", key)
 
+            if prop_coeffs.get(key + "_soft_floor") is not None:
+                self.prop_coeffs[key + "_soft_floor"] = float(prop_coeffs[key + "_soft_floor"])
+
             if prop_coeffs[key + "_ztype"].startswith("interp"):
                 try:
                     self.prop_coeffs[key + "_znodes"] = prop_coeffs[

@@ -3,6 +3,8 @@
 # the maintained CM2026 defaults). Used by lya_interface (Cobaya) for the
 # joint P1D + DESI DR2 BAO fits (Vega template cosmology).
 # Fiducial cosmology of the Vega DR2 template (Planck 2018 without BAO, mnu=0.06).
+# Model of the published DR1 analysis.
+base_config: dr1_paper_model.yaml
 fid_cosmo_label: Planck18_noBAO_wnu
 emulator_label: forest_mpg_gp
 # Output folder.

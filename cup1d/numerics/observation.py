@@ -25,9 +25,11 @@ from cup1d.models.contaminants.metals.si_add import SiAdd, si_add_row
 from cup1d.models.contaminants.metals.si_mult import SiMult, si_mult_row
 from cup1d.models.contaminants.resolution import resolution_correction
 
+from cup1d.utils.otypes import soft_floor
+
 from .backend import Backend
 
-OTYPES = ("const", "exp", "square")
+OTYPES = ("const", "exp", "square", "exp_soft")
 IGM_FAMILIES = (("F_model", "tau_eff"), ("T_model", "sigT_kms"),
                 ("T_model", "gamma"), ("P_model", "kF_kms"))
 
@@ -62,6 +64,7 @@ class PreparedHistory:
     dx: object = None
     h: object = None
     fiducial: object = None
+    soft_floor: float = 0.0  # A0 of exp_soft families
 
 
 def prepare_history(model, name, z, free_names, backend: Backend, fiducial=None):
@@ -80,13 +83,14 @@ def prepare_history(model, name, z, free_names, backend: Backend, fiducial=None)
             raise ValueError(f"{parameter} is a model coefficient but not a free parameter")
         free.append((free_names.index(parameter), len(stored) - 1 - index if pivot else index))
     fid = None if fiducial is None else _frozen(fiducial, backend)
+    floor = soft_floor(model.prop_coeffs, name) if otype == "exp_soft" else 0.0
     if pivot:
         xz = np.log((1 + z) / (1 + model.z_0))
-        return PreparedHistory(name, "pivot", otype, stored, tuple(free), xz=_frozen(xz, backend), fiducial=fid)
+        return PreparedHistory(name, "pivot", otype, stored, tuple(free), xz=_frozen(xz, backend), fiducial=fid, soft_floor=floor)
     if not ztype.startswith("interp"):
         raise ValueError(f"{name}: unsupported ztype {ztype!r}")
     if len(stored) == 1:
-        return PreparedHistory(name, "constant", otype, stored, tuple(free), fiducial=fid)
+        return PreparedHistory(name, "constant", otype, stored, tuple(free), fiducial=fid, soft_floor=floor)
     if ztype != "interp_lin":
         raise ValueError(f"{name}: only interp_lin interpolation is supported, got {ztype!r}")
     nodes = np.asarray(model.prop_coeffs[name + "_znodes"], dtype=float)
@@ -105,7 +109,7 @@ def prepare_history(model, name, z, free_names, backend: Backend, fiducial=None)
             dx.append(value - nodes[j]); h.append(nodes[j + 1] - nodes[j])
     return PreparedHistory(name, "interp_lin", otype, stored, tuple(free),
                            lo=tuple(lo), hi=tuple(hi), dx=_frozen(dx, backend),
-                           h=_frozen(h, backend), fiducial=fid)
+                           h=_frozen(h, backend), fiducial=fid, soft_floor=floor)
 
 
 def evaluate_history(history: PreparedHistory, theta, xp):
@@ -133,6 +137,8 @@ def evaluate_history(history: PreparedHistory, theta, xp):
         out = xp.exp(ln_out)
     elif history.otype == "square":
         out = ln_out**2
+    elif history.otype == "exp_soft":
+        out = xp.exp(ln_out) - history.soft_floor
     else:
         out = ln_out
     if history.fiducial is not None:

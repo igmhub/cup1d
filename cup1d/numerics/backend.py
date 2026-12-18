@@ -93,8 +93,20 @@ def validate_jax_baseline(args) -> None:
             value = [str(label).split("@")[-1].removeprefix("forecast_") for label in value]
         return value
 
+    # DESI DR1 alone (DESI_only variation) shares the DESI grids and covariance block
+    # lace_mpg (LaCE GP, cup1d.numerics.lace_gp) instead of the ForestFlow projection
+    allowed = {"data_label": (expected["data_label"], ["DESIY1_QMLE3"]),
+               "emulator_label": ("forest_mpg_gp", "lace_mpg"),
+               # the DR1 paper baseline: no hull extension, no kmax cut (none binds DESI)
+               "kmax_ikms": (0.07, None)}
     mismatches = [f"{name}={getattr(args, name, None)!r} (expected {value!r})"
-                  for name, value in expected.items() if current(name) != value]
+                  for name, value in expected.items()
+                  if name != "hull_extend" and current(name) not in allowed.get(name, (value,))]
+    # any hull extension: the JAX likelihood takes the hull equations from the domain built
+    # with the configured extension (prepare_likelihood)
+    extension = current("hull_extend")
+    if extension is not None and not (isinstance(extension, dict) and set(extension) <= {"n_p", "Delta2_p"}):
+        mismatches.append(f"hull_extend={extension!r} (expected None or a mapping of n_p, Delta2_p)")
     projection = getattr(args, "projection", {})
     expected_projection = {"rule": "k_mu", "k_perp_min_iMpc": 1e-4,
                            "k_perp_max_iMpc": 100.0, "k_split_iMpc": 0.4,
@@ -108,10 +120,11 @@ def validate_jax_baseline(args) -> None:
             mismatches.append(f"fid_cont.{name}={contamination.get(name)!r} (expected {value!r})")
     for name in ("HCD_damp1", "HCD_damp2", "HCD_damp3", "HCD_damp4",
                  "f_Lya_SiIII", "f_Lya_SiII", "f_SiIIa_SiIIb"):
-        if contamination.get(f"{name}_otype") != "square":
-            mismatches.append(f"fid_cont.{name}_otype must be 'square'")
+        # square (A = s^2) or exp (log amplitudes, the DR1 paper): both in the prepared model
+        if contamination.get(f"{name}_otype") not in ("square", "exp", "exp_soft"):
+            mismatches.append(f"fid_cont.{name}_otype must be 'square', 'exp' or 'exp_soft'")
     systematics = getattr(args, "fid_syst", {})
     if systematics.get("R_form") != "exponential" or systematics.get("n_R_coeff") != 11:
         mismatches.append("fid_syst must use exponential resolution with 11 nodes")
     if mismatches:
-        raise ValueError("JAX currently supports only the DR1+hires ForestFlow baseline: " + "; ".join(mismatches))
+        raise ValueError("JAX currently supports only the DR1+hires (or DR1) baseline with forest_mpg_gp or lace_mpg: " + "; ".join(mismatches))

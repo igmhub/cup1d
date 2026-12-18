@@ -112,11 +112,9 @@ The sampler settings (`mcmc` section) are the current CM2026 defaults with the
   and the chain stops once that half exceeds 50 tau with tau stable to 5%
   (`converged_steps_over_tau`, `convergence_tau_rtol`). The chain runs at most
   `n_burn_in + n_steps` steps.
-- Burn-in, decided once at the end (`adaptive_burn_in`): the larger of the
-  log-posterior rule (chunks of 250 steps, `burn_in_chunk`, each summarized by
-  the median ln P over its steps and all walkers; the burn-in ends at the first
-  chunk within 3 sigma, `burn_in_nsigma`, of the median of the chunks), 1.5 tau
-  of the second half (`burn_in_min_tau`) and `n_burn_in` (500).
+- Burn-in, decided once at the end (`adaptive_burn_in`): 3 tau (`burn_in_min_tau`),
+  tau from the second half of the chain and then from the chain kept after that
+  burn-in (raised until it holds), and at least `n_burn_in` (500).
 - Thinning (`adaptive_thin`): the stored chain (`chain.npy`, `derived.npz`)
   keeps ~1500 steps per walker (`stored_steps_per_walker`): ~0.8 GB with 512
   walkers.

@@ -46,6 +46,8 @@ def derived_quantities(fitter, chain, log=print):
     z, labels, star, per_z = parts
     out = {"z": np.asarray(z, dtype=float)}
     blind = getattr(fitter.like, "blind", None)
+    if blind is not None and not getattr(blind, "is_blinded", True):
+        blind = None  # zero offsets (simulations, forecasts): not a blinded run
     star = {name: values.reshape(shape) for name, values in star.items()}
     if blind:
         from cup1d.utils import blinding

@@ -1,5 +1,7 @@
 # Independent-redshift counterpart of at_a_time_global_QMLE3.yaml for the
 # DESI DR1 FFT3 direct-estimator P1D. Statistical errors are not inflated.
+# Model of the published DR1 analysis.
+base_config: ../dr1_paper_model.yaml
 data_label:
   - DESIY1_FFT3_dir
 fix_cosmo: true

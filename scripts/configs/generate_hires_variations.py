@@ -34,6 +34,10 @@ HCD = ("HCD_damp1", "HCD_damp2", "HCD_damp3", "HCD_damp4")
 
 # name -> (comment, overrides). The DESI data label of the data variations
 # replaces DESIY1_QMLE3 in data_label and in syst_data_labels.
+METALS_ALL = ("f_Lya_SiIII", "s_Lya_SiIII", "f_Lya_SiII", "s_Lya_SiII", "f_SiIIa_SiIIb", "s_SiIIa_SiIIb",
+              "f_SiIIa_SiIII", "f_SiIIb_SiIII")
+SOFT = {**{f"{name}_otype": "exp" for name in METALS_SQUARE}, **{f"{name}_otype": "exp_soft" for name in HCD}}
+
 VARIATIONS = {
     # data
     "DESIY1_QMLE": ("DESI DR1 P1D DESIY1_QMLE instead of DESIY1_QMLE3.",
@@ -94,12 +98,12 @@ VARIATIONS = {
                            "f_Lya_SiIII_0": 0.1, "f_Lya_SiIII_1": 0.1, "s_Lya_SiIII_0": 0.3,
                            "s_Lya_SiIII_1": 0.3, "f_Lya_SiII_0": 0.66, "f_Lya_SiII_1": 0.70,
                            "s_Lya_SiII_0": 0.52, "s_Lya_SiII_1": 0.52}}),
-    "amps_log": ("HCD and metal amplitudes sampled in log A (the DR1 parametrization) instead of "
-                 "A = s^2.",
-                 {"fid_cont": {f"{name}_otype": "exp" for name in HCD + METALS_SQUARE}}),
     # hires-specific
     "DESI_only": ("DESI DR1 alone, with the rest of the DR1 + hires setup.",
                   {"data_label": ["DESIY1_QMLE3"]}),
+    "DESI_only_lace_mpg": ("DESI DR1 alone with the LaCE GP emulator on the MPG suite (the DR1 paper "
+                           "emulator), with the rest of the DR1 + hires setup.",
+                           {"data_label": ["DESIY1_QMLE3"], "emulator_label": "lace_mpg"}),
     "hires_only": ("Karacayli et al. (2022) alone; no resolution correction.",
                    {"data_label": [HIRES], "syst_data_labels": None, "fid_syst": NO_RESOLUTION}),
     "no_resolution": ("No DESI resolution correction (R_coeff fixed at 0).", {"fid_syst": NO_RESOLUTION}),

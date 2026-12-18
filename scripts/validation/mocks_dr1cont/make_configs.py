@@ -1,53 +1,65 @@
-"""Simulation-mock configs (DESI DR1 + hires, forest_mpg_gp) with the DESI DR1
-best-fit contaminants as truth.
+"""Simulation-mock configs (DESI DR1 + hires, forest_mpg_gp) with the contaminants of the latest
+DESI DR1 analysis as truth.
 
 For every simulation of ``configs/mocks/<sim>/`` writes
 ``configs/mocks/<sim>/DESIY1_QMLE3__Karacayli2022_forest_mpg_gp_dr1cont.yaml``:
-``base_config`` is the existing null-contaminant mock config of that
-simulation, and only the contaminants change:
+``base_config`` is the null-contaminant mock config of that simulation, and only the
+contaminant truth changes:
 
-- ``true_cont``: DR1 metals and the 4 HCD classes
-  (data/ics/DESIY1_QMLE3_lace_mpg_ic_global.npy, nodes z = 2.2 and 4.2; Table
-  D2 of arXiv:2601.21432), in the fitted parametrization (square amplitudes),
-  the same truth as the forecasts ``*_sq_dr1cont``. The mock is the
-  simulation P1D times the contaminant model, with the simulation's own mean
-  flux in the metal terms (``BaseMockP1D.simulation_mean_flux``).
-- ``fid_cont``: the same values, so the minimizer starts the contaminants at
-  the truth (s = 0, the null of A = s^2, is a stationary point).
+- ``true_cont``: the best fit (``fit.mle_cube``) of a DESI DR1 result, by default the latest
+  data chain on the current baseline (decision 2026-12-18: the truths follow the latest version
+  of the real-data analysis; still in the testing phase, rerun this script when it changes).
+  Every contaminant family is written in its fitted parametrization: value at each node, otype,
+  ztype, nodes and, for exp_soft amplitudes, the soft floor A0. The mock is the simulation P1D
+  times the contaminant model, with the simulation's own mean flux in the metal terms
+  (``BaseMockP1D.simulation_mean_flux``).
+- the fitted model is the baseline of the defaults: the minimizer starts from the default
+  contaminant values (the fit may have fewer nodes than the truth).
 
-Run from the cup1d repository.
+Run from the cup1d repository::
+
+    python scripts/validation/mocks_dr1cont/make_configs.py [results.npy or chain_N folder]
 """
+import os
+import sys
+
 import numpy as np
 import yaml
 
-IC = np.load("data/ics/DESIY1_QMLE3_lace_mpg_ic_global.npy", allow_pickle=True).item()
-ZN = [2.2, 4.2]
-AMPS = ["f_Lya_SiIII", "f_Lya_SiII", "f_SiIIa_SiIIb", "HCD_damp1", "HCD_damp2", "HCD_damp3", "HCD_damp4"]
-OTHER = ["s_Lya_SiIII", "s_Lya_SiII", "s_SiIIa_SiIIb", "f_SiIIa_SiIII", "f_SiIIb_SiIII"]
-SIMS = ["mpg_central", "mpg_seed", "nyx_central", "nyx_seed", "accel2", "sherwood"]
-try:  # the simulations of make_sim_configs.py
-    from make_sim_configs import NYX, MPG
-except ImportError:
-    import sys, os
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from make_sim_configs import NYX, MPG
-SIMS += NYX + MPG
+DEFAULT_RESULTS = ("/pscratch/sd/j/jjchaves/out_DESI_DR1/DESIY1_QMLE3/DESI_only_lace_mpg/lace_mpg/"
+                   "chain_2/sampler_results.npy")
 BASE = "DESIY1_QMLE3__Karacayli2022_forest_mpg_gp"
+# per-family settings copied from the fitted section to the truth
+COPY = ("otype", "ztype", "znodes", "soft_floor")
 
 
-def cont_block():
-    """DR1 best fit; amplitudes as A = s^2 (s = sqrt(A)), the rest as fitted (exp)."""
+def simulations():
+    """The simulations with mock configs (make_sim_configs.py adds NYX and MPG)."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from make_sim_configs import MPG, NYX
+
+    return ["mpg_central", "mpg_seed", "nyx_central", "nyx_seed", "accel2", "sherwood"] + NYX + MPG
+
+
+def truth_block(results):
+    """``true_cont`` entries of every fitted contaminant family of a saved result."""
+    names = list(results["parameter_names"])
+    bounds = np.asarray([results["parameter_bounds"][name] for name in names], dtype=float)
+    cube = np.asarray(results["fit"]["mle_cube"], dtype=float)
+    values = dict(zip(names, bounds[:, 0] + cube * (bounds[:, 1] - bounds[:, 0])))
+    fid = results["config"]["fid_cont"]
     out = {}
-    for name in AMPS + OTHER:
-        ln_a = np.asarray(IC[name]["val"], dtype=float)
-        assert list(IC[name]["z"]) == ZN and IC[name]["otype"] == "exp", name
-        square = name in AMPS
-        vals = np.sqrt(np.exp(ln_a)) if square else ln_a
-        out[name] = [round(float(v), 6) for v in vals]
-        out[f"{name}_otype"] = "square" if square else "exp"
-        out[f"{name}_ztype"] = "interp_lin"
-        out[f"n_{name}"] = 2
-        out[f"{name}_znodes"] = list(ZN)
+    for key, n in fid.items():
+        if not key.startswith("n_") or not n:
+            continue
+        family = key[2:]
+        out[family] = [round(float(values[f"{family}_{i}"]), 6) for i in range(int(n))]
+        out[key] = int(n)
+        for suffix in COPY:
+            value = fid.get(f"{family}_{suffix}")
+            if value is not None:
+                out[f"{family}_{suffix}"] = (np.round(np.asarray(value, dtype=float), 6).tolist()
+                                             if suffix == "znodes" else value)
     return out
 
 
@@ -58,16 +70,28 @@ class _NoAliases(yaml.SafeDumper):
 
 HEAD = """# Generated by scripts/validation/mocks_dr1cont/make_configs.py.
 # {sim} mock on DESI DR1 + Karacayli 2022 (forest_mpg_gp) as {base}.yaml, with the
-# DESI DR1 best-fit metals and HCDs as contaminant truth (square amplitudes, nodes
-# z = 2.2 and 4.2; the forecasts *_sq_dr1cont have the same truth). The minimizer
-# starts the contaminants at the truth (fid_cont).
+# contaminants of the latest DESI DR1 analysis as truth (best fit of
+# {results}).
+# The fit uses the baseline contaminant model of the defaults.
 """
 
-for sim in SIMS:
-    cfg = {"base_config": f"{BASE}.yaml", "true_cont": cont_block(), "fid_cont": cont_block(),
-           "out_folder": f"./mock_{sim}_dr1cont/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp"}
-    path = f"configs/mocks/{sim}/{BASE}_dr1cont.yaml"
-    with open(path, "w") as f:
-        f.write(HEAD.format(sim=sim, base=BASE))
-        yaml.dump(cfg, f, Dumper=_NoAliases, sort_keys=False, default_flow_style=None)
-    print("wrote", path)
+
+def main():
+    path = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_RESULTS
+    if os.path.isdir(path):
+        path = os.path.join(path, "sampler_results.npy")
+    results = np.load(path, allow_pickle=True).item()
+    truth = truth_block(results)
+    sims = simulations()
+    for sim in sims:
+        cfg = {"base_config": f"{BASE}.yaml", "true_cont": truth,
+               "out_folder": f"./mock_{sim}_dr1cont/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp"}
+        out = f"configs/mocks/{sim}/{BASE}_dr1cont.yaml"
+        with open(out, "w") as f:
+            f.write(HEAD.format(sim=sim, base=BASE, results=path))
+            yaml.dump(cfg, f, Dumper=_NoAliases, sort_keys=False, default_flow_style=None)
+    print(f"wrote {len(sims)} configs, truth from {path}")
+
+
+if __name__ == "__main__":
+    main()

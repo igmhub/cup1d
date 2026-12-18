@@ -44,7 +44,7 @@ class CompiledResiduals:
         evaluate, to_physical = build_log_density(self.prepared, self.backend)
         self.names = self.prepared.names
         self.n = len(self.names)
-        whiten = jnp.asarray(cholesky(np.asarray(like.joint_icov_P1D_kms, dtype=float), lower=True).T)
+        whiten = jnp.asarray(cholesky(np.asarray(self.prepared.inverse_cov, dtype=float), lower=True).T)
         prior = self.prepared.gauss_sigma
         if prior is not None:
             ok = np.isfinite(np.asarray(prior)) & (np.asarray(prior) > 0)

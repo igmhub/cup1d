@@ -67,11 +67,17 @@ class PosteriorPlotter:
     def __init__(self, samples, out_folder, igm=None, contaminants=None, syst_znodes=None,
                  z_range=(2.2, 4.2), k_range=(1e-3, 0.04), dkms_diMpc=None, best_fit=None,
                  n_model_samples=4000, seed=0, fontsize=16, formats=("png", "pdf"), log=print,
-                 reference=None, truth=None, star_truth=None, igm_znodes=None, fitter=None):
+                 reference=None, truth=None, star_truth=None, igm_znodes=None, fitter=None,
+                 param_truth=None, param_otypes=None, param_soft_floors=None):
         self.samples = samples
         self.fitter = fitter
         self.truth = truth
         self.star_truth = star_truth
+        # true parameter values of a mock or forecast (params_vs_star), None for data
+        self.param_truth = param_truth
+        # sampled otype per parameter: params_vs_star shows the amplitudes as A
+        self.param_otypes = dict(param_otypes or {})
+        self.param_soft_floors = dict(param_soft_floors or {})  # {family: A0} of exp_soft families
         self.reference = reference
         self.out = Path(out_folder)
         self.out.mkdir(parents=True, exist_ok=True)
@@ -133,9 +139,26 @@ class PosteriorPlotter:
             kwargs["truth"] = truth
         if "star_truth" not in kwargs:
             kwargs["star_truth"] = cls._star_truth(like, samples)
+        if "param_truth" not in kwargs and kwargs["star_truth"] is not None:
+            # same condition as the star truth: a mock or forecast, not blinded
+            truth = (getattr(like, "truth", None) or {}).get("like_params") or {}
+            # IGM node entries are placeholders (the IGM truth is a history: igm_histories)
+            igm = ("tau_eff_", "sigT_kms_", "gamma_", "kF_kms_")
+            kwargs["param_truth"] = {**{k: float(v) for k, v in truth.items()
+                                        if np.ndim(v) == 0 and np.isfinite(v) and not k.startswith(igm)},
+                                     **kwargs["star_truth"]}
         if "reference" not in kwargs:
             kwargs["reference"] = cls._dr1_reference(like, kwargs.get("log", print))
         kwargs.setdefault("fitter", analysis.fitter)
+        if "param_otypes" not in kwargs:
+            from cup1d.utils.otypes import parameter_otypes
+
+            kwargs["param_otypes"] = parameter_otypes(analysis.args, list(like.free_params))
+        if "param_soft_floors" not in kwargs:
+            from cup1d.utils.otypes import soft_floor
+
+            fid_cont = getattr(analysis.args, "fid_cont", {}) or {}
+            kwargs["param_soft_floors"] = {f"HCD_damp{i}": soft_floor(fid_cont, f"HCD_damp{i}") for i in range(1, 5)}
         return cls(samples, out_folder or folder, igm=like.theory.model_igm,
                    contaminants=like.theory.model_cont, **kwargs)
 
@@ -199,16 +222,24 @@ class PosteriorPlotter:
         return self.save(star.plot_star_literature(self.samples, fontsize=self.fontsize),
                          "star_literature")
 
-    def parameters_vs_star(self, max_columns=6, include_cosmology=False):
-        """``params_vs_star_<group>``: every parameter group against the star parameters."""
+    def parameters_vs_star(self, max_columns=6, include_cosmology=False, amplitudes=False):
+        """``params_vs_star_<group>``: every parameter group against the star parameters.
+
+        By default in the sampled coordinates; ``amplitudes=True`` shows the metal and HCD amplitudes as A
+        (``exp``, ``exp_soft``, ``square`` otypes; :func:`parameters.amplitude_otype_transforms`) and saves the
+        figures as ``params_vs_star_<group>_amplitudes``.
+        """
         paths = []
         for group, names in parameters.group_parameters(self.samples, include_cosmology=include_cosmology).items():
             chunks = [names[i:i + max_columns] for i in range(0, len(names), max_columns)]
             for n, chunk in enumerate(chunks):
                 suffix = f"_{n}" if len(chunks) > 1 else ""
                 slug = "".join(c if c.isalnum() else "_" for c in group.replace("$", "")).strip("_").lower()
-                fig = parameters.plot_parameters_vs_star(self.samples, chunk, title=group, fontsize=self.fontsize)
-                paths += self.save(fig, f"params_vs_star_{slug}{suffix}")
+                transforms = (parameters.amplitude_otype_transforms(chunk, self.param_otypes, self.param_soft_floors)
+                              if amplitudes else None)
+                fig = parameters.plot_parameters_vs_star(self.samples, chunk, title=group, fontsize=self.fontsize,
+                                                         truth=self.param_truth, transforms=transforms)
+                paths += self.save(fig, f"params_vs_star_{slug}{suffix}" + ("_amplitudes" if amplitudes else ""))
         return paths
 
     def correlation(self):

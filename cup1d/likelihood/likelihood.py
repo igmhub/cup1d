@@ -15,7 +15,7 @@ from cup1d.utils import blinding
 from cup1d.utils import ic_files
 from cup1d.utils.warn_once import numpy_errors_once
 from cup1d.likelihood import parameter as parameter_space
-from cup1d.utils.otypes import convert_otype, history_otype, interp_ic_history, legacy_otype
+from cup1d.utils.otypes import convert_otype, history_otype, interp_ic_history, legacy_otype, soft_floor
 from cup1d.utils.batch import as_columns, row
 
 
@@ -838,9 +838,11 @@ class Likelihood(object):
         -----
         IGM truth coefficients are only assigned when the simulation IGM
         history matches the fiducial one; otherwise they are NaN (not
-        comparable). Contaminant and systematic coefficients take the
-        fiducial values of the fit, which must equal the true model (null in
-        mocks and forecasts).
+        comparable). Contaminant and systematic coefficients of interpolated
+        families are the true history at the nodes of the fit, in the fitted
+        parametrization (:meth:`_true_coefficients`; exact when the fit has the
+        truth's nodes, a projection otherwise); pivot families take the
+        fiducial values of the fit.
         """
 
         # access true cosmology used in mock data
@@ -868,6 +870,7 @@ class Likelihood(object):
         self.truth["like_params_cube"] = {}
         pname2 = {"As": "Delta2_star", "ns": "n_star", "nrun": "alpha_star"}
         igm_prefixes = ("tau_eff", "sigT_kms", "gamma", "kF_kms")
+        true_coefficients = self._true_coefficients()
         for name, parameter in self.free_params.items():
             if name in pname2:
                 value = self.truth["cosmo"][name]
@@ -875,12 +878,57 @@ class Likelihood(object):
             elif name.startswith(igm_prefixes):
                 value = parameter["value"] if equal_IGM else np.nan
             else:
-                value = parameter["value"]
+                value = true_coefficients.get(name, parameter["value"])
             self.truth["like_params"][name] = float(value)
             self.truth["like_params_cube"][name] = (
                 parameter_space.value_in_cube(self.free_params, name, value)
                 if np.isfinite(value) else np.nan
             )
+
+    def _true_coefficients(self):
+        """Truth of the fitted contaminant and systematic coefficients (synthetic data).
+
+        The true models (``true_cont``, ``true_syst``, each family with the truth's own nodes) are
+        evaluated at the nodes of every interpolated family of the fit and converted to its
+        parametrization (otype, soft floor). Pivot families are left out.
+
+        Returns
+        -------
+        dict
+            ``{parameter name: value}``; empty without a true configuration.
+        """
+        from cup1d.likelihood.parameters import true_free_parameters
+        from cup1d.models.contaminants.model_contaminants import Contaminants
+        from cup1d.models.contaminants.model_systematics import Systematics
+
+        args = getattr(self, "args", None)
+        if args is None or getattr(args, "true_cont", None) is None:
+            return {}
+        names = true_free_parameters(args, list(self.free_params))
+        true_cont = Contaminants(free_param_names=names, pars_cont=args.true_cont,
+                                 ic_correction=getattr(args, "ic_correction", None))
+        true_syst = Systematics(free_param_names=names, pars_syst=args.true_syst)
+
+        def submodels(cont, syst):
+            models = list(cont.metal_models.values()) + [cont.hcd_model, syst.resolution_model]
+            return {family: model for model in models for family in getattr(model, "list_coeffs", [])}
+
+        fit = submodels(self.theory.model_cont, self.theory.model_syst)
+        true = submodels(true_cont, true_syst)
+        out = {}
+        for name in self.free_params:
+            family, index = split_string(name)
+            if family not in fit or family not in true:
+                continue
+            props = fit[family].prop_coeffs
+            ztype = props.get(family + "_ztype", "")
+            if not str(ztype).startswith("interp"):
+                continue
+            znode = float(np.atleast_1d(props[family + "_znodes"])[int(index)])
+            amplitude = float(np.atleast_1d(true[family].get_value(family, znode))[0])
+            out[name] = float(convert_otype(amplitude, "const", props.get(family + "_otype"),
+                                            to_soft_floor=soft_floor(props, family)))
+        return out
 
     # truth["igm"] key -> key of igm_at_point, and the conversion of the truth value
     _TRUTH_IGM = {"tau_eff": ("mF", lambda tau: np.exp(-tau)), "sigT_kms": ("sigT_kms", None),
@@ -2318,6 +2366,7 @@ class Likelihood(object):
                 saved_otype,
                 history_otype(self.args, pname),
                 floor=parameter["min_value"],
+                to_soft_floor=soft_floor(self.args.fid_cont, pname),
             )
 
             if verbose and (self.rank == 0):
@@ -2423,6 +2472,7 @@ class Likelihood(object):
                     znode,
                     history_otype(self.args, pname),
                     floor=parameter["min_value"],
+                    to_soft_floor=soft_floor(self.args.fid_cont, pname),
                 )
 
             if verbose and (self.rank == 0):

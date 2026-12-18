@@ -1,4 +1,6 @@
 # Synthetic mock based on the MPG central simulation and DESI DR1 covariance.
+# Model of the published DR1 analysis.
+base_config: ../../cm2026/dr1_paper_model.yaml
 data_label:
   - mpg_central
 # Simulation labels are not yet accepted by Lace's Cosmology class. Use the

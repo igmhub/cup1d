@@ -76,13 +76,13 @@ class EmulatorPriorPlotter:
         """
         if self.ranges is not None and suite in self.ranges:
             return self.ranges[suite]
-        from cup1d.configuration.cm2026 import make_cm2026_defaults, make_cm2026_synth_defaults
+        from cup1d.configuration.cm2026 import make_cm2026_defaults
         from cup1d.emulator.utils_sims import get_training_hc
         from lace.cosmo.cosmology import Cosmology
 
         from cup1d.theory.theory import primordial_prior_ranges
 
-        defaults = make_cm2026_synth_defaults() if self.synthetic else make_cm2026_defaults()
+        defaults = make_cm2026_defaults("mock" if self.synthetic else "data")
         defaults.update(self.settings or {})
         cosmo = Cosmology(cosmo_label=defaults["fid_cosmo_label"])
         priors = primordial_prior_ranges(

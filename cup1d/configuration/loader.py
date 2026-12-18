@@ -18,6 +18,12 @@ RETIRED_KEYS = frozenset({"pre_defined", "drop_emu_sim", "cov_label_hires", "sys
 _MODEL_SECTIONS = ("fid_igm", "fid_cont", "fid_syst", "true_igm", "true_cont", "true_syst")
 
 
+# mapping options whose null value means "off", so a user YAML may set them to null
+_NULLABLE_MAPPINGS = ("hull_extend",)
+# options removed from the code, dropped from older configurations (saved runs)
+_REMOVED_OPTIONS = {"mcmc": ("burn_in_chunk", "burn_in_nsigma")}  # log-posterior burn-in rule, 2026-12-18
+
+
 def rename_legacy_keys(options):
     """Translate renamed options of older configurations to the current names.
 
@@ -36,6 +42,9 @@ def rename_legacy_keys(options):
         Copy with the current names.
     """
     options = dict(options)
+    for name, removed in _REMOVED_OPTIONS.items():
+        if isinstance(options.get(name), dict) and any(key in options[name] for key in removed):
+            options[name] = {k: v for k, v in options[name].items() if k not in removed}
     for name in _MODEL_SECTIONS:
         section = options.get(name)
         if not isinstance(section, dict):
@@ -187,10 +196,11 @@ def apply_overrides(
     verbose : bool, default=True
         Print each leaf's source or explicit deletion.
     warn_unknown : bool, default=True
-        Warn about nested keys absent from the defaults, which are usually
-        typos (e.g. ``cov_factor.val_stats``). Known extensions, such as
-        ``<parameter>_znodes`` in model sections, ``cov_factor.z`` or entries
-        of mappings that are empty by default, do not warn.
+        Raise ``ValueError`` for nested keys absent from the defaults (typos
+        such as ``cov_factor.val_stats``, or options never declared). Known
+        extensions, such as ``<parameter>_znodes`` in model sections,
+        ``cov_factor.z`` or entries of mappings that are empty by default, are
+        accepted. False for configurations already resolved (saved runs).
 
     Returns
     -------
@@ -248,6 +258,12 @@ def apply_overrides(
             continue
 
         user_value = overrides[key]
+        # options that are off when null (hull_extend) may switch a default mapping off
+        if isinstance(default_value, dict) and user_value is None and key in _NULLABLE_MAPPINGS:
+            resolved[key] = None
+            if verbose:
+                _print_values(name, None, source="user-provided")
+            continue
         if isinstance(default_value, dict):
             if not isinstance(user_value, dict):
                 raise TypeError(f"Option {name} must be a YAML mapping")
@@ -270,11 +286,11 @@ def apply_overrides(
         if warn_unknown and not _is_known_extension(defaults, key, prefix):
             close = difflib.get_close_matches(key, list(defaults), n=1)
             hint = f" Did you mean {prefix}{close[0]}?" if close else ""
-            warnings.warn(
-                f"Unknown option {name} is not in the defaults and may be a "
-                f"typo; it is kept but may be ignored.{hint}",
-                UserWarning,
-                stacklevel=2,
+            # an error since 2026-12-18 (was a warning): every option must be declared
+            # in the defaults (cup1d.configuration.registry)
+            raise ValueError(
+                f"Unknown option {name} is not declared in the defaults "
+                f"(cm2026_defaults.yaml or a layer of this kind of run).{hint}"
             )
         resolved[key] = _coerce_additional(overrides[key], name)
         if verbose:

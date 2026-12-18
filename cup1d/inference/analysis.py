@@ -6,7 +6,7 @@ from cup1d.utils.mpi import get_comm
 
 from cup1d.theory.factory import set_theory
 from cup1d.emulator.factory import set_emulator
-from cup1d.likelihood.parameters import set_free_likelihood_parameters
+from cup1d.likelihood.parameters import set_free_likelihood_parameters, true_free_parameters
 from cup1d.p1ds.factory import is_synthetic_data_label, set_p1d
 from cup1d.configuration.args import Args
 from cup1d.likelihood.likelihood import Likelihood
@@ -155,7 +155,8 @@ class Analysis(object):
             true_theory = set_theory(
                 self.args,
                 self.emulator,
-                free_parameters,
+                # the truth's own node count for every contaminant / systematic family
+                true_free_parameters(self.args, free_parameters),
                 fid_or_true="true",
                 use_hull=getattr(self.args, "use_hull", True),
             )

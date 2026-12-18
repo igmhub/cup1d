@@ -7,6 +7,8 @@
 # All data selection, nuisance modelling, priors, and runtime defaults come
 # from ``configs/cm2026/cm2026_defaults.yaml``.  This override changes the
 # emulator.
+# Model of the published DR1 analysis.
+base_config: ../cm2026/dr1_paper_model.yaml
 emulator_label: forest_mpg_gp
 name_variation: no_inflate
 cov_factor:

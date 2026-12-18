@@ -60,6 +60,8 @@ class Contaminants(object):
         fid_vals = {}
         for key in pars_cont:
             fid_vals[key] = pars_cont[key]
+            if pars_cont.get(key + "_soft_floor") is not None:  # exp_soft floor A0 of the family (null: default)
+                prop_coeffs[key + "_soft_floor"] = pars_cont[key + "_soft_floor"]
             for key2 in ["otype", "ztype", "znodes"]:
                 key3 = key + "_" + key2
                 if key3 in pars_cont:

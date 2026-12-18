@@ -14,7 +14,7 @@ Cosmological inference from the Lyman-alpha 1D flux power spectrum (P1D): DESI D
 - `cup1d/inference/` `Analysis` orchestrator, `Fitter` (unit cube, minimizer, emcee, save/restore), ICs, curvature.
 - `cup1d/postprocessing/` plots/tables/chain products from saved results.
 - `cup1d/utils/` rebinning, blinding, batch columns (`batch.py`), otypes, IC paths (`ic_files.py`), `warn_once`, MPI only in multi-task launches (`mpi.py`: `get_comm()`, never `from mpi4py import MPI`). Outputs: a relative `out_folder` resolves against `get_output_root()` (`$CUP1D_OUTPUT_ROOT`, else `$SCRATCH/out_DESI_DR1`); `chain_N` folders appear only when something is saved.
-- `configs/` YAML: `cm2026/` (defaults, baseline, `variations/`), `forecasts/`, `mocks/`, `hires/` (DR1 + hires baselines, `variations/` on top of `hires_forestflow.yaml` via `base_config`), `tan2026/`, `desi_dr1_tests/`.
+- `configs/` YAML: `cm2026/` (defaults, baseline, `variations/`), `forecasts/`, `mocks/`, `hires/` (DR1 + hires data selections, `variations/` on top of `hires_forestflow.yaml` via `base_config`; the model baseline is in the defaults), published DR1 configs pinned by `base_config: cm2026/dr1_paper_model.yaml`, `tan2026/`, `desi_dr1_tests/`.
 - `data/` committed assets: `p1d_measurements/`, `ics/` (auto-loaded initial conditions), `hull/`, `blinding_dr1.npy`, `planck_linP_chains/`.
 - `scripts/data/data_sampler.py` CLI run; `scripts/create_{global,at_a_time}_initial_conditions.py`; `scripts/configs/generate_cm2026.py`; `scripts/nersc/` Slurm launchers.
 - `scripts/validation/<topic>/` self-contained validation studies (configs, scripts, Slurm jobs, README with results).
@@ -41,9 +41,9 @@ Cosmological inference from the Lyman-alpha 1D flux power spectrum (P1D): DESI D
 - `tests/test_forecast_truth.py`: `configs/forecasts/DESIY1_QMLE3_mpgcen_lace_mpg_hcdsq.yaml` (fit metal null amplitudes set to the truth's -20) has chi2 < 1e-6 at the truth.
 
 ## Configuration in one breath
-- Defaults: `configs/cm2026/cm2026_defaults.yaml` (synthetic: `cm2026_synth_defaults.yaml`, selected only by `synthetic=True`). Read from the repo checkout via `get_path_repo`, so use an editable install.
+- Defaults: `configs/cm2026/cm2026_defaults.yaml` (general, every kind of run) plus layers that only add options: `cm2026_synthetic_layer.yaml` (forecasts and mocks) and `cm2026_mock_layer.yaml` (mocks only); `make_cm2026_defaults(kind)` with kind data / forecast / mock, chosen from the data labels when `synthetic=True` (`args.run_kind`). Read from the repo checkout via `get_path_repo`, so use an editable install.
 - User YAML = sparse overrides deep-merged onto the defaults. Unknown top-level key -> `ValueError`; unknown nested key -> warning; `__delete__: [keys]` removes keys.
-- `from_variation(name)` = defaults + `cm2026_base.yaml` + `variations/<name>.yaml`; `from_yaml(file)` = defaults + that file (+ its `base_config` chain, applied first).
+- `from_variation(name)` = defaults + `cm2026_base.yaml` + `variations/<name>.yaml` (each with its `base_config` chain); `from_yaml(file)` = defaults + that file (+ its `base_config` chain, applied first).
 - Details and pitfalls: `cup1d/configuration/CLAUDE.md`.
 
 ## Nested CLAUDE.md files (load when you open files there)

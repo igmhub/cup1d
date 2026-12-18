@@ -45,9 +45,16 @@ def switched_off(model, family):
         offset (the redshift slopes are zero); for node histories every node.
     """
     n_pars = model.n_pars.get(family, 0)
-    log_amplitude = model.prop_coeffs.get(family + "_otype") == "exp"
+    otype = model.prop_coeffs.get(family + "_otype")
     pivot = model.prop_coeffs.get(family + "_ztype") == "pivot"
-    off = LOG_AMPLITUDE_OFF if log_amplitude else 0.0
+    if otype == "exp":
+        off = LOG_AMPLITUDE_OFF
+    elif otype == "exp_soft":
+        from cup1d.utils.otypes import soft_floor
+
+        off = float(np.log(soft_floor(model.prop_coeffs, family)))  # A = 0
+    else:
+        off = 0.0
     return {
         f"{family}_{index}": (off if (index == 0 or not pivot) else 0.0)
         for index in range(n_pars)

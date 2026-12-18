@@ -1,4 +1,4 @@
-"""Prepared ForestFlow projection, interpolation and rebinning (NumPy or JAX).
+"""Prepared emulator P1D (ForestFlow projection or LaCE GP), interpolation and rebinning (NumPy or JAX).
 
 The fixed-background DR1+hires forward model as a pure function of the
 ordered free-parameter array:
@@ -80,16 +80,20 @@ class PreparedProjection:
     data_keys: tuple
     index_As: int
     index_ns: int
+    # LaCE GP emulator (lace_mpg) instead of the ForestFlow projection: the
+    # coefficients of its P1D basis (cup1d.numerics.lace_gp); None for ForestFlow
+    lace_state: object = None
+    lace_basis: object = None
+    lace_mF_grid: object = None
+    lace_norm: object = None
 
 
 def prepare_projection(like, backend: Backend):
-    """Freeze the ForestFlow projection of a built baseline likelihood."""
+    """Freeze the emulator P1D (ForestFlow projection or LaCE GP) of a built baseline likelihood."""
     theory, emulator = like.theory, like.theory.emulator
-    if not getattr(emulator, "forestflow", False) or emulator.label != "forest_mpg_gp":
-        raise ValueError("the prepared projection supports forest_mpg_gp only")
-    integrator = emulator.integrator
-    if not isinstance(integrator, P1DIntegratorKMu):
-        raise ValueError("the prepared projection supports the k_mu quadrature only")
+    lace = not getattr(emulator, "forestflow", False) and emulator.label == "lace_mpg"
+    if not lace and (not getattr(emulator, "forestflow", False) or emulator.label != "forest_mpg_gp"):
+        raise ValueError("the prepared projection supports forest_mpg_gp and lace_mpg only")
     if "Si_kaiser" in getattr(theory.model_cont, "metal_models", {}):
         raise ValueError("Kaiser metal moments are not supported")
     names = list(like.free_params)
@@ -101,13 +105,28 @@ def prepare_projection(like, backend: Backend):
     M = np.asarray(fid.get_dkms_dMpc(z_union), dtype=float)
     k_emu_kms = np.asarray(k_union, dtype=float)
     k_emu_iMpc = k_emu_kms * M[:, None]
-    k3d, mu, weights = integrator.geometry(k_emu_iMpc)
-    model = emulator.model.model_Arinyo
-    if model.linear.fiducial_cosmology is not fid or not model.linear.cache_fiducial_linP:
-        raise ValueError("ForestFlow must rescale cup1d's fiducial cosmology with its fiducial cache")
-    fid_linP = np.asarray(model.linear._fiducial_linP_Mpc_cached(z_union, k3d), dtype=float)
-    growth = np.asarray(fid.get_growth_rate(z_union), dtype=float)
     fid_primordial = fid.get_primordial_params()
+    if lace:
+        from .lace_gp import basis_matrix, lace_gp_state, normalization_tables
+
+        if tuple(emulator.emu_params) != GP_INPUTS:
+            raise ValueError(f"unexpected LaCE emulator inputs {emulator.emu_params}")
+        state = lace_gp_state(emulator.model, xp=backend.xp)
+        grid, tables = normalization_tables(emulator.model, k_emu_iMpc)
+        lace_arrays = (state, _frozen(basis_matrix(k_emu_iMpc, state.kmax_Mpc), backend),
+                       _frozen(grid, backend), _frozen(tables, backend))
+        k3d = mu = weights = fid_linP = None
+    else:
+        integrator = emulator.integrator
+        if not isinstance(integrator, P1DIntegratorKMu):
+            raise ValueError("the prepared projection supports the k_mu quadrature only")
+        k3d, mu, weights = integrator.geometry(k_emu_iMpc)
+        model = emulator.model.model_Arinyo
+        if model.linear.fiducial_cosmology is not fid or not model.linear.cache_fiducial_linP:
+            raise ValueError("ForestFlow must rescale cup1d's fiducial cosmology with its fiducial cache")
+        fid_linP = np.asarray(model.linear._fiducial_linP_Mpc_cached(z_union, k3d), dtype=float)
+        lace_arrays = (None, None, None, None)
+    growth = np.asarray(fid.get_growth_rate(z_union), dtype=float)
 
     # one group sharing the fine grid; its emulator rows in union order
     group = tuple(like.Rebin_data.groups[0])
@@ -122,17 +141,20 @@ def prepare_projection(like, backend: Backend):
         if slices[key] != slices[lead]:
             raise ValueError("data sets of a group must share their emulator rows")
     rebin = {key: tuple(_frozen(w, backend) for w in like.Rebin_data._weights(key)) for key in group}
-    state = emulator.model.emulator.numerical_state(xp=backend.xp)
-    if tuple(state.input_labels) != GP_INPUTS:
-        raise ValueError(f"unexpected GP input order {state.input_labels}")
+    state = None
+    if not lace:
+        state = emulator.model.emulator.numerical_state(xp=backend.xp)
+        if tuple(state.input_labels) != GP_INPUTS:
+            raise ValueError(f"unexpected GP input order {state.input_labels}")
+    frozen = lambda values: None if values is None else _frozen(values, backend)
     return PreparedProjection(
         _frozen(z_union, backend), _frozen(M, backend), _frozen(k_emu_kms, backend),
-        _frozen(k3d, backend), _frozen(mu, backend), _frozen(weights, backend),
-        _frozen(fid_linP, backend), _frozen(growth, backend),
+        frozen(k3d), frozen(mu), frozen(weights),
+        frozen(fid_linP), _frozen(growth, backend),
         float(fid_primordial["As"]), float(fid_primordial["ns"]),
         float(fid.CAMBparams.InitPower.pivot_scalar), state, tuple(interpolation),
         {key: tuple(item[0] for item in slices[key]) for key in group}, rebin, group,
-        names.index("As"), names.index("ns"),
+        names.index("As"), names.index("ns"), *lace_arrays,
     )
 
 
@@ -185,11 +207,15 @@ def build_derived_model(prepared: PreparedForwardModel, backend: Backend):
             "kF_Mpc": igm["kF_kms"] * proj.M[None, :],
         }
         physical = xp.stack([inputs[name] for name in GP_INPUTS], axis=-1)
-        arinyo = evaluate_numerical(physical, proj.gp_state, xp=xp)
+        if proj.lace_state is None:
+            arinyo = evaluate_numerical(physical, proj.gp_state, xp=xp)
+        else:  # LaCE: no Arinyo coefficients
+            arinyo = xp.zeros(physical.shape[:-1] + (0,))
         return {"emulator_inputs": inputs, "star": {"Delta2_star": star["Delta2_star"],
                                                     "n_star": star["n_star"]}, "arinyo": arinyo}
 
-    return derived, np.asarray(proj.z_union, dtype=float), tuple(proj.gp_state.output_labels)
+    labels = () if proj.lace_state is not None else tuple(proj.gp_state.output_labels)
+    return derived, np.asarray(proj.z_union, dtype=float), labels
 
 
 def build_forward_model(prepared: PreparedForwardModel, backend: Backend, safe_inputs=None):
@@ -233,6 +259,14 @@ def build_forward_model(prepared: PreparedForwardModel, backend: Backend, safe_i
         theta = xp.atleast_2d(xp.asarray(theta))
         As, ns = theta[:, proj.index_As], theta[:, proj.index_ns]
         physical = xp.stack([inputs[name] for name in GP_INPUTS], axis=-1)
+        if proj.lace_state is not None:
+            from .lace_gp import evaluate_coefficients, normalization
+
+            # LaCE GP: basis coefficients (returned as "arinyo"), no P3D
+            coefficients = evaluate_coefficients(physical, proj.lace_state, xp=xp)
+            p1d = xp.exp(xp.einsum("bzc,zkc->bzk", coefficients, proj.lace_basis)) * normalization(
+                inputs["mF"], proj.lace_mF_grid, proj.lace_norm, xp=xp)
+            return coefficients, None, p1d
         arinyo = evaluate_numerical(physical, proj.gp_state, xp=xp)
         coefficient = {name: arinyo[..., i][..., None, None]
                        for i, name in enumerate(proj.gp_state.output_labels)}

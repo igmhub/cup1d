@@ -1,0 +1,5 @@
+# nyx_central DR1+hires mock without the signal scaling of the covariance (mock_cov_scaling: none),
+# to compare the exact-Hessian errors of the best fit with the default (signal) mock
+base_config: ../../../configs/mocks/nyx_central/DESIY1_QMLE3__Karacayli2022_forest_mpg_gp_dr1cont.yaml
+mock_cov_scaling: none
+out_folder: ./validation_posterior_width/mock_nyx_central_dr1cont_covnone/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp

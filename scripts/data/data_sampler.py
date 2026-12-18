@@ -60,9 +60,9 @@ def parse_arguments():
     parser.add_argument(
         "--path_out",
         default=None,
-        help="Root output directory. Results are written to "
-        "<path_out>/<data_label>/<name_variation or fit_type>/<emulator_label>/chain_N, "
-        "ignoring out_folder from the configuration.",
+        help="Root output directory of configurations with out_folder: null: results are "
+        "written to <path_out>/<data_label>/<name_variation or fit_type>/<emulator_label>/chain_N. "
+        "An explicit out_folder of the configuration is kept.",
     )
     # --stage sample: overrides of the configuration recorded in the result
     parser.add_argument("--n_steps", type=int, default=None,
@@ -170,8 +170,11 @@ def load_configuration(configuration, path_out, rank):
     """Args of a YAML (absolute or relative to the repository) or variation name."""
     options = {}
     if path_out is not None:
-        # out_folder: null derives the folder structure below path_out
-        options = {"path_out": path_out, "out_folder": None}
+        # path_out roots the derived folder of configurations with out_folder: null;
+        # an explicit out_folder is kept (configurations of the same data sets that
+        # differ otherwise, e.g. with and without ic_correction, would share the
+        # derived folder and pick up each other's minimizer result)
+        options = {"path_out": path_out}
     if configuration is not None and configuration.endswith(".yaml"):
         config_path = Path(configuration)
         if not config_path.is_absolute():
@@ -381,6 +384,9 @@ def plot_from_results(results, burn_in=None):
         return
     analysis = Analysis.from_results(_result_file(results, "sampler_results.npy"))
     if burn_in is not None:
+        # current burn-in settings (burn_in_min_tau, n_burn_in), not those frozen in the result,
+        # whose restored burn-in would otherwise act as the minimum
+        refresh_sampler_settings(analysis, 0)
         analysis.fitter.reload_chain(None if str(burn_in) == "auto" else int(burn_in))
         analysis.fitter.save_sampler_results()
     chain_products(analysis)
@@ -393,7 +399,7 @@ REFRESHED_MCMC = ("n_burn_in", "n_steps", "n_walkers", "n_walkers_total", "n_wal
                   "stored_steps_per_walker", "progress_every", "h5_flush_every", "thin", "init_scale", "init_rms", "init_max_sigma", "init_region_prob",
                   "mpi_ensemble", "backend", "resume", "converged_steps_over_tau",
                   "convergence_check_every", "convergence_first_check", "convergence_tau_rtol", "moves",
-                  "adaptive_burn_in", "burn_in_chunk", "burn_in_nsigma", "burn_in_min_tau", "adaptive_thin")
+                  "adaptive_burn_in", "burn_in_min_tau", "adaptive_thin")
 
 
 def _recorded_yaml(args):
@@ -416,10 +422,9 @@ def refresh_sampler_settings(analysis, rank):
     CM2026 defaults with the ``mcmc`` entries of the run's own YAML on top.
     """
     import yaml
-    from cup1d.configuration.cm2026 import make_cm2026_defaults, make_cm2026_synth_defaults
+    from cup1d.configuration.cm2026 import make_cm2026_defaults
 
-    synthetic = bool(getattr(analysis.args, "synthetic", False))
-    defaults = (make_cm2026_synth_defaults() if synthetic else make_cm2026_defaults())["mcmc"]
+    defaults = make_cm2026_defaults()["mcmc"]  # mcmc is a general option (same for every kind of run)
     settings = {key: defaults[key] for key in REFRESHED_MCMC if key in defaults}
     path = _recorded_yaml(analysis.args)
     if path is not None:

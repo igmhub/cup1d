@@ -38,12 +38,11 @@ def ineffective_options(args):
     list of (str, str)
         Option name and the reason it is ignored.
     """
-    from cup1d.configuration import make_cm2026_defaults, make_cm2026_synth_defaults
+    from cup1d.configuration import make_cm2026_defaults
     from cup1d.emulator.factory import FORESTFLOW_LABELS
     from cup1d.p1ds.factory import is_synthetic_data_label
 
-    defaults = (make_cm2026_synth_defaults if getattr(args, "synthetic", False)
-                else make_cm2026_defaults)()
+    defaults = make_cm2026_defaults(getattr(args, "run_kind", "mock" if getattr(args, "synthetic", False) else "data"))
 
     def changed(name, section=None):
         if section is None:

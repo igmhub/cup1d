@@ -92,6 +92,37 @@ def amplitude_transforms(names):
     return out
 
 
+def amplitude_otype_transforms(names, otypes, soft_floors=None):
+    """Show the metal and HCD amplitudes as the amplitude A itself, whatever their sampled otype.
+
+    ``exp``: A = exp(x); ``exp_soft``: A = exp(x) - A0 (A = 0 at the lower bound; A0 from ``soft_floors``,
+    ``{family: A0}``, default ``SOFT_FLOOR``); ``square``: A = x**2.
+    Linear (``const``) and non-amplitude parameters are left out (plotted as sampled).
+
+    Returns
+    -------
+    dict
+        ``{name: (function, label)}`` for :func:`plot_parameters_vs_star`.
+    """
+    from cup1d.postprocessing.labels import parameter_label
+    from cup1d.utils.otypes import SOFT_FLOOR
+
+    soft_floors = soft_floors or {}
+    out = {}
+    for name in names:
+        otype, family = otypes.get(name), family_of(name)
+        if not family.startswith(("f_", "HCD_damp")):
+            continue
+        if otype == "exp_soft":
+            a0 = float(soft_floors.get(family, SOFT_FLOOR))
+            out[name] = (lambda x, a0=a0: np.exp(x) - a0, parameter_label(name))
+        elif otype == "exp":
+            out[name] = (np.exp, parameter_label(name))
+        elif otype == "square":
+            out[name] = (np.square, parameter_label(name))
+    return out
+
+
 def parameters_vs_star_data(samples, names, transforms=None):
     """Weighted 16/50/84 quantiles and correlations behind :func:`plot_parameters_vs_star`.
 
@@ -119,7 +150,7 @@ def parameters_vs_star_data(samples, names, transforms=None):
 
 @styled
 def plot_parameters_vs_star(samples, names, title=None, fontsize=16, show_correlation=True,
-                            transforms=None):
+                            transforms=None, truth=None):
     """Plot the joint posterior of each parameter with Delta2_star and n_star.
 
     Parameters
@@ -137,6 +168,9 @@ def plot_parameters_vs_star(samples, names, title=None, fontsize=16, show_correl
     transforms : mapping, optional
         ``{name: (function, label)}``: plot ``function(values)`` with that
         label (prior bounds transformed too), e.g. :func:`amplitude_transforms`.
+    truth : mapping, optional
+        True values of a mock or forecast (parameters, ``Delta2_star``,
+        ``n_star``), drawn as red dashed lines and a marker.
 
     Returns
     -------
@@ -172,6 +206,17 @@ def plot_parameters_vs_star(samples, names, title=None, fontsize=16, show_correl
                 for edge in bounds:
                     if xrange[0] <= edge <= xrange[1]:
                         ax.axvline(edge, color="k", ls=":", lw=1)
+            if truth is not None:
+                x_true = truth.get(name)
+                if x_true is not None and name in transforms:
+                    x_true = float(transforms[name][0](np.float64(x_true)))
+                y_true = truth.get(STAR_PARAMETERS[i])
+                if x_true is not None and np.isfinite(x_true):
+                    ax.axvline(x_true, color="C3", ls="--", lw=1.2)
+                if y_true is not None and np.isfinite(y_true):
+                    ax.axhline(y_true, color="C3", ls="--", lw=1.2)
+                if x_true is not None and y_true is not None:
+                    ax.plot(x_true, y_true, "*", color="C3", ms=10)
             if show_correlation:
                 r = np.cov(values, star, aweights=w)
                 r = r[0, 1] / np.sqrt(r[0, 0] * r[1, 1])

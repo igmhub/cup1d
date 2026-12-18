@@ -1,6 +1,8 @@
 # Reduced global fit used to generate DESIY1_QMLE3_lace_mpg_ic_global.npy.
 # ``file_ic: null`` replaces the legacy ``ic_global=False``: do not read the
 # global IC file being regenerated.
+# Model of the published DR1 analysis.
+base_config: ../dr1_paper_model.yaml
 data_label:
   - DESIY1_QMLE3
 fix_cosmo: true

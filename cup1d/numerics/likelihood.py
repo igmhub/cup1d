@@ -62,6 +62,27 @@ class PreparedLikelihood:
     forward: object
 
 
+def data_covariance(like):
+    """Data-set order, covariance and inverse of the one Gaussian over every data set.
+
+    Several data sets: the joint covariance (``like.joint_keys``, DESI x hires
+    cross blocks included). One data set (DESI DR1 alone): its full covariance,
+    as the NumPy likelihood uses it.
+    """
+    keys = tuple(like.Rebin_data.zs)
+    joint = tuple(getattr(like, "joint_keys", None) or ())
+    if joint:
+        if set(joint) != set(keys):
+            raise ValueError("the prepared likelihood expects one joint covariance over every data set")
+        return (joint, np.asarray(like.joint_cov_P1D_kms, dtype=float),
+                np.asarray(like.joint_icov_P1D_kms, dtype=float))
+    if len(keys) != 1:
+        raise ValueError("the prepared likelihood expects one joint covariance over every data set")
+    key = keys[0]
+    return (keys, np.asarray(like.full_cov_P1D_kms[key], dtype=float),
+            np.asarray(like.full_icov_P1D_kms[key], dtype=float))
+
+
 def prepare_likelihood(like, backend: Backend):
     """Freeze the full baseline log density of a built ``Likelihood``."""
     theory = like.theory
@@ -73,9 +94,7 @@ def prepare_likelihood(like, backend: Backend):
         raise ValueError("analytic marginalization is not supported")
     if theory.star_priors is not None:
         raise ValueError("star priors are not supported")
-    joint = tuple(getattr(like, "joint_keys", None) or ())
-    if not joint or set(joint) != set(like.Rebin_data.zs):
-        raise ValueError("the prepared likelihood expects one joint covariance over every data set")
+    joint, covariance, inverse = data_covariance(like)
     names = tuple(like.free_params)
     lower = np.array([like.free_params[n]["min_value"] for n in names], dtype=float)
     upper = np.array([like.free_params[n]["max_value"] for n in names], dtype=float)
@@ -85,10 +104,9 @@ def prepare_likelihood(like, backend: Backend):
         gauss_mean = np.asarray(like.Gauss_priors_mean, dtype=float)
         gauss_sigma = np.asarray(like.Gauss_priors, dtype=float)
     data = np.concatenate([np.asarray(like.data[key].full_P1D_kms, dtype=float) for key in joint])
-    inverse = np.asarray(like.joint_icov_P1D_kms, dtype=float)
-    # independent check: Cholesky factor of the joint covariance itself
+    # independent check: Cholesky factor of the covariance itself
     # (lower triangle, as cho_factor(lower=True) in the NumPy likelihood)
-    cholesky = np.linalg.cholesky(np.asarray(like.joint_cov_P1D_kms, dtype=float))
+    cholesky = np.linalg.cholesky(covariance)
 
     # hull: every pairwise projection as rows of one (n_faces, n_inputs) matrix
     domain = theory.training_domain

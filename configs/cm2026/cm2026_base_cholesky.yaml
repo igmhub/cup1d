@@ -1,4 +1,6 @@
 # Baseline CM2026 analysis with a Cholesky-factorized covariance likelihood.
+# Model of the published DR1 analysis.
+base_config: dr1_paper_model.yaml
 covariance_method: cholesky
 # Output folder.
 out_folder: ./DESIY1_QMLE3/global_opt/CH24_mpgcen_gpr

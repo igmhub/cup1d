@@ -44,3 +44,36 @@ def set_free_likelihood_parameters(args, emulator_label="lace_mpg"):
             free_parameters.append(f"{key}_{ii}")
 
     return free_parameters
+
+
+def true_free_parameters(args, free_parameters):
+    """Free parameters that set up the true theory of synthetic data.
+
+    The true models are built with the free parameters of the fit for the cosmology and the IGM,
+    but every contaminant or systematic family that the truth configures (``n_<family>`` in
+    ``true_cont`` / ``true_syst``) gets the truth's own number of coefficients. Before 2026-12-18
+    the true families took the node count of the fit, so a truth with more nodes than the fit
+    (e.g. two nodes against one) was silently reduced to its last node value.
+
+    Parameters
+    ----------
+    args : cup1d.configuration.args.Args
+        Configuration with ``true_cont`` and ``true_syst``.
+    free_parameters : list of str
+        Free parameters of the fit.
+
+    Returns
+    -------
+    list of str
+    """
+    from cup1d.utils.utils import split_string
+
+    out = list(free_parameters)
+    for section in (getattr(args, "true_cont", None), getattr(args, "true_syst", None)):
+        for key, n in (section or {}).items():
+            if not key.startswith("n_") or n is None:
+                continue
+            family = key[2:]
+            out = [p for p in out if split_string(p)[0] != family]
+            out += [f"{family}_{i}" for i in range(int(n))]
+    return out

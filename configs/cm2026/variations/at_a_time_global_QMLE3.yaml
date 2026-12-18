@@ -1,6 +1,8 @@
 # Configuration for independent-redshift fits to the DESI DR1 QMLE3 P1D.
 # Each non-fixed IGM/contaminant component has one pivot parameter, matching
 # the historical ``at_a_time_global`` setup.
+# Model of the published DR1 analysis.
+base_config: ../dr1_paper_model.yaml
 data_label:
   - DESIY1_QMLE3
 fix_cosmo: true

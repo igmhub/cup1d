@@ -11,14 +11,14 @@ import numpy as np
 import yaml
 
 from cup1d.old_code.old_input import Args
-from cup1d.configuration import make_cm2026_defaults, make_cm2026_synth_defaults
+from cup1d.configuration import make_cm2026_defaults
 from cup1d.utils.utils import get_path_repo
 
 
 REPO_ROOT = Path(get_path_repo("cup1d"))
 CONFIG_DIR = REPO_ROOT / "configs" / "cm2026"
 DEFAULTS_OUTPUT = CONFIG_DIR / "cm2026_defaults.yaml"
-SYNTH_DEFAULTS_OUTPUT = CONFIG_DIR / "cm2026_synth_defaults.yaml"
+# the synthetic and mock layers (cm2026_synthetic_layer.yaml, cm2026_mock_layer.yaml) are edited directly
 BASELINE_OUTPUT = CONFIG_DIR / "cm2026_base.yaml"
 VARIATIONS_DIR = CONFIG_DIR / "variations"
 
@@ -344,6 +344,9 @@ def _describe_yaml_key(path: tuple[str, ...]) -> str:
     if key.endswith("_otype"):
         parameter = key[: -len("_otype")]
         return f"Coefficient parameterization for {PARAMETER_COMMENTS.get(parameter, parameter)}"
+    if key.endswith("_soft_floor"):
+        parameter = key[: -len("_soft_floor")]
+        return f"Floor A0 of the exp_soft otype (amplitude units; null: 1e-3) for {PARAMETER_COMMENTS.get(parameter, parameter)}"
     if key.endswith("_fixed"):
         parameter = key[: -len("_fixed")]
         return f"Whether {PARAMETER_COMMENTS.get(parameter, parameter)} is fixed."
@@ -412,7 +415,7 @@ def main() -> None:
         for name in VARIATIONS:
             output = VARIATIONS_DIR / f"{name}.yaml"
             write_yaml(
-                make_variation_overrides(name),
+                {"base_config": "../dr1_paper_model.yaml", **make_variation_overrides(name)},
                 output,
                 force=options.force,
                 description="CM2026 override file",
@@ -423,7 +426,7 @@ def main() -> None:
     if options.variation:
         output = options.output or VARIATIONS_DIR / f"{options.variation}.yaml"
         write_yaml(
-            make_variation_overrides(options.variation),
+            {"base_config": "../dr1_paper_model.yaml", **make_variation_overrides(options.variation)},
             output,
             force=options.force,
             description="CM2026 override file",
@@ -440,18 +443,12 @@ def main() -> None:
     )
     print(f"Wrote {defaults_output}")
     write_yaml(
-        to_builtin(make_cm2026_synth_defaults()),
-        SYNTH_DEFAULTS_OUTPUT,
-        force=options.force,
-        comments=True,
-    )
-    print(f"Wrote {SYNTH_DEFAULTS_OUTPUT}")
-    write_yaml(
-        # The defaults leave out_folder null: every analysis YAML sets it.
-        {"out_folder": "./DESIY1_QMLE3/global_opt/CH24_mpgcen_gpr"},
+        # The defaults leave out_folder null: every analysis YAML sets it. The model of the
+        # published DR1 analysis differs from the current defaults (dr1_paper_model.yaml).
+        {"base_config": "dr1_paper_model.yaml", "out_folder": "./DESIY1_QMLE3/global_opt/CH24_mpgcen_gpr"},
         BASELINE_OUTPUT,
         force=options.force,
-        description="CM2026 baseline override file (only the output folder)",
+        description="CM2026 baseline override file (the published DR1 analysis: its model and output folder)",
     )
     print(f"Wrote {BASELINE_OUTPUT}")
 

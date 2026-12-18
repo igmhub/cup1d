@@ -1,4 +1,6 @@
 # DR1 paper baseline on a DR1-only simulation mock (scripts/validation/paper_mocks/make_configs.py)
+# Model of the published DR1 analysis.
+base_config: ../../cm2026/dr1_paper_model.yaml
 data_label:
 - mpg_seed@DESIY1_QMLE3
 syst_data_labels:

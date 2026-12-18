@@ -142,8 +142,9 @@ fid_igm:
   # Common scaling applied to the model priors.
   priors: 1.0
   # Build the tau_eff prior from the training coverage including the
-  # emulator mean-flux rescalings (tau x 0.9-1.1).
-  tau_prior_rescalings: false
+  # emulator mean-flux rescalings (tau x 0.9-1.1). Baseline since 2026-12-17
+  # (DR1 paper: false, configs/cm2026/dr1_paper_model.yaml).
+  tau_prior_rescalings: true
   # tau rescalings of every MPG simulation in the emulator training sets
   # (with tau_prior_rescalings, the smallest and largest widen the tau prior).
   tau_training_rescalings:
@@ -155,8 +156,9 @@ fid_igm:
   # Redshift about which the slope bounds of the IGM priors are set.
   prior_z_pivot: 3.0
   # Percentile over training simulations of their deviation from the
-  # fiducial history that sets the amplitude bounds.
-  prior_percentile: 95.0
+  # fiducial history that sets the amplitude bounds. 100: the full training
+  # coverage, baseline since 2026-12-17 (DR1 paper: 95).
+  prior_percentile: 100.0
   # Fractional margin added to the amplitude bounds (1 +- margin).
   prior_margin: 0.05
   # Slope bounds: +- this factor times the slope reaching the central
@@ -248,7 +250,8 @@ fid_cont:
   # Whether Decorrelation scale of the Lyman-alpha--SiIII contribution. is fixed.
   s_Lya_SiIII_fixed: false
   # Number of free redshift nodes for Amplitude of the Lyman-alpha--SiII contribution.
-  n_f_Lya_SiII: 2
+  # One node since 2026-12-18 (DR1 lace_mpg: chi2 +0.9 for one fewer parameter; DR1 paper: 2).
+  n_f_Lya_SiII: 1
   # Redshift interpolation scheme for Amplitude of the Lyman-alpha--SiII contribution.
   f_Lya_SiII_ztype: interp_lin
   # Coefficient parameterization for Amplitude of the Lyman-alpha--SiII contribution.
@@ -256,7 +259,8 @@ fid_cont:
   # Whether Amplitude of the Lyman-alpha--SiII contribution. is fixed.
   f_Lya_SiII_fixed: false
   # Number of free redshift nodes for Decorrelation scale of the Lyman-alpha--SiII contribution.
-  n_s_Lya_SiII: 2
+  # One node since 2026-12-18 (k_Lya-SiII_1 unconstrained by DR1; DR1 paper: 2).
+  n_s_Lya_SiII: 1
   # Redshift interpolation scheme for Decorrelation scale of the Lyman-alpha--SiII contribution.
   s_Lya_SiII_ztype: interp_lin
   # Coefficient parameterization for Decorrelation scale of the Lyman-alpha--SiII contribution.
@@ -280,7 +284,8 @@ fid_cont:
   # Whether Decorrelation scale of the SiIIa--SiIIb contribution. is fixed.
   s_SiIIa_SiIIb_fixed: false
   # Number of free redshift nodes for Relative amplitude of the SiIIa--SiIII contribution.
-  n_f_SiIIa_SiIII: 2
+  # One node since 2026-12-18 (DR1 lace_mpg: chi2 +0.5 for one fewer parameter; DR1 paper: 2).
+  n_f_SiIIa_SiIII: 1
   # Redshift interpolation scheme for Relative amplitude of the SiIIa--SiIII contribution.
   f_SiIIa_SiIII_ztype: interp_lin
   # Coefficient parameterization for Relative amplitude of the SiIIa--SiIII contribution.
@@ -296,35 +301,59 @@ fid_cont:
   # Whether Relative amplitude of the SiIIb--SiIII contribution. is fixed.
   f_SiIIb_SiIII_fixed: false
   # Number of free redshift nodes for Amplitude of the first high-column-density component.
-  n_HCD_damp1: 2
+  # One node since 2026-12-17 (two improve chi2 by 0.1-1.1 for 4 more parameters; DR1 paper: 2).
+  n_HCD_damp1: 1
   # Redshift interpolation scheme for Amplitude of the first high-column-density component.
   HCD_damp1_ztype: interp_lin
   # Coefficient parameterization for Amplitude of the first high-column-density component.
-  HCD_damp1_otype: exp
+  # exp_soft since 2026-12-18: u = ln(A + A0), A = 0 allowed (DR1 paper: exp).
+  HCD_damp1_otype: exp_soft
+  # Floor A0 of the exp_soft otype (amplitude units; null: 1e-3) for HCD_damp1:
+  # the scale where the profile chi2 of the amplitude stops being flat (DR1 lace_mpg;
+  # scripts/validation/hcd_prior_floor), ln A0 = -2.5 for the LLS.
+  HCD_damp1_soft_floor: 0.0820849986
   # Whether Amplitude of the first high-column-density component. is fixed.
   HCD_damp1_fixed: false
   # Number of free redshift nodes for Amplitude of the second high-column-density component.
-  n_HCD_damp2: 2
+  # One node since 2026-12-17 (two improve chi2 by 0.1-1.1 for 4 more parameters; DR1 paper: 2).
+  n_HCD_damp2: 1
   # Redshift interpolation scheme for Amplitude of the second high-column-density component.
   HCD_damp2_ztype: interp_lin
   # Coefficient parameterization for Amplitude of the second high-column-density component.
-  HCD_damp2_otype: exp
+  # exp_soft since 2026-12-18: u = ln(A + A0), A = 0 allowed (DR1 paper: exp).
+  HCD_damp2_otype: exp_soft
+  # Floor A0 of the exp_soft otype (amplitude units; null: 1e-3) for HCD_damp2:
+  # the scale where the profile chi2 of the amplitude stops being flat (DR1 lace_mpg;
+  # scripts/validation/hcd_prior_floor), ln A0 = -5.
+  HCD_damp2_soft_floor: 0.0067379470
   # Whether Amplitude of the second high-column-density component. is fixed.
   HCD_damp2_fixed: false
   # Number of free redshift nodes for Amplitude of the third high-column-density component.
-  n_HCD_damp3: 2
+  # One node since 2026-12-17 (two improve chi2 by 0.1-1.1 for 4 more parameters; DR1 paper: 2).
+  n_HCD_damp3: 1
   # Redshift interpolation scheme for Amplitude of the third high-column-density component.
   HCD_damp3_ztype: interp_lin
   # Coefficient parameterization for Amplitude of the third high-column-density component.
-  HCD_damp3_otype: exp
+  # exp_soft since 2026-12-18: u = ln(A + A0), A = 0 allowed (DR1 paper: exp).
+  HCD_damp3_otype: exp_soft
+  # Floor A0 of the exp_soft otype (amplitude units; null: 1e-3) for HCD_damp3:
+  # the scale where the profile chi2 of the amplitude stops being flat (DR1 lace_mpg;
+  # scripts/validation/hcd_prior_floor), ln A0 = -5.
+  HCD_damp3_soft_floor: 0.0067379470
   # Whether Amplitude of the third high-column-density component. is fixed.
   HCD_damp3_fixed: false
   # Number of free redshift nodes for Amplitude of the fourth high-column-density component.
-  n_HCD_damp4: 2
+  # One node since 2026-12-17 (two improve chi2 by 0.1-1.1 for 4 more parameters; DR1 paper: 2).
+  n_HCD_damp4: 1
   # Redshift interpolation scheme for Amplitude of the fourth high-column-density component.
   HCD_damp4_ztype: interp_lin
   # Coefficient parameterization for Amplitude of the fourth high-column-density component.
-  HCD_damp4_otype: exp
+  # exp_soft since 2026-12-18: u = ln(A + A0), A = 0 allowed (DR1 paper: exp).
+  HCD_damp4_otype: exp_soft
+  # Floor A0 of the exp_soft otype (amplitude units; null: 1e-3) for HCD_damp4:
+  # the scale where the profile chi2 of the amplitude stops being flat (DR1 lace_mpg;
+  # scripts/validation/hcd_prior_floor), ln A0 = -5.
+  HCD_damp4_soft_floor: 0.0067379470
   # Whether Amplitude of the fourth high-column-density component. is fixed.
   HCD_damp4_fixed: false
   # Number of free redshift nodes for Scale-independent high-column-density contribution.
@@ -648,11 +677,15 @@ cosmo_priors:
 use_hull: true
 # Fractional expansion of that hull about the training mean (0: strict hull).
 hull_margin: 0.05
-# Extend the training points before building the hull, e.g.
-# {n_p: 0.08, Delta2_p: 0.2}: n_p shifted by +-0.08, Delta2_p scaled by
-# 1 +- 0.2 (all combinations, so correlations are kept). The As/ns priors are
-# widened to cover it. null: no extension.
-hull_extend: null
+# Extend the training points before building the hull: n_p shifted by
+# +-n_p, Delta2_p scaled by 1 +- Delta2_p (all combinations, so correlations
+# are kept). The As/ns priors are widened to cover it. null: no extension (DR1
+# paper). Baseline: the 3-sigma (As, ns) region of the DR1 + hires best fit;
+# Delta2_p 0.3 since 2026-12-17 (DR1 lace_mpg had 8% of its samples at the
+# upper As bound with 0.2).
+hull_extend:
+  n_p: 0.08
+  Delta2_p: 0.3
 # Reject the points outside (true), or keep them and report the fraction
 # (false). The DR1 initial conditions are outside (gamma = 1.94 at z = 2.2;
 # training maximum 1.82): the minimizer then starts at the closest accepted
@@ -773,17 +806,13 @@ mcmc:
   convergence_check_every: 10000
   convergence_first_check: 10000
   convergence_tau_rtol: 0.05
-  # Burn-in decided once, at the end of the chain: the larger of the
-  # log-posterior rule (the chain cut in chunks of burn_in_chunk steps, each
-  # summarized by the median log posterior over its steps and all walkers; the
-  # burn-in ends at the first chunk within burn_in_nsigma x the scatter of the
-  # chunks of the second half) and burn_in_min_tau x the largest
-  # autocorrelation time of the second half of the chain. During the run the
-  # convergence checks estimate tau on the second half of the chain.
+  # Burn-in decided once, at the end of the chain (2026-12-18): burn_in_min_tau
+  # x the largest autocorrelation time, of the second half of the chain first,
+  # then of the chain kept after that burn-in (raised until it holds; at most
+  # half the chain), and at least n_burn_in. During the run the convergence
+  # checks estimate tau on the second half of the chain.
   adaptive_burn_in: true
-  burn_in_chunk: 250
-  burn_in_nsigma: 3.0
-  burn_in_min_tau: 1.5
+  burn_in_min_tau: 3.0
   # Thin the stored chain (chain.npy, derived.npz) to about
   # stored_steps_per_walker steps per walker: 1500 x 512 walkers is ~0.8 GB.
   # emcee_chain.h5 keeps every step (to continue the chain).

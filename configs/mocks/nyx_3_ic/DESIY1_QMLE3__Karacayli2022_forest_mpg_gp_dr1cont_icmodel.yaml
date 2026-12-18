@@ -1,0 +1,7 @@
+# nyx_3_ic dr1cont mock (two-fluid run of nyx_3, no correction of the mock) fitted WITH the
+# Nyx single-fluid IC correction in the model (ic_correction: true multiplies the theory by
+# ref_nyx_ic_correction(k, z)): control of the IC test, the correction should not be needed
+# here (2026-12-17).
+base_config: DESIY1_QMLE3__Karacayli2022_forest_mpg_gp_dr1cont.yaml
+ic_correction: true
+out_folder: ./mock_nyx_3_ic_dr1cont_icmodel/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp

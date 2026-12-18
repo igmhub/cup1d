@@ -6,6 +6,14 @@ Every IGM, contaminant and systematic family has an output type (``otype``):
     The sampled coefficients are logarithms; the model uses ``exp(coeff)``.
 ``const``
     The sampled coefficients are used linearly.
+``square``
+    The model uses ``coeff**2``.
+``exp_soft``
+    Logarithm with a soft floor A0: the model uses ``exp(coeff) - A0``, i.e. the
+    sampled coefficient is ``ln(A + A0)``. A flat prior in it is
+    ``p(A) ~ 1 / (A + A0)``: log-uniform above the floor, flat in A below, with
+    ``A = 0`` at ``coeff = ln(A0)`` (its lower prior bound). A0 is set per family by
+    ``fid_cont.<family>_soft_floor`` (default ``SOFT_FLOOR``; :func:`soft_floor`).
 
 Saved fits and initial-condition (IC) files store coefficient values in the
 space of the otype they were produced with. They now also record that otype,
@@ -20,7 +28,35 @@ import numpy as np
 
 from cup1d.utils.utils import split_string
 
-OTYPES = ("exp", "const", "square")
+OTYPES = ("exp", "const", "square", "exp_soft")
+
+# floor A0 of the exp_soft otype (decision 2026-12-17: 1e-3 for all HCD amplitudes, about the smallest
+# detectable amplitude, scripts/validation/hcd_prior_floor)
+SOFT_FLOOR = 1e-3
+
+
+def soft_floor(section, family):
+    """Floor A0 of an ``exp_soft`` family: ``<family>_soft_floor`` of ``section``, else ``SOFT_FLOOR``.
+
+    Parameters
+    ----------
+    section : mapping or None
+        Configuration section (``fid_cont``) or a model's ``prop_coeffs``.
+    family : str
+        Family name without index, e.g. ``HCD_damp1``.
+
+    Returns
+    -------
+    float
+        The floor, in amplitude units.
+    """
+    value = (section or {}).get(f"{family}_soft_floor")
+    if value is None:
+        return SOFT_FLOOR
+    value = float(value)
+    if not value > 0:
+        raise ValueError(f"{family}_soft_floor must be positive, got {value}")
+    return value
 
 # Value assigned when a non-positive linear coefficient is converted to a
 # logarithmic one and the caller gives no better floor (e.g. a prior bound).
@@ -118,7 +154,7 @@ def legacy_otype(family):
     return _baseline_otypes().get(family)
 
 
-def convert_otype(values, from_otype, to_otype, floor=None):
+def convert_otype(values, from_otype, to_otype, floor=None, from_soft_floor=SOFT_FLOOR, to_soft_floor=SOFT_FLOOR):
     """Convert coefficient values between output types.
 
     Parameters
@@ -156,12 +192,16 @@ def convert_otype(values, from_otype, to_otype, floor=None):
             amplitude = np.exp(values)
         elif from_otype == "square":
             amplitude = values**2
+        elif from_otype == "exp_soft":
+            amplitude = np.exp(values) - float(from_soft_floor)
         else:
             amplitude = values
         if to_otype == "const":
             out = amplitude
         elif to_otype == "square":
             out = np.sqrt(np.maximum(amplitude, 0.0))
+        elif to_otype == "exp_soft":
+            out = np.log(np.maximum(amplitude, 0.0) + float(to_soft_floor))
         else:
             floor = DEFAULT_LOG_FLOOR if floor is None else float(floor)
             positive = amplitude > 0
@@ -171,7 +211,7 @@ def convert_otype(values, from_otype, to_otype, floor=None):
     return float(out) if scalar else out
 
 
-def interp_ic_history(entry, family, znode, otype, floor=None):
+def interp_ic_history(entry, family, znode, otype, floor=None, to_soft_floor=SOFT_FLOOR):
     """Interpolate a global-IC history at a node, in the requested otype.
 
     Parameters
@@ -187,6 +227,8 @@ def interp_ic_history(entry, family, znode, otype, floor=None):
         Otype of the coefficient in the current configuration.
     floor : float, optional
         See :func:`convert_otype`.
+    to_soft_floor : float, default=SOFT_FLOOR
+        Floor A0 of ``otype`` when it is ``exp_soft``.
 
     Returns
     -------
@@ -196,4 +238,4 @@ def interp_ic_history(entry, family, znode, otype, floor=None):
     """
     value = float(np.interp(znode, entry["z"], entry["val"]))
     saved = entry.get("otype") or legacy_otype(family)
-    return convert_otype(value, saved, otype, floor=floor)
+    return convert_otype(value, saved, otype, floor=floor, to_soft_floor=to_soft_floor)

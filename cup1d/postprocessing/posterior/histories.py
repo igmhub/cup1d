@@ -370,6 +370,11 @@ def plot_igm_histories(histories, z, weights=None, best_fit=None, dr1=None,
             others = literature_igm()
         else:
             others = literature
+    if truth is not None:
+        # the truth (simulation snapshots) only up to 0.5 above the highest plotted redshift
+        keep = np.asarray(truth["z"], dtype=float) <= np.max(z) + 0.5 + 1e-8
+        truth = {key: (np.asarray(value)[keep] if np.ndim(value) and len(value) == len(keep) else value)
+                 for key, value in truth.items()}
     for ax, quantity in zip(axes, quantities):
         if truth is not None:
             draw_truth(ax, quantity, truth)

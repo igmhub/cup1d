@@ -4,6 +4,8 @@
 # of Args._CONST_OTYPE_DEFAULTS; their small negative lower bounds are a
 # diagnostic of model mismatch. Log-space ICs and saved fits are converted
 # on load.
+# Model of the published DR1 analysis.
+base_config: ../dr1_paper_model.yaml
 fid_cont:
   HCD_damp1_otype: const
   HCD_damp2_otype: const

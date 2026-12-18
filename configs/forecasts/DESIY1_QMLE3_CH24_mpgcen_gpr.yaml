@@ -1,5 +1,7 @@
 # Synthetic DESI DR1 forecast generated from the fiducial theory model.
 # The forecast uses the DESIY1_QMLE3 redshift, k, and covariance grids.
+# Model of the published DR1 analysis.
+base_config: ../cm2026/dr1_paper_model.yaml
 data_label:
   - forecast_DESIY1_QMLE3
 true_cosmo_label: Planck18_wonu

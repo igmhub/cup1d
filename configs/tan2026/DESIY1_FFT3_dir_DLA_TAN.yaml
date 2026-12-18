@@ -1,6 +1,8 @@
 # Tan2026 override for the Ting--Tang DLA analysis of the DESI FFT measurement.
 # The measurement path is intentionally explicit: this analysis requires a
 # file that is not part of the standard cup1d data installation.
+# Model of the published DR1 analysis.
+base_config: ../cm2026/dr1_paper_model.yaml
 data_label:
   - DESIY1_FFT3_dir
 p1d_fname: /pscratch/sd/j/jjchaves/data/in_DESI_DR1/tin_tang/p1d_fft_y1_measurement_kms_tingdla_nocrossexp_snr3noweights_directmetalsubtraction.fits

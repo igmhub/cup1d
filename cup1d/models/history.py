@@ -166,7 +166,11 @@ class CoefficientHistories:
             # amplitude = coefficient^2: positive, ~linear away from 0, and an
             # exact null at 0 (a flat prior in the coefficient is ~A^-1/2)
             return ln_out**2
-        raise ValueError(f"otype must be const, exp or square for {name}")
+        if otype == "exp_soft":
+            from cup1d.utils.otypes import soft_floor
+
+            return np.exp(ln_out) - soft_floor(self.prop_coeffs, name)
+        raise ValueError(f"otype must be const, exp, square or exp_soft for {name}")
 
     def set_params(self):
         """Build canonical likelihood parameter definitions for coefficients.

@@ -1,5 +1,7 @@
 # Diagnostic global-all setup. It reads DESIY1_QMLE3_lace_mpg_ic_at_a_time.npy and exposes one
 # free node at every DR1 redshift.
+# Model of the published DR1 analysis.
+base_config: ../dr1_paper_model.yaml
 data_label:
   - DESIY1_QMLE3
 fix_cosmo: true

@@ -1,0 +1,26 @@
+# Layer of the CM2026 defaults for simulation mocks only (on top of cm2026_defaults.yaml
+# and cm2026_synthetic_layer.yaml): how the simulation P1D is read and modified.
+# It only adds options; repeating one is an error. Edit directly.
+
+# Whether smoothing is applied when constructing mock P1D data (LaCE's
+# CH24_mpgcen_gpr smoothing, also for ForestFlow; removes the simulation noise).
+apply_smoothing: true
+# Redshifts of simulation snapshots replaced by z interpolation of their
+# neighbours (P1D and mean flux in log, T0, gamma, sigT, kF linearly), before
+# the smoothing; null keeps all snapshots.
+mock_replace_z: null
+# npz (z, k_iMpc, P1D_Mpc) replacing the simulation P1D of each snapshot before the
+# smoothing (validation mocks, e.g. emulator x simulation/Arinyo residual); null: off.
+mock_p1d_file: null
+# Other simulations of the same cosmology averaged with the mock simulation
+# (snapshot P1D and mean flux in log, IGM linearly, common redshifts only):
+# {label: redshifts to replace as in mock_replace_z, or null}; null: no average.
+mock_average_sims: null
+# Nyx and ACCEL2 simulations (single-fluid initial conditions) corrected to the
+# two-fluid initial conditions of the emulator's training set (and of reality),
+# cup1d.p1ds.synthetic.single_fluid_ic: nyx_team (multiplied by the Nyx team's C,
+# two-fluid / single-fluid at fixed IGM; for truths at the recorded mean flux),
+# native_plateau / native_logistic (ratio at each run's own mean flux; only with a
+# two-fluid mean flux), or null (none). Off since 2026-12-10: with it, Nyx mocks are biased
+# against the MPG-trained emulators, without it they are not (docs/lessons_learned.md).
+mock_ic_correction: null

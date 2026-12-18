@@ -14,7 +14,7 @@
 #SBATCH -A desi_g
 #SBATCH -C gpu
 #SBATCH -q shared
-#SBATCH -t 02:00:00
+#SBATCH -t 00:30:00
 #SBATCH -N 1
 #SBATCH -n 1
 #SBATCH -c 32

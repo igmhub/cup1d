@@ -6,6 +6,8 @@
 # The SiII x SiII amplitude factor and decorrelation are free too (two nodes each).
 # beta_SiIII and beta_SiII are free (one node each).
 # Fiducial cosmology of the Vega DR2 template (Planck 2018 without BAO, mnu=0.06).
+# Model of the published DR1 analysis.
+base_config: dr1_paper_model.yaml
 fid_cosmo_label: Planck18_noBAO_wnu
 emulator_label: forest_mpg_gp
 # Output folder.

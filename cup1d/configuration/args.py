@@ -51,6 +51,32 @@ def _has_synthetic_label(data_label):
     return any(is_synthetic_data_label(str(label)) for label in labels)
 
 
+def run_kind(synthetic, data_label=None):
+    """Kind of run, which selects the defaults layers (:data:`cup1d.configuration.cm2026.RUN_KINDS`).
+
+    Parameters
+    ----------
+    synthetic : bool or str
+        False: real data. A kind ("data", "forecast", "mock"): that kind. True: from the labels.
+    data_label : str or list of str, optional
+        With ``synthetic=True``: forecasts if every label is a forecast (``forecast_<reference>``),
+        simulation mocks otherwise.
+
+    Returns
+    -------
+    str
+        ``"data"``, ``"forecast"`` or ``"mock"``.
+    """
+    if isinstance(synthetic, str):
+        return synthetic
+    if not synthetic:
+        return "data"
+    labels = [] if data_label is None else ([data_label] if isinstance(data_label, str) else list(data_label))
+    if labels and all(str(label).split("@")[0].startswith("forecast") for label in labels):
+        return "forecast"
+    return "mock"
+
+
 # metal amplitudes whose tables (flat_priors, fiducial_values) are in
 # ln(amplitude); with otype: square their defaults are derived from them
 LOG_AMPLITUDE_FAMILIES = ("f_Lya_SiIII", "f_Lya_SiII", "f_SiIIa_SiIIb")
@@ -98,7 +124,6 @@ class Args:
         )
         from cup1d.configuration import (
             make_cm2026_defaults,
-            make_cm2026_synth_defaults,
             update_cm2026_derived,
         )
 
@@ -106,9 +131,10 @@ class Args:
         # configuration including derived keys; unknown keys were checked then.
         warn_unknown = not options.pop("_resolved", False)
         options = rename_legacy_keys(options)
-        self.synthetic = synthetic
-        factory = make_cm2026_synth_defaults if synthetic else make_cm2026_defaults
-        defaults = factory()
+        # kind of run: general defaults plus the layers of that kind (forecast, mock)
+        self.run_kind = run_kind(synthetic, options.get("data_label"))
+        self.synthetic = self.run_kind != "data"
+        defaults = make_cm2026_defaults(self.run_kind)
         config = apply_overrides(
             defaults, options, verbose=False, warn_unknown=warn_unknown
         )
@@ -357,9 +383,17 @@ class Args:
             for name in ("f_Lya_SiIII", "f_Lya_SiII", "f_SiIIa_SiIIb", "HCD_damp1", "HCD_damp2", "HCD_damp3", "HCD_damp4"):
                 if name not in linear:
                     priors[name][-1][0] = log_amp_min
+        for name in priors:
+            if name not in linear and self.fid_cont.get(f"{name}_otype") == "exp_soft":
+                # soft floor: the lower bound is A = 0, i.e. ln(A0) (fid_cont.<name>_soft_floor)
+                from cup1d.utils.otypes import soft_floor
+
+                priors[name][-1][0] = float(np.log(soft_floor(self.fid_cont, name)))
         for name, bounds in priors.items():
             reference = self.fid_cont[name][-1]
-            if reference < bounds[-1][0]:
+            # exp_soft: the lower bound ln(A0) is A = 0 and must not move (below it A < 0)
+            soft = name not in linear and self.fid_cont.get(f"{name}_otype") == "exp_soft"
+            if reference < bounds[-1][0] and not soft:
                 bounds[-1][0] = reference - 0.1
             if reference > bounds[-1][1]:
                 bounds[-1][1] = reference + 0.1
@@ -454,22 +488,23 @@ class Args:
         from cup1d.configuration.loader import (
             apply_overrides,
             print_resolved_values,
+            rename_legacy_keys,
             restore_runtime_types,
         )
         from cup1d.configuration import (
             make_cm2026_defaults,
-            make_cm2026_synth_defaults,
             update_cm2026_derived,
         )
 
-        factory = make_cm2026_synth_defaults if synthetic else make_cm2026_defaults
-        defaults = factory()
+        overrides = rename_legacy_keys(overrides)
+        kind = run_kind(synthetic, overrides.get("data_label"))
+        defaults = make_cm2026_defaults(kind)
         config = apply_overrides(defaults, overrides, verbose=False)
         config = update_cm2026_derived(config, overrides)
         config = restore_runtime_types(config)
         if verbose:
             print_resolved_values(config, overrides)
-        return cls(synthetic=synthetic, _resolved=True, **config)
+        return cls(synthetic=kind, _resolved=True, **config)
 
     @classmethod
     def from_variation(cls, name, verbose=False, synthetic=False, **options):
@@ -508,8 +543,8 @@ class Args:
         else:
             variation_path = variation_path.resolve()
         overrides = _merge_overrides(
-            read_config(config_dir / "cm2026_base.yaml"),
-            read_config(variation_path),
+            _read_with_base(config_dir / "cm2026_base.yaml"),
+            _read_with_base(variation_path),
         )
         overrides = _merge_overrides(overrides, options)
         args = cls._from_overrides(

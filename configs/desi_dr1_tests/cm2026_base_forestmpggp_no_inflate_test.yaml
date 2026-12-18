@@ -5,6 +5,8 @@
 # through ``scripts/data/data_sampler.py`` to check the full minimizer +
 # sampler + plotting chain before launching the production run.  With the
 # default ``thin: 20`` such a short run would keep no samples at all.
+# Model of the published DR1 analysis.
+base_config: ../cm2026/dr1_paper_model.yaml
 emulator_label: forest_mpg_gp
 # Own variation name, so test chains are written to .../no_inflate_test/...
 name_variation: no_inflate_test

@@ -185,57 +185,6 @@ def format_sampler_diagnostics(diagnostics):
                  f"({diagnostics['names'][int(np.nanargmax(r))]})")
     return text
 
-def burn_in_from_log_prob(log_prob, chunk, nsigma=3.0):
-    """Burn-in of an ensemble chain from the log posterior of chunks.
-
-    The chain is cut in chunks of ``chunk`` steps, and each chunk is
-    summarized by the median log posterior over its steps and all walkers
-    (the median: a few stuck walkers do not pull it). The reference is the
-    median over the second half of the chunks, with their scatter from the
-    median absolute deviation; both are unaffected by the transient while it
-    covers less than half of the chunks. The burn-in ends after the last
-    chunk of the first half beyond ``nsigma`` times that scatter of the
-    reference (chunks of the second half are not tested: with dozens of
-    chunks, one fluctuates beyond 3 sigma now and then). The transient may go either way
-    (walkers started at the maximum lose log posterior, walkers started too
-    wide gain it).
-
-    Parameters
-    ----------
-    log_prob : ndarray, shape (n_steps, n_walkers)
-        Log posterior of every step (not thinned).
-    chunk : int
-        Steps per chunk.
-    nsigma : float, default=3
-        Tolerance in units of the scatter of the chunks.
-
-    Returns
-    -------
-    int or None
-        Steps to discard (a multiple of ``chunk``), or ``None`` while there
-        are fewer than 4 chunks or the transient covers half of them or more
-        (not equilibrated yet).
-    """
-    log_prob = np.asarray(log_prob, dtype=float)
-    n_chunks = log_prob.shape[0] // chunk
-    if n_chunks < 4:
-        return None
-    summaries = np.median(log_prob[: n_chunks * chunk].reshape(n_chunks, -1), axis=1)
-    # reference and scatter from the second half only: a slow transient that
-    # covers most of the chain inflates the scatter of all chunks, and early
-    # chunks then pass (forecast chains of 2026-12: cut at 5250 steps of a
-    # transient of ~15000)
-    tail = summaries[n_chunks // 2:]
-    reference = np.median(tail)
-    scatter = 1.4826 * np.median(np.abs(tail - reference))  # Gaussian sigma
-    outside = np.flatnonzero(np.abs(summaries - reference) > nsigma * scatter)
-    # the burn-in ends after the last chunk of the first half outside the
-    # tolerance (later chunks fluctuate beyond nsigma now and then)
-    outside = outside[outside < n_chunks // 2]
-    first = int(outside[-1]) + 1 if len(outside) else 0
-    if first >= n_chunks // 2:
-        return None
-    return first * chunk
 
 
 def thin_from_tau(tau, n_steps=None, min_steps=0):
@@ -482,12 +431,24 @@ class Fitter(object):
             for name, value in self.parameters_from_sampling_point(cube).items():
                 pars[name]["value"] = value
             return pars
-        # another parameter set: copy the common ones through their saved bounds
+        # another parameter set: copy the common ones through their saved bounds, converted to the
+        # configured otype (2026-12-18: without the conversion, square amplitudes of a two-node fit were
+        # clipped to the upper bound of the one-node log/exp_soft model)
         bounds = payload.get("parameter_bounds") or {}
+        saved_otypes = payload.get("parameter_otypes") or {}
+        current_otypes = parameter_otypes(self.like.args, names)
         for ind, name in enumerate(saved_names):
             if name in pars and name in bounds:
                 low, high = bounds[name]
                 value = low + cube[ind] * (high - low)
+                old = saved_otypes.get(name) or legacy_otype(split_string(name)[0])
+                new = current_otypes.get(name)
+                if old is not None and new is not None and old != new:
+                    value = convert_otype(
+                        value, old, new, floor=pars[name]["min_value"],
+                        from_soft_floor=float(np.exp(low)) if old == "exp_soft" else None,
+                        to_soft_floor=float(np.exp(pars[name]["min_value"])) if new == "exp_soft" else None,
+                    )
                 pars[name]["value"] = float(np.clip(
                     value, pars[name]["min_value"], pars[name]["max_value"]))
         return pars
@@ -1554,7 +1515,7 @@ class Fitter(object):
         """NumPyro NUTS on the unit cube (``sampler: nuts``; JAX backend).
 
         Chains start at dispersed admissible points drawn as the emcee walkers
-        (:meth:`get_initial_walkers`, Gaussian with the Gauss-Newton covariance
+        (:meth:`get_initial_walkers`, Gaussian with the covariance of the best fit
         around ``pini``), which also initializes the dense mass matrix. The
         stored arrays keep the existing layout with explicit axes:
         ``chain`` ``(draw, chain, ndim)``, ``lnprob`` (ordinary cup1d log
@@ -1641,10 +1602,11 @@ class Fitter(object):
         ``burn_in`` (steps) replaces the adaptive or configured burn-in;
         ``single``: one ensemble evaluated by all MPI ranks (no gather).
 
-        Adaptive burn-in (decided once, here): the larger of the log-posterior
-        rule (:func:`burn_in_from_log_prob`) and ``burn_in_min_tau`` times the
-        largest autocorrelation time of the second half of the chain (and at
-        least ``n_burn_in``). The stored chain keeps about
+        Adaptive burn-in (decided once, here; decision 2026-12-18): ``burn_in_min_tau`` (3) times
+        the largest autocorrelation time, first of the second half of the chain, then of the chain
+        kept after that burn-in, raised until it holds for the latter (capped at half the chain),
+        and at least ``n_burn_in``. The log-posterior rule used before cut long chains far too late
+        on single chunk fluctuations (DR1 lace_mpg chain_2: 38000 steps, against 3 tau ~ 5000). The stored chain keeps about
         ``stored_steps_per_walker`` steps per walker.
         """
         n_steps = sampler.iteration
@@ -1658,19 +1620,27 @@ class Fitter(object):
         if burn_in is not None:
             self.nburn = int(burn_in)
         elif convergence is not None and convergence["adaptive"]:
-            rule = burn_in_from_log_prob(sampler.get_log_prob(), convergence["chunk"], convergence["nsigma"])
-            if rule is None:
-                rule = n_steps // 2
-                warn_once(f"the mean log posterior of the chain is not stable: the log-posterior rule "
-                          f"discards half of it ({rule} steps); run it longer", key="burn-in-unstable")
             tau_half = autocorr(n_steps // 2)
             floor = 0
             if tau_half is not None and np.isfinite(tau_half).any():
                 floor = min(int(np.ceil(float(convergence.get("min_tau", 0) or 0) * np.nanmax(tau_half))),
                             n_steps // 2)
-            burn = max(rule, floor, self.nburn)
-            self.print(f"burn-in {burn} steps: log-posterior rule {rule}, "
-                       f"{convergence.get('min_tau', 0)} x tau {floor}, minimum {self.nburn}")
+            burn = max(floor, self.nburn)
+            # the floor must hold for the tau of the chain that is kept (reported in the
+            # diagnostics), not only for that of the second half: raise it until it does
+            min_tau = float(convergence.get("min_tau", 0) or 0)
+            for _ in range(10):
+                tau_kept = autocorr(burn) if min_tau else None
+                if tau_kept is None or not np.isfinite(tau_kept).any():
+                    break
+                need = min(int(np.ceil(min_tau * np.nanmax(tau_kept))), n_steps // 2)
+                if need <= burn:
+                    break
+                floor = burn = need
+            if burn >= n_steps // 2:
+                warn_once(f"burn-in capped at half the chain ({burn} steps): fewer than "
+                          f"{2 * min_tau:g} tau in total; run it longer", key="burn-in-capped")
+            self.print(f"burn-in {burn} steps: {min_tau:g} x tau {floor}, minimum {self.nburn}")
             self.nburn = burn
         tau = autocorr(self.nburn)
         if convergence is not None and convergence["adaptive_thin"] and n_steps > self.nburn:
@@ -1706,7 +1676,8 @@ class Fitter(object):
                 self.sampler_diagnostics["n_steps"] / np.nanmax(tau))
         theory = self.like.theory
         checks = getattr(theory, "hull_checks", 0)
-        if checks:
+        # NumPy evaluations only: with the JAX backend they are the initial walker draws
+        if checks and getattr(self, "numerical_backend", "numpy") == "numpy":
             # rank 0's evaluations: a representative fraction
             self.sampler_diagnostics["hull_rejected_fraction"] = theory.hull_rejections / checks
         self.print(format_sampler_diagnostics(self.sampler_diagnostics))
@@ -1739,8 +1710,8 @@ class Fitter(object):
         Parameters
         ----------
         burn_in : int or None
-            Steps to discard; ``None`` applies the adaptive rule
-            (:func:`burn_in_from_log_prob`) to the stored chain.
+            Steps to discard; ``None`` applies the adaptive burn-in
+            (``burn_in_min_tau`` x tau) to the stored chain.
 
         Re-derives the thinning, the stored ``chain`` / ``lnprob`` / ``blobs``,
         the diagnostics and the MAP exactly as at the end of
@@ -1768,8 +1739,6 @@ class Fitter(object):
             convergence = self._convergence_settings(single=False)
             if burn_in is None and (convergence is None or not convergence["adaptive"]):
                 convergence = dict(convergence or {}, adaptive=True, adaptive_thin=True,
-                                   chunk=int(inference_setting(self.like.args, "mcmc", "burn_in_chunk")),
-                                   nsigma=float(inference_setting(self.like.args, "mcmc", "burn_in_nsigma")),
                                    min_tau=float(inference_setting(self.like.args, "mcmc", "burn_in_min_tau") or 0))
             self.print(f"stored chain {path}: {storage.iteration} steps, {self.nwalkers} walkers")
             return self._finish_chain(sampler, convergence, burn_in=burn_in, single=True)
@@ -1793,11 +1762,9 @@ class Fitter(object):
             "adaptive": adaptive,
             "every": int(inference_setting(args, "mcmc", "convergence_check_every")),
             "rtol": float(inference_setting(args, "mcmc", "convergence_tau_rtol")),
-            "chunk": int(inference_setting(args, "mcmc", "burn_in_chunk")),
             "first_check": int(inference_setting(args, "mcmc", "convergence_first_check")),
             "adaptive_thin": bool(inference_setting(args, "mcmc", "adaptive_thin")),
             "stored_steps_per_walker": int(inference_setting(args, "mcmc", "stored_steps_per_walker") or 0),
-            "nsigma": float(inference_setting(args, "mcmc", "burn_in_nsigma")),
             "min_tau": float(inference_setting(args, "mcmc", "burn_in_min_tau") or 0),
             "previous": None,
         }
@@ -2394,7 +2361,8 @@ class Fitter(object):
         scale : float, optional
             Default ``mcmc.init_scale`` of the configuration (1).
             Walkers are drawn from a Gaussian with ``scale**2`` times the
-            Gauss--Newton covariance (``mle_covariance_cube``, which includes
+            covariance of the best fit (``mle_covariance_cube``: exact JAX
+            Hessian, Gauss--Newton only with NumPy; it includes
             the flat priors, so no direction is wider than the cube), as the
             lya_interface Cobaya chains, with the spread of every parameter
             capped at ``mcmc.init_max_sigma`` (0.05).
@@ -2415,28 +2383,30 @@ class Fitter(object):
         if covariance is not None and pini is not None:
             covariance = np.asarray(covariance, dtype=float)
             max_sigma = inference_setting(args, "mcmc", "init_max_sigma")
-            if max_sigma:
-                # cap the spread of each parameter, keeping the correlations:
-                # where the Gauss-Newton curvature vanishes (a null on the prior
-                # edge, otype square at s = 0) the walkers would otherwise
-                # start over the whole prior
-                sigma = np.sqrt(np.clip(np.diag(covariance), 0.0, None))
-                shrink = np.minimum(1.0, float(max_sigma) / np.where(sigma > 0, sigma, np.inf))
-                capped = [self.like.free_param_names[i] if hasattr(self, "like") else str(i)
-                          for i in np.flatnonzero(shrink < 1.0)]
-                if capped:
-                    self.print(f"initial spread capped at {max_sigma} (unit cube) for {len(capped)} "
-                               f"parameters: {', '.join(capped)}")
-                covariance = covariance * np.outer(shrink, shrink)
             # symmetric square root: robust for a (nearly) singular matrix
             values, vectors = np.linalg.eigh(0.5 * (covariance + covariance.T))
-            root = vectors * np.sqrt(np.clip(values, 0.0, None))
+            values = np.clip(values, 0.0, None)
+            if max_sigma:
+                # cap the wide principal axes of the ellipse at max_sigma (unit cube): where the
+                # curvature vanishes (a null on the prior edge, a plateau) the walkers would
+                # otherwise start over the whole prior. Capping the eigenvalues keeps a
+                # sub-ellipse of the 1 sigma ellipse (narrow, degenerate directions untouched;
+                # every marginal spread <= max_sigma). Capping each parameter's spread while
+                # keeping the correlations did not: draws left the degeneracies and landed beyond
+                # 1 sigma (2026-12-17: median Delta ln P 35.6 against 26.2 for 53 parameters).
+                n_capped = int(np.sum(values > float(max_sigma) ** 2))
+                if n_capped:
+                    self.print(f"initial spread capped at {max_sigma} (unit cube) along {n_capped} of "
+                               f"{len(values)} principal axes of the best-fit covariance")
+                values = np.minimum(values, float(max_sigma) ** 2)
+            root = vectors * np.sqrt(values)
 
             def offsets(n):
                 return scale * self.rng.standard_normal((n, self.ndim)) @ root.T
 
+            method = getattr(self, "mle_error_method", None) or "minimizer"
             self.print(f"set {self.nwalkers} walkers around the initial point "
-                       f"({scale} x the Gauss-Newton covariance)")
+                       f"({scale} x the {method} covariance of the best fit)")
         else:
             def offsets(n):
                 return (self.rng.random((n, self.ndim)) - 0.5) * rms
@@ -2455,7 +2425,8 @@ class Fitter(object):
             p0 = self._admissible_walkers(p0, centre, draw=draw)
         return p0
 
-    def _admissible_walkers(self, p0, centre, draw=None, max_redraws=30, max_rounds=30):
+    def _admissible_walkers(self, p0, centre, draw=None, max_redraws=30, max_rounds=30, pool_factor=100,
+                            max_pools=10, chunk=4096):
         """Replace walkers rejected by the posterior with accepted ones.
 
         Walkers drawn around a best fit near the edge of the training hull (or
@@ -2464,13 +2435,17 @@ class Fitter(object):
         Walkers outside the region of probability ``mcmc.init_region_prob``
         (0.68) of the posterior about the best fit (chi2 with ndim degrees of
         freedom) are rejected as well.
-        Rejected walkers are first drawn again from the initial distribution
-        (``draw``), which keeps the accepted part of that distribution. Pulling
-        them towards the best fit instead piles them up at the mode, where
-        their posterior is far above the typical set of a high-dimensional
-        posterior and the stretch move leaves them stuck for thousands of
-        steps. Walkers still rejected after ``max_redraws`` draws are pulled
-        halfway towards ``centre`` (the best fit, which is accepted) per round.
+        Rejected walkers are replaced by accepted draws from large pools of new
+        candidates (``pool_factor`` times the number still missing, evaluated in
+        batches of ``chunk``; up to ``max_pools`` pools), so the walkers follow the
+        initial distribution truncated to the accepted region. Most draws can be
+        rejected: around a DR1 best fit near the training hull, 90% of 1 sigma
+        draws fall outside it (2026-12-17). Pulling walkers towards the best fit
+        instead piles them up at the mode, where their posterior is far above the
+        typical set of a high-dimensional posterior and the stretch move leaves
+        them stuck for thousands of steps: only as a last resort (logged), walkers
+        still rejected after the pools are pulled halfway towards ``centre`` (the
+        best fit, which is accepted) per round.
 
         Parameters
         ----------
@@ -2482,9 +2457,15 @@ class Fitter(object):
             ``draw(n)`` returns ``n`` new initial positions; without it only
             the halving is done.
         max_redraws : int, default=30
-            Rounds of new draws for the rejected walkers.
+            Unused (kept for compatibility); see ``max_pools``.
         max_rounds : int, default=30
             Halving rounds afterwards (``2**-30`` of the offset at most).
+        pool_factor : int, default=100
+            Candidates per missing walker in each pool.
+        max_pools : int, default=10
+            Pools of candidates before the halving.
+        chunk : int, default=4096
+            Candidates per batched posterior evaluation.
 
         Returns
         -------
@@ -2497,7 +2478,7 @@ class Fitter(object):
         # mcmc.init_region_prob of the posterior about the best fit,
         # 2 (lnP_best - lnP) <= chi2_ndim quantile (0.68: the "1 sigma" region
         # in ndim dimensions, ~ndim + 0.5 sqrt(2 ndim)); robust to a noisy or
-        # degenerate Gauss-Newton covariance. Not 2 Delta lnP <= 1: walkers
+        # degenerate covariance. Not 2 Delta lnP <= 1: walkers
         # piled at the mode leave the stretch move stuck (see above).
         region = inference_setting(getattr(self.like, "args", None), "mcmc", "init_region_prob")
         if region:
@@ -2509,27 +2490,36 @@ class Fitter(object):
                 self.print(f"initial walkers within the {region:.0%} region of the posterior: "
                            f"ln P > {floor:.1f} (best fit {best:.1f})")
 
-        def rejected_among(rows):
-            log_post = np.array([row[0] for row in self.log_prob_and_blobs_batch(p0[rows])])
-            return rows[~(log_post > floor)]
+        def accepted(points):
+            log_post = np.concatenate([
+                np.array([row[0] for row in self.log_prob_and_blobs_batch(points[i:i + chunk])], dtype=float)
+                for i in range(0, len(points), chunk)])
+            return log_post > floor
 
-        rejected = rejected_among(np.arange(len(p0)))
+        rejected = np.flatnonzero(~accepted(p0))
         n_first = len(rejected)
-        n_redraws = max_redraws if draw is not None else 0
-        for round_ in range(n_redraws + max_rounds):
+        n_drawn = n_kept = 0
+        for _ in range(max_pools if draw is not None else 0):
+            if len(rejected) == 0:
+                break
+            pool = draw(min(pool_factor * len(rejected), 200_000))
+            good = pool[accepted(pool)]
+            n_drawn, n_kept = n_drawn + len(pool), n_kept + len(good)
+            take = min(len(good), len(rejected))
+            p0[rejected[:take]] = good[:take]
+            rejected = rejected[take:]
+        if n_first:
+            self.print(f"replaced {n_first - len(rejected)} of {n_first} rejected initial walkers with "
+                       f"accepted draws ({n_kept} of {n_drawn} candidates accepted, "
+                       f"{n_kept / max(n_drawn, 1):.1%})")
+        for round_ in range(max_rounds):
             if len(rejected) == 0:
                 if round_:
-                    halvings = max(round_ - n_redraws, 0)
-                    self.print(f"replaced {n_first} rejected initial walkers: "
-                               f"{min(round_, n_redraws)} rounds of new draws"
-                               + (f", then {halvings} halving rounds towards the best fit"
-                                  if halvings else ""))
+                    self.print(f"LAST RESORT: {round_} halving rounds towards the best fit for the "
+                               "walkers still rejected; they start compressed")
                 return p0
-            if round_ < n_redraws:
-                p0[rejected] = draw(len(rejected))
-            else:
-                p0[rejected] = centre + 0.5 * (p0[rejected] - centre)
-            rejected = rejected_among(rejected)
+            p0[rejected] = centre + 0.5 * (p0[rejected] - centre)
+            rejected = rejected[~accepted(p0[rejected])]
         warn_once(f"{len(rejected)} initial walkers are still rejected by the "
                   "posterior after moving them towards the best fit", key="rejected-walkers")
         return p0
@@ -3215,8 +3205,11 @@ class Fitter(object):
             parameter = self.like.free_params[name]
             if name in conversions:
                 old, new = conversions[name]
+                # exp_soft: the lower bound is ln(A0), so A0 = exp(lower bound)
                 physical = convert_otype(
-                    physical, old, new, floor=parameter["min_value"]
+                    physical, old, new, floor=parameter["min_value"],
+                    from_soft_floor=float(np.exp(low)) if old == "exp_soft" else None,
+                    to_soft_floor=float(np.exp(parameter["min_value"])) if new == "exp_soft" else None,
                 )
             if clip:
                 physical = np.clip(

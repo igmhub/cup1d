@@ -7,7 +7,7 @@ from cup1d import Analysis, Args
 
 pytestmark = pytest.mark.external_model
 
-FORECAST = "configs/forecasts/DESIY1_QMLE3__Karacayli2022_mpgcen_forest_mpg_gp_sq_dr1cont.yaml"
+FORECAST = "configs/forecasts/DESIY1_QMLE3__Karacayli2022_mpgcen_forest_mpg_gp_dr1cont.yaml"
 
 
 def _data(tmp_path, mode="lya", noise=False, scaling="signal"):

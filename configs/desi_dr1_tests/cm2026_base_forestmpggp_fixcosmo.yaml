@@ -6,6 +6,8 @@
 #
 # All data selection, nuisance modelling, priors, and runtime defaults come
 # from ``configs/cm2026/cm2026_defaults.yaml``.
+# Model of the published DR1 analysis.
+base_config: ../cm2026/dr1_paper_model.yaml
 emulator_label: forest_mpg_gp
 fid_cosmo_label: Planck18_noBAO_wnu
 fix_cosmo: true

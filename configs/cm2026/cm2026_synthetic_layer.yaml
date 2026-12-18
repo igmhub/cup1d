@@ -1,0 +1,211 @@
+# Layer of the CM2026 defaults for synthetic data (forecasts and simulation mocks):
+# options shared by both kinds of run (truths, noise, covariance of the synthetic data).
+# It only adds options to cm2026_defaults.yaml; repeating one of them is an error.
+# Edit directly.
+
+# Cosmology used to generate synthetic data.
+true_cosmo_label: Planck18_wonu
+# IGM settings used to generate synthetic data.
+true_igm:
+  # Pivot redshift z_0 of pivot-type IGM histories.
+  z_0: 3.0
+  # Common scaling applied to the model priors.
+  priors: 1.0
+  # Build the tau_eff prior from the training coverage including the
+  # emulator mean-flux rescalings (tau x 0.9-1.1).
+  tau_prior_rescalings: false
+  # Simulation or observational reference for `mF`.
+  label_mF: mpg_central
+  # Simulation or observational reference for `T`.
+  label_T: mpg_central
+  # Simulation or observational reference for `kF`.
+  label_kF: mpg_central
+  # Number of free redshift nodes for Effective optical-depth evolution.
+  n_tau_eff: 0
+  # Number of free redshift nodes for Thermal broadening in km/s.
+  n_sigT_kms: 0
+  # Number of free redshift nodes for Slope of the IGM temperature-density relation.
+  n_gamma: 0
+  # Number of free redshift nodes for Pressure-smoothing scale in inverse velocity units.
+  n_kF_kms: 0
+# Contamination settings used to generate synthetic data.
+true_cont:
+  # High-column-density absorption model.
+  hcd_model_type: new_rogers
+  # Pivot redshift of the HCD model (coefficient histories and Rogers+18 templates).
+  hcd_z_0: 3.0
+  # Pivot redshift z_0 of pivot-type metal histories (ztype: pivot).
+  metal_z_0: 3.0
+  # Metal-contamination model: McDonald (CM2026 templates), SiVid or Kaiser.
+  metal_model_type: McDonald
+  # True/mock value(s): Amplitude of the Lyman-alpha--SiIII metal contribution.
+  f_Lya_SiIII:
+  - 0
+  - -20.0
+  # Number of free redshift nodes for Amplitude of the Lyman-alpha--SiIII metal contribution.
+  n_f_Lya_SiIII: 0
+  # Redshift interpolation scheme for Amplitude of the Lyman-alpha--SiIII metal contribution.
+  f_Lya_SiIII_ztype: pivot
+  # Coefficient parameterization for Amplitude of the Lyman-alpha--SiIII metal contribution.
+  f_Lya_SiIII_otype: exp
+  # True/mock value(s): Decorrelation scale of the Lyman-alpha--SiIII contribution.
+  s_Lya_SiIII:
+  - 0
+  - 2.1
+  # Number of free redshift nodes for Decorrelation scale of the Lyman-alpha--SiIII contribution.
+  n_s_Lya_SiIII: 0
+  # Redshift interpolation scheme for Decorrelation scale of the Lyman-alpha--SiIII contribution.
+  s_Lya_SiIII_ztype: pivot
+  # Coefficient parameterization for Decorrelation scale of the Lyman-alpha--SiIII contribution.
+  s_Lya_SiIII_otype: exp
+  # True/mock value(s): Amplitude of the Lyman-alpha--SiII contribution.
+  f_Lya_SiII:
+  - 0
+  - -20.0
+  # Number of free redshift nodes for Amplitude of the Lyman-alpha--SiII contribution.
+  n_f_Lya_SiII: 0
+  # Redshift interpolation scheme for Amplitude of the Lyman-alpha--SiII contribution.
+  f_Lya_SiII_ztype: pivot
+  # Coefficient parameterization for Amplitude of the Lyman-alpha--SiII contribution.
+  f_Lya_SiII_otype: exp
+  # True/mock value(s): Decorrelation scale of the Lyman-alpha--SiII contribution.
+  s_Lya_SiII:
+  - 0
+  - 2.1
+  # Number of free redshift nodes for Decorrelation scale of the Lyman-alpha--SiII contribution.
+  n_s_Lya_SiII: 0
+  # Redshift interpolation scheme for Decorrelation scale of the Lyman-alpha--SiII contribution.
+  s_Lya_SiII_ztype: pivot
+  # Coefficient parameterization for Decorrelation scale of the Lyman-alpha--SiII contribution.
+  s_Lya_SiII_otype: exp
+  # True/mock value(s): Amplitude of the SiIIa--SiIIb contribution.
+  f_SiIIa_SiIIb:
+  - 0
+  - -20.0
+  # Number of free redshift nodes for Amplitude of the SiIIa--SiIIb contribution.
+  n_f_SiIIa_SiIIb: 0
+  # Redshift interpolation scheme for Amplitude of the SiIIa--SiIIb contribution.
+  f_SiIIa_SiIIb_ztype: pivot
+  # Coefficient parameterization for Amplitude of the SiIIa--SiIIb contribution.
+  f_SiIIa_SiIIb_otype: exp
+  # True/mock value(s): Decorrelation scale of the SiIIa--SiIIb contribution.
+  s_SiIIa_SiIIb:
+  - 0
+  - 0.1
+  # Number of free redshift nodes for Decorrelation scale of the SiIIa--SiIIb contribution.
+  n_s_SiIIa_SiIIb: 0
+  # Redshift interpolation scheme for Decorrelation scale of the SiIIa--SiIIb contribution.
+  s_SiIIa_SiIIb_ztype: pivot
+  # Coefficient parameterization for Decorrelation scale of the SiIIa--SiIIb contribution.
+  s_SiIIa_SiIIb_otype: exp
+  # True/mock value(s): Relative amplitude of the SiIIa--SiIII contribution.
+  f_SiIIa_SiIII:
+  - 0
+  - 0.0
+  # Number of free redshift nodes for Relative amplitude of the SiIIa--SiIII contribution.
+  n_f_SiIIa_SiIII: 0
+  # Redshift interpolation scheme for Relative amplitude of the SiIIa--SiIII contribution.
+  f_SiIIa_SiIII_ztype: pivot
+  # Coefficient parameterization for Relative amplitude of the SiIIa--SiIII contribution.
+  f_SiIIa_SiIII_otype: exp
+  # True/mock value(s): Relative amplitude of the SiIIb--SiIII contribution.
+  f_SiIIb_SiIII:
+  - 0
+  - 0.0
+  # Number of free redshift nodes for Relative amplitude of the SiIIb--SiIII contribution.
+  n_f_SiIIb_SiIII: 0
+  # Redshift interpolation scheme for Relative amplitude of the SiIIb--SiIII contribution.
+  f_SiIIb_SiIII_ztype: pivot
+  # Coefficient parameterization for Relative amplitude of the SiIIb--SiIII contribution.
+  f_SiIIb_SiIII_otype: exp
+  # True/mock value(s): Amplitude of the first high-column-density component.
+  HCD_damp1:
+  - 0
+  - -20
+  # Number of free redshift nodes for Amplitude of the first high-column-density component.
+  n_HCD_damp1: 0
+  # Redshift interpolation scheme for Amplitude of the first high-column-density component.
+  HCD_damp1_ztype: pivot
+  # Coefficient parameterization for Amplitude of the first high-column-density component.
+  HCD_damp1_otype: exp
+  # Soft floor A0 of HCD_damp1 with otype exp_soft (A = exp(u) - A0); null: 1e-3.
+  HCD_damp1_soft_floor: null
+  # True/mock value(s): Amplitude of the second high-column-density component.
+  HCD_damp2:
+  - 0
+  - -20
+  # Number of free redshift nodes for Amplitude of the second high-column-density component.
+  n_HCD_damp2: 0
+  # Redshift interpolation scheme for Amplitude of the second high-column-density component.
+  HCD_damp2_ztype: pivot
+  # Coefficient parameterization for Amplitude of the second high-column-density component.
+  HCD_damp2_otype: exp
+  # Soft floor A0 of HCD_damp2 with otype exp_soft (A = exp(u) - A0); null: 1e-3.
+  HCD_damp2_soft_floor: null
+  # True/mock value(s): Amplitude of the third high-column-density component.
+  HCD_damp3:
+  - 0
+  - -20
+  # Number of free redshift nodes for Amplitude of the third high-column-density component.
+  n_HCD_damp3: 0
+  # Redshift interpolation scheme for Amplitude of the third high-column-density component.
+  HCD_damp3_ztype: pivot
+  # Coefficient parameterization for Amplitude of the third high-column-density component.
+  HCD_damp3_otype: exp
+  # Soft floor A0 of HCD_damp3 with otype exp_soft (A = exp(u) - A0); null: 1e-3.
+  HCD_damp3_soft_floor: null
+  # True/mock value(s): Amplitude of the fourth high-column-density component.
+  HCD_damp4:
+  - 0
+  - -20
+  # Number of free redshift nodes for Amplitude of the fourth high-column-density component.
+  n_HCD_damp4: 0
+  # Redshift interpolation scheme for Amplitude of the fourth high-column-density component.
+  HCD_damp4_ztype: pivot
+  # Coefficient parameterization for Amplitude of the fourth high-column-density component.
+  HCD_damp4_otype: exp
+  # Soft floor A0 of HCD_damp4 with otype exp_soft (A = exp(u) - A0); null: 1e-3.
+  HCD_damp4_soft_floor: null
+  # True/mock value(s): Scale-independent high-column-density contribution.
+  HCD_const:
+  - 0
+  - 0
+  # Number of free redshift nodes for Scale-independent high-column-density contribution.
+  n_HCD_const: 0
+  # Redshift interpolation scheme for Scale-independent high-column-density contribution.
+  HCD_const_ztype: pivot
+  # Coefficient parameterization for Scale-independent high-column-density contribution.
+  HCD_const_otype: const
+# Instrumental-systematic settings used to generate synthetic data.
+true_syst:
+  # Pivot redshift z_0 of pivot-type resolution histories.
+  z_0: 3.0
+  # Resolution correction: exponential (Gaussian kernel) or linear (first order).
+  R_form: exponential
+  # True/mock value(s): Spectrograph-resolution correction coefficient.
+  R_coeff:
+  - 0
+  - 0
+  # Number of free redshift nodes for Spectrograph-resolution correction coefficient.
+  n_R_coeff: 0
+  # Redshift interpolation scheme for Spectrograph-resolution correction coefficient.
+  R_coeff_ztype: pivot
+  # Coefficient parameterization for Spectrograph-resolution correction coefficient.
+  R_coeff_otype: const
+# Whether random noise is added to synthetic data.
+add_noise: false
+# Random seed used when adding noise.
+seed_noise: 0
+# Dataset used to construct synthetic-data covariance.
+synth_cov_label: Chabanier2019
+# P1D of synthetic data (mocks, forecasts) that scales the relative emulator
+# covariance: lya (the Lyman-alpha-only P1D, before contaminants, resolution and
+# noise) or spline (the smooth_p1d spline of the synthetic P1D, contaminated and
+# noisy, over the whole range of the measurement as for the observational data;
+# use it with add_noise: true to mimic the data).
+emu_cov_p1d: lya
+# Covariance of synthetic data: signal keeps the relative errors of the reference
+# measurement (statistical part times (P + P_noise) / (P_data + P_noise),
+# multiplicative systematics times P / P_data, additive ones unchanged; P_data its
+# spline), none copies the measurement's covariance.
+mock_cov_scaling: signal

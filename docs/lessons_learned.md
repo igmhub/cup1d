@@ -750,3 +750,167 @@ quadratic HCD (Delta2_star, n_star, mean flux, T0, gamma within 0.02 sigma).
 - Summing the DESI systematic parts separately changed the data chi2 by 3e-10 relative (round-off); the data
   keep the original summation, bit for bit.
 
+## GPU time: minimizer on CPU, output folders (2026-12-17)
+
+- The GPU job of a configuration ran the minimizer first (~4 min from the model defaults on the DR1+hires
+  baseline). Now: `sbatch scripts/data/launch_minimizers_cpu.sh <configs...>` (debug CPU node, 8 at once, JAX on
+  CPU) writes each minimizer result, then `sbatch scripts/data/launch_sampler_gpu.sh <chain_N>` only samples
+  (default limit 30 min).
+- Bug fixed: `data_sampler.py --path_out` (always passed by the launch scripts) replaced every configuration's
+  out_folder by the folder derived from the data labels, so configurations of the same data sets that differ
+  otherwise (with and without `ic_correction`) shared one folder, and `--stage sample` on a YAML could pick up the
+  other one's minimizer result and write to the same chain. `--path_out` now only roots configurations with
+  `out_folder: null`.
+- JAX now also covers DESI DR1 alone (one data set: its full covariance, `cup1d.numerics.likelihood.data_covariance`)
+  and lace_mpg (`cup1d.numerics.lace_gp`: the GP mean of the two mean-flux experts, Matern 1/2, as array code,
+  P1D basis and normalization table precomputed on the fixed k rows; equal to LaCE to 5e-13). chi2 JAX vs NumPy:
+  DESI_only 1.2e-12, DESI_only_lace_mpg 6.9e-13, DR1 + hires 2.8e-12.
+- DR1 paper baseline (`configs/cm2026/cm2026_base.yaml`) vs the DR1 + hires baseline (`hires_forestflow.yaml`),
+  resolved settings: only the emulator (lace_mpg vs forest_mpg_gp), the contaminant amplitudes (exp vs square,
+  7 families), the hull extension (none vs n_p 0.08, Delta2_p 0.2), kmax_ikms (none vs 0.07 s/km, which cuts only
+  HIRES), syst_data_labels (equivalent: DESI) and the data sets.
+
+
+## Mock posterior width: emulator, not covariance scaling (2026-12-17)
+
+Exact-Hessian errors of the best fit (JAX, flat-prior curvature included), sigma(Delta2_star) / sigma(n_star):
+data DR1 + hires forest_mpg 0.032 / 0.033, data DR1 forest_mpg 0.037 / 0.035, data DR1 lace_mpg 0.031 / 0.016;
+nyx_central DR1 + hires mock with the signal-scaled covariance 0.034 / 0.030, re-minimized with
+`mock_cov_scaling: none` 0.031 / 0.031 (`scripts/validation/posterior_width/`). The scaling barely matters
+(+11% / -2%); the mock is as constraining as the data. Wider-than-DR1-paper posteriors come from forest_mpg:
+on the same DR1 data it gives twice the lace_mpg error on n_star. The 100k-step nyx_central chain (0.047 /
+0.042, not converged) is wider than its Hessian: non-Gaussian posterior.
+
+## HCD amplitudes: log prior floor far below detectability (2026-12-17)
+
+Log amplitudes put more posterior at A ~ 0 than square ones (DR1 lace_mpg: LLS median A 0.024 against 0.13;
+20-33% of the log samples below 1e-3, metals unchanged), which narrows Delta2_star / n_star through the HCD
+degeneracy: prior volume, not information (Hessians nearly equal). The detectable amplitude A_det
+(Delta chi2 = 1, `scripts/validation/hcd_prior_floor/`) is 1.2e-3 (small DLA) to 1.3e-2 (LLS), the same for
+DR1 and DR1+hires; the ln A = -10 floor sits 3.3-5.6 e-folds below, i.e. 34-56% of the log prior volume.
+Decision pending: log amplitudes (user, 2026-12-17), with a floor tied to A_det.
+Soft floor adopted for the HCD amplitudes: u = ln(A + 1e-5), otype `exp_soft` (user, 2026-12-17). Minimizer chi2
+unchanged; exact-Hessian errors nearly unchanged for lace_mpg (0.0322 / 0.0130 against 0.0320 / 0.0127 with the -10
+floor), larger for forest_mpg on DR1 (0.049 / 0.041 against 0.037 / 0.035, square). The prior-volume effect needs chains.
+
+## Prior bounds of As/ns and tau_eff (2026-12-17)
+
+- As/ns: with `hull_extend` (the DR1+hires baseline and its variations) the flat box is the training range
+  extended as the hull (As 1.09-3.29e-9, ns 0.842-1.098), wider than the training mean +- 2, 2.5 or 3 sigma
+  (As up to 2.81, 3.00, 3.19e-9): `cosmo_prior_nsigma` does not bind. Inside the box, `hull_reject: true` rejects
+  points outside the (extended) training hull, which is the real limit. The DR1 lace_mpg log chain has 8% of its
+  samples in the top 2% of As.
+- tau_eff: the bounds (+-0.22 in ln tau, every node) are the 95th percentile of the training simulations'
+  deviation from the fiducial history plus 5% (`prior_percentile`, `prior_margin`), without the tau x 0.9-1.1
+  rescalings the emulators are trained on (`tau_prior_rescalings: false`). With the rescalings +-0.33; with the
+  100th percentile +-0.32; both +-0.43. So narrower than the training coverage. tau_eff_3 has 20% of the DR1+hires
+  samples in the bottom 2% of its range.
+- Metal nodes, DR1+hires chain: the second node is prior-dominated for s_Lya_SiII and f_SiIIa_SiIII (posterior
+  sd 0.20-0.22 of the prior width, 0.29 for a flat posterior), weak for f_Lya_SiII and f_SiIIb_SiIII (0.12-0.14);
+  f_SiIIb_SiIII and s_SiIIa_SiIIb change by 2.5-2.7 sigma between the nodes.
+- Metal nodes, minimizers on DR1+hires amps_soft (chi2 785.36, 53 parameters; exact-Hessian sigma(Delta2_star) /
+  sigma(n_star) 0.0354 / 0.0331): one node for f_Lya_SiII, s_Lya_SiII, f_SiIIa_SiIII, f_SiIIb_SiIII chi2 +7.79 for 4
+  fewer (p 0.10; 0.0355 / 0.0331); one node for all metals but f_SiIIb_SiIII and s_SiIIa_SiIIb chi2 +5.53 for 6 fewer
+  (p 0.48; 0.0340 / 0.0328); one node for all metals chi2 +19.52 for 8 fewer (p 0.012; 0.0308 / 0.0371). The two
+  evolving families need their two nodes; the other six do not.
+- Updated priors (A0 = 1e-3, IGM 100th percentile + tau rescalings, hull Delta2_p 0.3), minimizers on JAX, exact-Hessian
+  errors at each best fit: DR1+hires forest_mpg chi2 785.02, sigma(Delta2_star) / sigma(n_star) 0.0375 / 0.0323;
+  DR1 forest_mpg 666.81, 0.0624 / 0.0615; DR1 lace_mpg 676.90, 0.0310 / 0.0131 (paper 0.030 / 0.012). An earlier run fell
+  back to NumPy (JAX refused hull_extend 0.3, fixed) and gave Gauss-Newton errors (lace_mpg sigma(n_star) 0.026) that
+  wrongly suggested the IGM priors were constraining n_star: they are not.
+
+## Mock chains with the new synthetic-data settings and the model IC correction (2026-12-17)
+
+9 GPU chains (DR1+hires, DR1 best-fit contaminants, signal-scaled covariance, forest_mpg, square amplitudes, old
+priors; 256 walkers, 100k steps; burn-in >= 1.5 tau), none converged (steps/tau 24-36). Shift of the posterior mean
+from the truth in posterior sd, Delta2_star / n_star: nyx_central -0.62 / +0.28 (model IC correction -0.58 / +0.24),
+nyx_seed +0.66 / +0.04 (+0.66 / +0.03), nyx_3 -2.66 / -2.83 (-2.37 / -2.38), nyx_3_ic -2.01 / -3.22 (-1.99 / -2.81),
+mpg_central noiseless +0.39 / +0.04. The model IC correction moves the posterior means by < 0.1 sigma; the shifts
+change by up to 0.45 sigma through the widths. nyx_3 and nyx_3_ic miss either way.
+
+DR1 chains with the new priors (soft floor, IGM full coverage, hull 0.3), blinded: lace_mpg sd 0.041 / 0.030
+(steps/tau 26, acceptance 0.03), forest_mpg 0.062 / 0.041 (steps/tau 12, acceptance 0.01, unreliable).
+
+## HCD amplitudes: one redshift node suffices; LLS amplitude below ~0.2 is prior-dominated (2026-12-17)
+
+One node per HCD family: Δχ² = +0.12 (DR1 lace_mpg), +1.10 (DR1 forest_mpg), +0.45 (DR1+hires) for 4 fewer
+parameters. Profile of f_LLS0 (DR1 lace_mpg): Δχ² ≈ 3 between A = 0 and the best fit A ≈ 0.2, flat below; the
+soft-floor A0 only sets the prior weight of that flat region, and moves n★ by up to 0.9σ (reweighting).
+Details: scripts/validation/hcd_prior_floor/README.md.
+
+## Initial walkers (2026-12-17)
+
+Around DR1 best fits, 90% of 1σ draws fell outside the training hull and the per-parameter cap of the spread
+pushed in-hull draws beyond 1σ (median Δ ln P 35.6 vs 26.2): after 30 redraw rounds the remaining walkers were
+halved towards the best fit (up to 2^-16), so every data chain since the JAX switch started compressed. Fixed in
+`_initial_walkers`/`_admissible_walkers`: eigenvalue cap (8.8% of draws accepted) and large candidate pools.
+
+## Baseline of 2026-12-18: one HCD node, exp_soft HCD floors per family, log metals
+
+`configs/hires/hires_forestflow.yaml`: n_HCD_dampX = 1; HCD amplitudes in u = ln(A + A0) with a per-family floor
+`fid_cont.HCD_dampX_soft_floor` (new key, default null = 1e-3): ln A0 = -2.5 for the LLS, -5 for sub-DLA, small and
+large DLA (where the profile chi2 of each amplitude stops being flat, scripts/validation/hcd_prior_floor); metal
+amplitudes in log A. Lower prior bound = ln A0 exactly (args.py no longer moves an exp_soft bound below it: A < 0).
+DR1 lace_mpg minimizer (JAX, exact Hessian): chi2 677.49 with 49 parameters, sigma(Delta2_star) 0.032,
+sigma(n_star) 0.020. Frozen test reference: DR1+hires initial chi2 795.686 (was 802.234).
+
+Bug fixed on the way: `initial_parameters_from_results` with a different parameter set (e.g. a two-node fit as
+start for the one-node model) copied values without converting their otype, so square amplitudes were clipped to
+the upper bound of log/exp_soft priors (start chi2 1.4e6); it now converts through the saved otype.
+
+## 2026-12-18: one general defaults file, burn-in 3 tau
+
+- **Defaults:** `configs/cm2026/cm2026_defaults.yaml` is the single general default and holds the current model
+  baseline (IGM priors at the 100th percentile with the tau rescalings, hull_extend n_p 0.08 / Delta2_p 0.3, one
+  node per HCD family, HCD amplitudes exp_soft with ln A0 = -2.5 (LLS) / -5, metals in log A, one node for
+  s_Lya_SiII). Layers add only the options of one kind of run: `cm2026_synthetic_layer.yaml` (forecasts and mocks),
+  `cm2026_mock_layer.yaml` (mocks); the kind comes from the data labels. `hires_forestflow.yaml` only selects data
+  and emulator; mock and forecast configs inherit the baseline.
+- **Published DR1 analysis:** its model differs from the baseline, so all its configs (cm2026_base and its 33
+  variations, the other configs/cm2026 and desi_dr1_tests files, the *_paper and CH24 mocks, the CH24 forecast,
+  the Tan DLA config) take `configs/cm2026/dr1_paper_model.yaml` as base_config; all 87 resolve to the same values
+  as before (checked config by config).
+- **Option registry:** `cup1d/configuration/registry.py` checks that every option is declared in exactly one
+  defaults file and read by the code, and that the code reads no undeclared option; unknown nested keys in a YAML
+  now raise (none of the 249 configs had one).
+- **dr1cont truths** follow the latest real-data analysis (best fit of DR1 lace_mpg chain_2 for now), in their own
+  fitted parametrization; the fit uses the baseline, possibly with fewer nodes.
+- **Burn-in:** 3 x tau (tau of the second half, then of the kept chain), replacing the log-posterior rule, which
+  cut DR1 lace_mpg chain_2 at 38000 steps on one 250-step chunk at +0.9 in log P although log P is flat from about
+  step 3000 (3 tau = 5423 steps, 52.8 tau kept).
+
+## 2026-12-18: metal redshift nodes (DR1 lace_mpg minimizers, exact Hessian)
+
+| fit | free | chi2 | sd Delta2_star / n_star |
+|---|---|---|---|
+| baseline, two s_Lya_SiII nodes | 49 | 677.49 | 0.0324 / 0.0201 |
+| one s_Lya_SiII node (new baseline) | 48 | 677.11 | 0.0321 / 0.0194 |
+| + one f_Lya_SiII node | 47 | 678.02 | 0.0310 / 0.0178 |
+| + one f_SiIIa_SiIII node | 47 | 677.60 | 0.0318 / 0.0186 |
+| + both | 46 | 678.15 | 0.0301 / 0.0183 |
+
+k_Lya-SiII_1 (s_Lya_SiII at z = 4.2) is unconstrained in DR1 lace_mpg chain_2: one node for s_Lya_SiII is the baseline.
+The one-node fit has a lower chi2 than the two-node one: that minimizer had stopped 0.4 above its minimum.
+Configs: `$SCRATCH/metal_nodes/*.yaml`, results in `$SCRATCH/metal_nodes/<name>/chain_1`.
+
+Bug found on the way: the true theory of synthetic data took the node count of the fit for every contaminant
+family, so a truth with more nodes than the fit was cut to its last node value; it now keeps the truth's nodes
+(`true_free_parameters`), and the reported truth of the fitted contaminant coefficients is the true history at
+the fit's nodes (it was the fit's fiducial value, right only when mocks set the fiducial to the null truth).
+
+## 2026-12-18: forest_mpg DR1 vs DR1 + hires on the new baseline (projection effects)
+
+Chains (256 walkers, 100.5k steps, burn-in 3 tau): DR1 forest_mpg `DESIY1_QMLE3/DESI_only/forest_mpg_gp/chain_3`
+(job 63415450), DR1 + hires `DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp/chain_3` (job 63415452).
+
+| chain | steps/tau | acc. | chain sd D2* / n* | Hessian D2* / n* | (mean - best fit)/sd D2* / n* |
+|---|---|---|---|---|---|
+| DR1 + hires, forest_mpg | 55.0 | 0.08 | 0.052 / 0.026 | 0.032 / 0.025 | +1.10 / -0.43 |
+| DR1, forest_mpg | 16.8 (not converged) | 0.02 | 0.077 / 0.045 | 0.039 / 0.029 | +0.85 / -0.05 |
+| DR1, lace_mpg (chain_2) | 52.7 | 0.05 | 0.049 / 0.034 | 0.032 / 0.020 | +1.19 / +0.48 |
+
+Hires makes the forest_mpg chain mix (tau 5040 -> 1732 steps) and halves the n* width, but it does not remove the
+projection effect on Delta2_star: the posterior mean stays ~1 sigma above the best fit (0.058 vs 0.065 in absolute
+terms) and the chain width stays 1.6 x the Hessian error. The Delta2_star posteriors are skewed with a shoulder
+(DR1 + hires: peak near the best fit, shoulder ~+0.1 above). Script: `$SCRATCH/projection/projection_shift.py`;
+figure `out_DESI_DR1/star_comparison/baseline_1218/`.

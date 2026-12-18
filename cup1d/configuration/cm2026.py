@@ -14,7 +14,15 @@ from cup1d.utils.utils import get_output_root, get_path_repo
 
 _CONFIG_DIR = Path(get_path_repo("cup1d")) / "configs" / "cm2026"
 _DEFAULTS_FILE = _CONFIG_DIR / "cm2026_defaults.yaml"
-_SYNTH_DEFAULTS_FILE = _CONFIG_DIR / "cm2026_synth_defaults.yaml"
+# Layers on top of the general defaults, holding only the options of one kind of run
+# (decision 2026-12-18): synthetic (forecasts and mocks: truths, noise, covariance of the
+# synthetic data) and mock (simulation mocks only). Real data needs no layer so far.
+_LAYER_FILES = {
+    "synthetic": _CONFIG_DIR / "cm2026_synthetic_layer.yaml",
+    "mock": _CONFIG_DIR / "cm2026_mock_layer.yaml",
+}
+# layers applied, in order, for each kind of run
+RUN_KINDS = {"data": (), "forecast": ("synthetic",), "mock": ("synthetic", "mock")}
 _CONFIG_GROUPS = (
     (
         "Data",
@@ -95,30 +103,71 @@ _CONFIG_GROUPS = (
 )
 
 
-def make_cm2026_defaults() -> dict[str, Any]:
-    """Load the canonical observational CM2026 defaults.
+def make_cm2026_defaults(kind: str = "data") -> dict[str, Any]:
+    """Load the CM2026 defaults of one kind of run: the general defaults plus its layers.
+
+    Parameters
+    ----------
+    kind : {"data", "forecast", "mock"}, default="data"
+        Kind of run (:data:`RUN_KINDS`): real data use the general defaults alone,
+        forecasts add the synthetic layer, simulation mocks the synthetic and mock layers.
 
     Returns
     -------
     dict
-        Resolved observational configuration with runtime NumPy arrays, local
+        Resolved configuration with runtime NumPy arrays, local
         initial-condition path, and top-level options in canonical order.
+
+    Raises
+    ------
+    ValueError
+        If ``kind`` is unknown or a layer repeats an option already declared.
     """
 
-    return _read_defaults(_DEFAULTS_FILE)
+    if kind not in RUN_KINDS:
+        raise ValueError(f"kind must be one of {sorted(RUN_KINDS)}, got {kind!r}")
+    config = _load_yaml_mapping(_DEFAULTS_FILE)
+    for layer in RUN_KINDS[kind]:
+        options = _load_yaml_mapping(_LAYER_FILES[layer])
+        repeated = sorted(options.keys() & config.keys())
+        if repeated:
+            raise ValueError(f"{_LAYER_FILES[layer].name} repeats options declared before it: {repeated}")
+        config.update(options)
+    return _finish_defaults(config)
 
 
 def make_cm2026_synth_defaults() -> dict[str, Any]:
-    """Load the canonical synthetic-data CM2026 defaults.
+    """Load the defaults of simulation mocks (general, synthetic and mock layers).
+
+    Kept for compatibility: ``make_cm2026_defaults("mock")``.
+    """
+
+    return make_cm2026_defaults("mock")
+
+
+def layer_options() -> dict[str, list[str]]:
+    """Top-level options declared by each defaults file: ``general`` and every layer.
 
     Returns
     -------
     dict
-        Resolved synthetic configuration with runtime NumPy arrays, local
-        initial-condition path, and top-level options in canonical order.
+        ``{"general": [...], "synthetic": [...], "mock": [...]}``.
     """
 
-    return _read_defaults(_SYNTH_DEFAULTS_FILE)
+    out = {"general": list(_load_yaml_mapping(_DEFAULTS_FILE))}
+    for layer, filename in _LAYER_FILES.items():
+        out[layer] = list(_load_yaml_mapping(filename))
+    return out
+
+
+def _load_yaml_mapping(filename: Path) -> dict[str, Any]:
+    """Read one defaults YAML file, which must be a mapping."""
+
+    with filename.open(encoding="utf-8") as stream:
+        config = yaml.safe_load(stream)
+    if not isinstance(config, dict):
+        raise ValueError(f"CM2026 defaults in {filename} must be a mapping")
+    return config
 
 
 def _read_defaults(filename: Path) -> dict[str, Any]:
@@ -141,12 +190,13 @@ def _read_defaults(filename: Path) -> dict[str, Any]:
         If the YAML root is not a mapping.
     """
 
-    with filename.open(encoding="utf-8") as stream:
-        config = yaml.safe_load(stream)
+    return _finish_defaults(_load_yaml_mapping(filename))
+
+
+def _finish_defaults(config: dict[str, Any]) -> dict[str, Any]:
+    """Local initial-condition path, runtime types and canonical order of merged defaults."""
 
     config = deepcopy(config)
-    if not isinstance(config, dict):
-        raise ValueError(f"CM2026 defaults in {filename} must be a mapping")
     config["path_ic"] = str(Path(get_path_repo("cup1d")) / "data" / "ics")
     return _organize_config(restore_runtime_types(config))
 

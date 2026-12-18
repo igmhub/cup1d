@@ -22,10 +22,10 @@ INFERENCE_DEFAULTS = {
     "errors": {"method": "auto", "step": 1e-4, "flat_prior_curvature": True},
     "mcmc": {"init_scale": 1.0, "init_rms": 0.01, "init_max_sigma": 0.05, "init_region_prob": 0.68, "converged_steps_over_tau": 50,
              "convergence_check_every": 10000, "convergence_tau_rtol": 0.05,
-             "adaptive_burn_in": True, "burn_in_chunk": 250, "burn_in_nsigma": 3.0,
-             # adaptive burn-in (decided at the end): at least this many autocorrelation
-             # times of the second half of the chain
-             "burn_in_min_tau": 1.5,
+             "adaptive_burn_in": True,
+             # adaptive burn-in (decided at the end): this many autocorrelation times
+             # (of the second half, then of the kept chain)
+             "burn_in_min_tau": 3.0,
              "convergence_first_check": 10000, "adaptive_thin": True,
              # adaptive thinning keeps about this many steps per walker in chain.npy
              # (1500 x 256 walkers: ~0.4 GB with derived.npz)

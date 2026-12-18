@@ -1,0 +1,28 @@
+# Model of the published DESI DR1 P1D analysis (Chaves-Montero et al. 2026, arXiv:2601.21432), which
+# differs from the current baseline of cm2026_defaults.yaml (changed on 2026-12-18). Every
+# configuration of the published analysis (cm2026_base.yaml and its variations, the other files of
+# configs/cm2026/ and configs/desi_dr1_tests/, the *_paper mocks, the CH24 forecast) takes it as
+# base_config, so it resolves exactly as before. Do not edit.
+fid_igm:
+  # IGM priors: 95th percentile of the training simulations, without the tau rescalings
+  tau_prior_rescalings: false
+  prior_percentile: 95.0
+fid_cont:
+  # two redshift nodes for every contaminant; HCD amplitudes in log A
+  n_s_Lya_SiII: 2
+  n_f_Lya_SiII: 2
+  n_f_SiIIa_SiIII: 2
+  n_HCD_damp1: 2
+  n_HCD_damp2: 2
+  n_HCD_damp3: 2
+  n_HCD_damp4: 2
+  HCD_damp1_otype: exp
+  HCD_damp2_otype: exp
+  HCD_damp3_otype: exp
+  HCD_damp4_otype: exp
+  HCD_damp1_soft_floor: null
+  HCD_damp2_soft_floor: null
+  HCD_damp3_soft_floor: null
+  HCD_damp4_soft_floor: null
+# no extension of the training hull
+hull_extend: null
