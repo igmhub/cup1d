@@ -39,7 +39,7 @@ def ineffective_options(args):
         Option name and the reason it is ignored.
     """
     from cup1d.configuration import make_cm2026_defaults
-    from cup1d.emulator.factory import FORESTFLOW_LABELS
+    from cup1d.emulator.factory import is_forestflow_label
     from cup1d.p1ds.factory import is_synthetic_data_label
 
     defaults = make_cm2026_defaults(getattr(args, "run_kind", "mock" if getattr(args, "synthetic", False) else "data"))
@@ -53,7 +53,7 @@ def ineffective_options(args):
     labels = [args.data_label] if isinstance(args.data_label, str) else list(args.data_label)
     desi = any(label.startswith("DESIY1") for label in labels)
     synthetic = any(is_synthetic_data_label(label) for label in labels)
-    forestflow = args.emulator_label in FORESTFLOW_LABELS
+    forestflow = is_forestflow_label(args.emulator_label)
     out = []
     if changed("path_data") and not synthetic:
         out.append(("path_data", "read only by the simulation-mock readers"))

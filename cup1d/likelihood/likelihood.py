@@ -19,7 +19,7 @@ from cup1d.utils.otypes import convert_otype, history_otype, interp_ic_history, 
 from cup1d.utils.batch import as_columns, row
 
 
-def emulator_covariance_path(emulator):
+def emulator_covariance_path(emulator, label=None):
     """File with the relative (leave-one-out) covariance of an emulator.
 
     Parameters
@@ -27,14 +27,19 @@ def emulator_covariance_path(emulator):
     emulator : object
         Emulator exposing ``emulator_label`` (the internal one, e.g.
         ``CH24_mpgcen_gpr`` for ``lace_mpg``).
+    label : str, optional
+        Use the covariance of this emulator instead (configuration key
+        ``emu_cov_label``), e.g. to compare emulators at a common covariance.
 
     Returns
     -------
     str
         ``<ForestFlow or LaCE>/data/covariance/l1O_cov_<emulator_label>.npy``.
     """
-    label = emulator.emulator_label
-    if getattr(emulator, "forestflow", "forest" in label):
+    own = label is None or label == emulator.emulator_label
+    label = emulator.emulator_label if label is None else label
+    forestflow_file = getattr(emulator, "forestflow", "forest" in label) if own else "forest" in label
+    if forestflow_file:
         import forestflow
 
         root = os.path.join(os.path.dirname(forestflow.__path__[0]), "data", "covariance")
@@ -436,7 +441,9 @@ class Likelihood(object):
                 "emulator_covariance and fiducial_conversion must be supplied together"
             )
         if emulator_covariance is None:
-            full_path = emulator_covariance_path(self.theory.emulator)
+            full_path = emulator_covariance_path(
+                self.theory.emulator, getattr(self.args, "emu_cov_label", None)
+            )
             # covariance files written before the k_iMpc convention store k_Mpc_zk
             emu_cov = canonicalize_unit_keys(np.load(full_path, allow_pickle=True).item())
             fiducial_conversion = self.theory.fid_cosmo["cosmo"].get_dkms_dMpc
@@ -1397,7 +1404,8 @@ class Likelihood(object):
 
     def _coefficient_otype(self, family):
         """``otype`` of a contaminant or systematics coefficient family."""
-        models = [self.theory.model_cont.hcd_model, self.theory.model_syst]
+        models = [self.theory.model_cont.hcd_model, self.theory.model_syst,
+                  getattr(self.theory.model_syst, "resolution_model", None)]
         models += list(getattr(self.theory.model_cont, "metal_models", {}).values())
         for model in models:
             prop = getattr(model, "prop_coeffs", None) or {}
@@ -2475,6 +2483,14 @@ class Likelihood(object):
 
             if (pname not in dir_out) and (pname == "HCD_const"):
                 parameter["value"] = 0
+            elif pname == "kF_filt_kms" and pname not in dir_out and "kF_kms" in dir_out:
+                # sampled filtering scale (forest_mpg7a), absent from older files: the factor of kF, so the two keep
+                # the ratio of the reference simulation (they are tightly correlated: a start with kF moved and
+                # kF_filt at its fiducial can fall outside the narrow kF-kF_filt training hull)
+                parameter["value"] = interp_ic_history(
+                    dir_out["kF_kms"], "kF_kms", znode, history_otype(self.args, pname),
+                    floor=parameter["min_value"], to_soft_floor=soft_floor(self.args.fid_cont, pname),
+                )
             elif pname not in dir_out:
                 # e.g. a metal model newer than the file: keep the fiducial value
                 if verbose and (self.rank == 0):

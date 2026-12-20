@@ -16,9 +16,41 @@ from cup1d.emulator.arinyo_direct import ARINYO_LABELS
 from cup1d.utils.batch import as_columns
 
 LINEAR_POWER_INPUTS = ("Delta2_p", "n_p", "alpha_p")
+#: filtering wavenumber of the gas (forest_mpg7), from the sigT history and the background
+FILTERING_INPUT = "kF_filt_Mpc"
 
 
-def emulator_inputs(emu_params, zs, linP_Mpc_params, dkms_diMpc, model_igm, like_params=None):
+def filtering_factor(cosmology):
+    """``C_S2 / (1.5 Omega_m H0^2)`` of a LaCE cosmology (rescaled cosmologies share the fiducial background).
+
+    ``k_F,filt^-2 = factor * integral of sigT^2``, :mod:`forestflow.emulator.filtering`.
+    """
+    from forestflow.emulator import filtering
+
+    bg = getattr(cosmology, "fid_cosmo", cosmology).get_background_params()
+    return float(filtering.cosmology_factor(filtering.omega_m_cb(bg["ombh2"], bg["omch2"], bg["H0"]), bg["H0"]))
+
+
+def filtering_input(zs, T_model, like_params, factor, n_nodes=None):
+    """``kF_filt_Mpc`` ``(n_batch, n_z)`` from the sigT history (evaluated at the quadrature nodes, any redshift).
+
+    ``like_params``: columns ``(n_batch,)`` or None; ``factor``: scalar or ``(n_batch,)``
+    (:func:`filtering_factor`). Convention of :mod:`forestflow.emulator.filtering` (sigT held above z = 4.5,
+    z_r = 15); 8 Gauss-Legendre nodes per redshift by default.
+    """
+    from forestflow.emulator import filtering
+
+    q = filtering.filtering_quadrature(zs, filtering.N_NODES if n_nodes is None else n_nodes)
+    z_all = np.r_[q.z_nodes.reshape(-1), q.z_hold]
+    sig = np.atleast_2d(np.asarray(T_model.get_sigT_kms(z_all, like_params=like_params), dtype=float))
+    s2 = sig**2
+    nodes = s2[:, :-1].reshape(len(s2), *q.z_nodes.shape)
+    factor = np.broadcast_to(np.asarray(factor, dtype=float), (len(s2),))
+    return filtering.filtering_wavenumber(nodes, s2[:, -1], q, factor)
+
+
+def emulator_inputs(emu_params, zs, linP_Mpc_params, dkms_diMpc, model_igm, like_params=None,
+                    filtering_factor=None):
     """Emulator inputs at every redshift, for one parameter point or a batch.
 
     Parameters
@@ -41,6 +73,9 @@ def emulator_inputs(emu_params, zs, linP_Mpc_params, dkms_diMpc, model_igm, like
     like_params : mapping, optional
         IGM parameter values (physical, native names): scalars for one point
         or columns of shape ``(n_batch,)``; fiducial histories if omitted.
+    filtering_factor : float or array_like, optional
+        Background factor of the filtering scale (:func:`filtering_factor`),
+        scalar or ``(n_batch,)``; required for ``kF_filt_Mpc``.
 
     Returns
     -------
@@ -76,6 +111,13 @@ def emulator_inputs(emu_params, zs, linP_Mpc_params, dkms_diMpc, model_igm, like
             inputs[key] = models["T_model"].get_sigT_kms(zs, like_params=columns) / dkms_diMpc
         elif key == "kF_Mpc":
             inputs[key] = models["P_model"].get_kF_kms(zs, like_params=columns) * dkms_diMpc
+        elif key == FILTERING_INPUT and "kF_filt_kms" in models["P_model"].list_coeffs:
+            # forest_mpg7a: the filtering scale is a sampled history (km/s, like kF)
+            inputs[key] = models["P_model"].get_kF_kms(zs, like_params=columns, name_par="kF_filt_kms") * dkms_diMpc
+        elif key == FILTERING_INPUT:
+            if filtering_factor is None:
+                raise ValueError("kF_filt_Mpc needs filtering_factor (the background of each point)")
+            inputs[key] = filtering_input(zs, models["T_model"], columns, filtering_factor)
         elif key == "lambda_P":
             inputs[key] = 1000 / (models["P_model"].get_kF_kms(zs, like_params=columns) * dkms_diMpc)
         elif key in ARINYO_LABELS and "A_model" in models:
@@ -92,7 +134,7 @@ def emulator_inputs(emu_params, zs, linP_Mpc_params, dkms_diMpc, model_igm, like
 
 # emulator inputs that are positive by definition (amplitude of the linear
 # power, slope of the temperature-density relation, thermal and pressure scales)
-POSITIVE_INPUTS = ("Delta2_p", "gamma", "sigT_Mpc", "kF_Mpc", "lambda_P")
+POSITIVE_INPUTS = ("Delta2_p", "gamma", "sigT_Mpc", "kF_Mpc", "lambda_P", FILTERING_INPUT)
 
 
 def admissible_inputs(emu_call, emu_params=None):

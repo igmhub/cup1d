@@ -52,3 +52,14 @@ pytest -q  # both tests are external_model: they need the configured external La
 ```
 
 `tests/test_dr1_tutorial.py` contains the DR1 baseline chi2 regression and the minimizer-results round trip; `tests/test_forecast_truth.py` checks that the lace_mpg forecast likelihood vanishes at its truth. Run the external regression for forward-model/inference changes when assets are available. For documentation changes install `.[docs]` and run `make docs`. A full developer run is `make test`; inspect skips and asset requirements.
+
+## NERSC terminal rule (NERSC staff request, 2026-12-18)
+
+- Never send commands to the user's Terminal panel (`run_in_terminal`, `open_terminal_tab` with a command): the
+  desktop app wraps them in a prefix that switches off shell-history recording, which NERSC flags as potentially
+  malicious. For git push/pull and anything else that needs the user's ssh-agent, put the command in a bash block
+  and ask the user to type it themselves.
+- Never touch shell-history settings or files in any way, and never hide or work around logging or monitoring.
+- `~/.claude/settings.json` denies the Terminal-panel tools, and a PreToolUse hook
+  (`~/.claude/hooks/block_history_tampering.py`) blocks them and any history-related command: never disable or
+  bypass either.

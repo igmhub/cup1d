@@ -3,6 +3,167 @@
 Short, dated notes on what was tried, what was measured and what was decided,
 so that the same questions are not reopened. Newest first.
 
+## 2026-12-20 — forest_mpg7a DR1+hires chain and redshift-node scan
+
+- Chain (`forest_mpg7a/chain_2`, steps/tau 68): one blob, Delta2_star 0.448 +- 0.033, n_star -2.339 +- 0.024 (blinded;
+  forest_mpg_gp chain_4 0.450 +- 0.052 / -2.328 +- 0.027, two lobes). forest_mpg_gp's second lobe runs along low tau_eff
+  (r up to -0.75 with Delta2_star); forest_mpg7a removes it. Nuisance shifts > 1 sigma_gp: tau_eff_0 +2.1, sigT_kms_2
+  +1.6, tau_eff_2 +1.5, f_Lya_SiIII_0 +1.3, HCD_damp1 -1.2. kF_filt_kms_1 (z 2.7) at its lower prior edge (31%), which is
+  already below every training simulation (lowest factor 0.76): the data want less filtering than the suite; r with
+  Delta2_star -0.13. At z 2.2-2.8 the posterior kF and kF_filt lie below every training history (inside the 7D hull).
+- Node scan (15 minimizers, common forest_mpg_gp covariance, all from the forest_mpg7a IC; baseline 4 nodes everywhere
+  chi2 791.64; minimizer precision ~ +-2 because the best fits sit on the hull edge): kF_filt 1/2/6 nodes +5.9/+5.9/-0.5
+  (n_star +1.1/+1.9 sigma with 1/2); pressure (kF + kF_filt) 1/2/3/6 +17.5/+14.4/+5.0/+2.5; thermal (sigT, gamma)
+  (1,1) +6.2, (2,1) +5.1, (2,2) +4.3, (3,3) +2.0, (4,1) +1.6, (4,2) +1.2, (4,3) +0.7, (6,6) +1.1, cosmology within
+  0.2 sigma for sigT 4. Keep 4 nodes for kF, kF_filt, sigT; gamma can drop to 1-2 nodes.
+- The starting point matters on the hull edge: the same 4-node fit reaches 791.64 from the forest_mpg7a IC and 793.37
+  from the lace_mpg IC (Delta2_star 0.416 against 0.439, 0.7 sigma). Saved the forest_mpg7a IC file.
+
+## 2026-12-20 — forest_mpg7b / forest_mpg7ab: the linear mean buys nothing; the hull edge stays
+
+- Minimizers, DR1+hires with the common forest_mpg_gp covariance (chi2; blinded Delta2_star, n_star): forest_mpg_gp
+  786.58 (0.400, -2.314), forest_mpg7a 793.37 (0.439, -2.304, hull edge), forest_mpg7b 794.71 (0.460, -2.324, convex),
+  forest_mpg7ab 795.32 (0.452, -2.294, hull edge). Mocks (best fit - truth)/sigma Delta2_star / n_star: mpg_central
+  gp +0.51/-0.33, 7a -0.24/-0.35, 7b +0.13/-0.85, 7ab -0.09/-0.27; mpg_seed gp +0.76/-0.45, 7a +0.13/-0.42,
+  7b +0.52/-1.01, 7ab +0.26/-0.35; mpg_reio 7a -1.24/-0.04, 7b -1.17/-0.04, 7ab -1.71/-0.14 (gp: no errors).
+- Blob profile, second - main: forest_mpg7b +0.34 (blob survives), forest_mpg7ab +4.62 (like 7a +5.24).
+- So the 7th input (A2) is what matters; the linear mean + nugget floor (B) changes extrapolation errors by < 0.1%.
+  Removing the cut posterior needs the likelihood to leave the hull (soft hull or a widened hull), not a better GP.
+
+## 2026-12-19 — Extrapolation test, blob profile, forest_mpg7a chain: the second blob goes with forest_mpg7a
+
+- Extrapolation (`extrapolation.py`; held-out simulations refitted, error against distance outside the hull of the
+  rest, training sd), median rms P1D error k 1-3 / 3-5.5 %: forest_mpg_gp inside 0.51/0.54, 0-0.25 1.24/1.63,
+  0.5-1 3.24/3.97 (singles only); forest_mpg7 0.27/0.49, 0.47/0.74, 0.94/1.19; forest_mpg7a 0.29/0.51, 0.37/0.59,
+  0.70/1.33. The 7-input GPs extrapolate far better than forest_mpg_gp; a 6-input linear-mean GP (forest_mpg7b
+  variants) grows like forest_mpg7, so the linear mean adds little (long length scales already extrapolate
+  nearly linearly).
+- Blob profile (`blob_profile.py`; 8+8 forest_mpg_gp chain_4 samples, cosmology fixed, rest re-minimized, common
+  covariance), min chi2 second blob - main blob: forest_mpg_gp +1.2, forest_mpg7 -0.4 (profile flat in Delta2_star:
+  weak constraint), forest_mpg7a +5.2 (+5 to +26 per sample). Plain importance reweighting with frozen nuisances fails
+  (Delta chi2 +40-60, weights on one sample): the nuisances must be re-minimized.
+- forest_mpg7a DR1+hires chain (`forest_mpg7a/chain_2`, steps/tau 68): one blob, Delta2_star 0.448 +- 0.033, n_star
+  -2.339 +- 0.024 (forest_mpg_gp 0.450 +- 0.052 / -2.328 +- 0.027 with two lobes; blinded). But the kF_filt factors
+  sit low, node 1 at its prior edge (cube median 0.03): the data want a smaller filtering scale than the simulations
+  have; the posterior is partly shaped by that edge.
+
+## 2026-12-19 — GP nugget: floor at 1e-5 (free, it runs to its bound and fits mpg_central's cosmic variance)
+
+With the loss fixed, the nugget of `train_forest_mpg7.py` goes to its 1e-7 bound: the GP reproduces mpg_central
+exactly, and the error on mpg_seed (same physics, other seed) rises to 0.5% at k = 6. The seed-to-seed scatter of
+the Arinyo targets (0.01 in output sd) cannot set it directly (mostly along directions the P1D ignores). Scan of
+fixed nuggets for forest_mpg7a, length scales optimized (l1O k 1-3 median/84th; mpg_seed k 1-3 / 3-5.5): 1e-7
+0.38/0.61, 0.21/0.39; 1e-6 0.38/0.76, 0.19/0.33; 5.7e-6 0.39/0.90, 0.18/0.30; 3e-5 0.42/0.95, 0.16/0.27; 1e-4
+0.47/0.92, 0.15/0.25. Decision: `--nugget-min 1e-5` for forest_mpg7b/7ab (`train_forest_mpg7b.py` default; option
+`--nugget` in `train_forest_mpg7.py`). forest_mpg7a keeps its bundle (nugget 1e-7): its DR1+hires chain uses it.
+
+## 2026-12-19 — forest_mpg7a (A2, sampled kF_filt): accurate, but DR1+hires pins it to the kF-kF_filt hull edge
+
+Evaluation pipeline `scripts/validation/emulator_eval/` (README); page `docs/reports/2026-12-19_emulator_forest_mpg7a.html`.
+- GP hyperparameters were never optimized in `train_forest_mpg7.py` (and the 7b script): L-BFGS stopped after one
+  iteration because the loss (~1e-4) gave gradients below pgtol. Loss now in %^2: 23 iterations, loss 0.93 -> 0.59.
+  Retraining forest_mpg7 that way (`forest_mpg7_opt`) is not clearly better (L1O 0.43/1.11/1.42% at k 1-3 against
+  0.42/0.99/1.79%, Delta2_p derivative spread at k=3 0.74 against 0.63): forest_mpg7 stays as it is.
+- forest_mpg7a (kF_filt from each simulation's own z_rei, 4 sampled kF_filt nodes, kF_filt in the hull): L1O
+  median/84th/max 0.33/0.82/2.09, 0.38/0.61/2.17, 0.60/1.19/1.84% (k 0.1-1, 1-3, 3-5.5); mpg_reio 1.84/1.14/1.82%;
+  most universal Delta2_p derivative of the three (spread 0.18/0.42 at k 1/3; forest_mpg_gp 0.30/0.62).
+- Mocks: Delta2_star shift -0.24 sigma (mpg_central), +0.13 (mpg_seed), -1.24 (mpg_reio; chi2 3.61 against 5.46 for
+  forest_mpg_gp and 4.33 for forest_mpg7).
+- DR1+hires: chi2 793.37 with the forest_mpg_gp covariance (forest_mpg_gp 786.58, forest_mpg7 797.40), 810.48 with
+  its own. The best fit is on the training-hull boundary: exact-Hessian eigenvalue -61 along kF_filt_0 against kF_0;
+  chi2 rises inward, infinite outward. The fit runs along the lower edge of the kF_filt/kF band of the simulations
+  at every z (`filtering_plane.py`). A chain would be truncated by the hull. Not run further (decision pending).
+- Wiring check `check_sampled_filtering.py`: NumPy and JAX agree (kF_filt exact, Arinyo < 1e-9); hull has 7 columns.
+- forest_mpg_gp DR1+hires on the current baseline (`forest_mpg_gp/chain_4`, job 63507525, steps/tau 52): still two
+  lobes in Delta2_star-n_star (one near the DR1 Gaussian, one at Delta2_star ~0.52); 8.7% of samples at gamma_1
+  cube < 0.45 (Delta2_star median 0.514). Figure: `star_compare.py`.
+- The pipeline's minimizers wrote into the production folders (`global_opt/<label>`, e.g. forest_mpg_gp/chain_5 is
+  a pipeline minimizer); from now on `global_opt/emulator_eval/<label>`.
+
+## 2026-12-19 — forest_mpg7b (linear mean + residual GP + blend): stopped, the blend makes it worse
+
+ForestFlow `forestflow/emulator/arinyo_gp7b.py`, `scripts/training_emulators/train_forest_mpg7b.py` (uncommitted);
+logs `$SCRATCH/ff_small_scales/mpg7b/logs/`. Step by step (grouped L1O loss = rms ln P1D, k 1-5.5 /Mpc; L1O per
+simulation median / 84th / max at k 1-3):
+- A/B (forest_mpg7's choices; mF or ln tau_eff input, blend off) reproduce forest_mpg7: 0.99%, 0.41 / 1.06 / 1.69
+  (forest_mpg7 0.42 / 0.99 / 1.8). ln tau_eff instead of mF: no change.
+- Log of every one-signed output (q1, av too): 2.37%, much worse (shared kernel). Log of -bias_eta and kp only ("mid"):
+  0.81%, L1O 0.39 / 0.96 / 1.70 (k 3-5.5: 0.61 / 1.16 / 2.66), edge holdouts better in 9 of 12 (mpg_28 1.29 / 1.67
+  against 1.79 / 2.83; worse: mpg_23 at k 3-5.5). Linear mean (GLS, sigma_beta2 25): 0.96% alone. Per-simulation
+  offset term: no gain (dropped).
+- The blend (w from the soft-min distance to the training rows, d0 = 2 x the largest held-out distance) acts inside
+  the DR1+hires posterior: posterior emulator inputs reach 3.4 training sd from the nearest training row (held-out
+  simulations at most 1.9); 19% of evaluations have w < 0.999 (min 0.73). Along rays the derivatives spike where w
+  drops (the residual still carries curvature there) and the linear trend in log outputs grows exponentially: worse
+  than forest_mpg7, which extrapolates smoothly. Blend not usable as designed.
+- Minimizers (blend on): mocks chi2 2.74 / 2.54 / 4.32 (forest_mpg7 2.75 / 2.56 / 4.33), Delta2_star shift +0.11 /
+  -0.53 / -1.04 sigma (mpg7 +0.12 / +0.43 / -1.51); data 817.13 with its own covariance (818.88), 796.96 with the
+  forest_mpg_gp covariance (797.62; forest_mpg_gp 786.66). The data best fits are not locally convex (negative exact-
+  Hessian eigenvalue), so they are not saved.
+- State: `data/gp_emulators/forest_mpg7b.npz` is the unblended version (d0 = inf; its L1O covariance file is the
+  blended one's, identical for held-out simulations), `forest_mpg7b_blend.npz` the blended one. Stopped by the user
+  to discuss forest_mpg7a (free kF_filt) first.
+
+## 2026-12-19 — forest_mpg7 on DR1+hires; the forest_mpg_gp blobs come from a short mF length scale
+
+- **Minimizer, DR1+hires, current baseline (46 parameters, 802 points):** forest_mpg7 chi2 818.88 against
+  forest_mpg_gp 786.66 (`forest_mpg_gp/chain_4`). Most of the +32 is the emulator covariance: the forest_mpg7 L1O
+  covariance is ~4x smaller in rms (0.7% against 3.0% at k 1-3 /Mpc; 1.5% against 12.9% of the DESI variance),
+  because its L1O errors are smaller. With the same covariance: forest_mpg_gp covariance 797.62 (mpg7) vs 786.66
+  (gp); forest_mpg7 covariance 818.88 vs 805.02. So forest_mpg7 fits the data Delta chi2 = +11 to +14 worse at fixed
+  covariance (`$SCRATCH/ff_small_scales/mpg7/data_check/swap_cov.py`). At the forest_mpg_gp best fit forest_mpg7 gives
+  1092; a minimizer from there stalls at 1089 (non-convex point). kF_filt is well inside its training range at both
+  best fits (14-53% of it), so this is not an extrapolation in the 7th input (not covered by the hull check).
+- **chi2_breakdown per-block chi2 do not add up to the total with emu_cov_type full** (forest_mpg_gp chain_4: 921.6
+  against 786.66; forest_mpg7: 819.6 against 818.9): the blocks leave out the cross-redshift emulator covariance, which
+  absorbs a coherent +1.3 sigma offset. Not a bug; the script now prints the sum and says so.
+- **Data chain forest_mpg7** (job 63497788, `forest_mpg7/chain_1`, steps/tau 32.8, not converged): one mode.
+  gamma_1 peaks at ~1.06 (0.97-1.17), away from the gamma_1 hull wall near 1.2; Delta2_star (blinded) median 0.487,
+  5-95% 0.411-0.558, and the same for gamma_1 below and above 1.05 (0.495 / 0.484). forest_mpg_gp chain_3 (48
+  parameters, older baseline): gamma_1 piled at the wall plus a low-gamma_1 shoulder, Delta2_star 0.515 / 0.438 by
+  branch. n_star -2.299 +- 0.043 (mpg7) against -2.326 +- 0.026.
+- **Rays from the centre to posterior samples of forest_mpg_gp chain_3** (`scripts/validation/emulator_rays/rays.py`,
+  4 samples per blob): along rays to the upper blob the P1D response wiggles at z ~ 3 (d ln P1D/dt changes by 0.05-0.1
+  over dt ~ 0.3 at k = 1 and 4 /Mpc) inside the training hull; the per-input decomposition puts it in the mF term (and
+  kF). forest_mpg_gp length scales: Delta2_p 5.1, n_p 25.8, **mF 0.23**, sigT 5.2, gamma 10.3, kF 2.5 training sd
+  (forest_mpg7: mF 4.5). Main-blob rays leave the un-extended hull at t ~ 0.6 (n_p extension) but stay smooth there.
+  So the upper blob is most likely an artefact of the rough mF response of forest_mpg_gp, not of the extrapolation.
+
+## 2026-12-18 — forest_mpg7: ForestFlow GP with the filtering scale as a seventh input
+
+Study and numbers: `scripts/validation/forestflow_gp7/README.md`. Decisions:
+
+- **Targets and GP:** joint-z Arinyo fits (kmax_3d 4.5, kmax_1d 6 /Mpc). One shared ARD Matérn-5/2 of unit
+  amplitude, zero mean on standardized targets. Hyperparameters minimize the grouped leave-one-simulation-out
+  ln P1D error at k 1–5.5 /Mpc; the P1D-only objective is kept, since adding P3D gave no gain.
+- **Seventh input `kF_filt_Mpc`:** the Gnedin & Hui filtering wavenumber from the sigT history. sigT is held
+  constant above z = 4.5 and integrated up to a common z_r = 15 for every simulation; z_r = 15 gives the best
+  84th percentile of L1O. It is computed from the sigT history, so there is no new inference parameter and no
+  hull check (sigT is already in the hull at every z). The integral uses 8 Gauss–Legendre nodes (cup1d,
+  4e-12 against 64 nodes) and 64 for training. kF itself must stay as an input: replacing it with kF_filt is worse.
+- **Emulator accuracy, L1O P1D rms at k 3–5.5 /Mpc** (median / 84th / max over simulations): 0.60 / 1.11 /
+  3.1% with forest_mpg7, against 1.25 / 2.96 / 11.7% with forest_mpg_gp. mpg_reio: 1.0 against 2.5%.
+- **DR1+hires dr1cont minimizers** (exact-Hessian σ; mpg7 against gp):
+
+  | mock | chi2 | Δ²★ shift | n★ shift |
+  |---|---|---|---|
+  | mpg_central | 2.75 / 2.69 | +0.12σ / +0.51σ | −0.50σ / −0.33σ |
+  | mpg_seed | 2.56 / 2.37 | +0.43σ / +0.76σ | −0.52σ / −0.45σ |
+  | mpg_reio | 4.33 / 5.75 | −1.51σ / −0.82σ | −0.25σ / −0.61σ |
+
+  On mpg_reio, Δ²★ is −16% (mpg7) and −14% (gp) off for both emulators. The mpg7 σ there is smaller
+  (0.037 against 0.061).
+- **Production chains** (GPU, 94k steps, steps/τ 39–45), posterior mean − truth in posterior σ:
+  mpg_central −0.15 / −0.32 (Δ²★ / n★), mpg_seed +0.15 / −0.55, mpg_reio −0.66 / +0.60. So the mpg_reio
+  minimizer offset is a projection effect. The IGM is recovered within 1σ on mpg_central and mpg_seed. On
+  mpg_reio the four-node T0 misses the sharp z = 3 peak (1.32 against 1.52 × 10⁴ K) and γ is 1–2σ high at
+  z 3.5–4.
+- **forest_mpg_gp chains, same baseline and setup** (2026-12-19, jobs 63488608–10, steps/τ 43–52):
+  mpg_central +0.27 / −0.30, mpg_seed +0.48 / −0.39, mpg_reio −0.39 / +0.28. forest_mpg_gp posteriors are
+  tighter (sd Δ²★ 0.045 against 0.050, n★ 0.035–0.037 against 0.038–0.046), and it does better on mpg_reio,
+  the mock where a filtering-scale input should help most. Neither follows the mpg_reio T0 peak. So on these
+  mocks forest_mpg7 brings no gain over forest_mpg_gp.
+
 ## 2026-12-11 — JAX backend: same likelihood, faster minimizer and emcee; NUTS fails on DR1+hires at the hull
 
 The compiled DR1+hires `forest_mpg_gp` likelihood (`numerical_backend: jax`, plan
@@ -1039,3 +1200,66 @@ at the previous best fit), no chain.
 - **Reloading old results:** the two-node minimizer results saved `fid_arinyo.flat_priors: {}`; `Analysis.from_results`
   merges the new default priors into it and maps their best fit to another point (chi2 52068 instead of 797; problem #23).
   `node_scan.py` reads such results through their saved `parameter_bounds`.
+
+## IGM node placement and the stepwise node test (forest_mpg7a, DR1+hires, CMA-ES; 2026-12-20)
+- The cup1d minimizer stops 1-4 above the minimum on the hull edge (#29); all numbers here are CMA-ES
+  (`scripts/validation/emulator_eval/global_min.py`, best of 2-3 seeds; outputs `$SCRATCH/emulator_eval/minimizer_study/`).
+  The earlier node scan with the cup1d minimizer is superseded.
+- Step 1 around 4 nodes everywhere (chi2 789.97): kF -1 +4.6, kF_filt -1 +2.5 (pressure needs 4); gamma -1 +0.5 but
+  gamma +1 -2.9 (knot positions, not count); tau +1 -2.4 (n_star +1.7 sigma); sigT -1 +1.3, +1 -1.4. Table:
+  `stepwise/table.md`. The user chose 5 tau_eff, 4 sigT, 4 gamma, 4 kF, 4 kF_filt; no further removal runs.
+- Equal-information nodes (P^T C^-1 P per z bin, DR1+hires pooled): half the signal is below z 2.85, 9% above 3.6.
+- Placement on that baseline (51 free): geometric 787.59 (n_star -2.295), linear 786.67 (-2.185), equal information
+  788.19 (-2.319). chi2 differs by <= 1.5 (no discrimination), n_star by 0.13 (5 sigma of the 4-node chain).
+  At least two basins in n_star (~ -2.18 and ~ -2.30): geometric also has a minimum at 788.54 / -2.183, linear at
+  787.74 / -2.24; CMA-ES converges inside the basin it starts in, so seeds from one start do not prove the global
+  minimum. With 5 tau_eff nodes the best fit is a poor summary of n_star: chains decide. Table: `placement/table.md`.
+- Variations around 5,4,4,4,4 geometric (chi2 787.59, user's choice of placement): 6,4,4,4,4 best 788.16 (+0.57, one more
+  parameter; minima at n_star -2.18 and -2.34 unblinded, 0.14 apart in chi2); 5,5,5,4,4 best 789.55 (+1.96, two more;
+  three minima found, 789.55 / 789.96 / 790.35, with Delta2_star 0.35-0.45 unblinded). More nodes do not improve the
+  fit (geometric layouts are not nested). IGM baseline settled (2026-12-20): 5 tau_eff, 4 sigT, 4 gamma, 4 kF,
+  4 kF_filt, geometric nodes. The chi2 surface has several minima within ~1 that differ in n_star by up to 0.15:
+  best fits alone cannot fix the cosmology; outputs `$SCRATCH/emulator_eval/minimizer_study/variations/`.
+- Metal variations on the 5,4,4,4,4 IGM baseline (787.59; nested, 2-node metal knots at z 2.2, 4.2; best of 4 CMA-ES
+  runs): all s one node (s_Lya_SiIII, s_SiIIa_SiIIb 2->1) +5.27 for -2 (keep 2); f_SiIIb_SiIII 1 node +6.48 (keep 2);
+  f_Lya_SiII 2 nodes -0.86 (keep 1); f_SiIIa_SiIIb 1 node +0.98 for -1 (not needed; Delta2_star -0.22, n_star -0.09
+  sigma). CMA-ES started exactly at a best fit can stall there (f_Lya_SiII 2 nodes: 3 runs stayed at 787.588 for 90k
+  evaluations, the run from the other start reached 786.73): agreement of runs from one start is weak evidence.
+  Outputs `$SCRATCH/emulator_eval/minimizer_study/metals/`.
+- Metal baseline now f_SiIIa_SiIIb 1 node (788.57, 50 free; user 2026-12-20). s_SiIIa_SiIIb 1 node on top: 793.09, +4.52
+  (keep 2; n_star -0.8 sigma). So in "all s one node" (+5.27) almost all the cost is s_SiIIa_SiIIb: s_Lya_SiIII with one
+  node likely costs < 1 (not tested alone yet).
+- Resolution at that best fit (R_coeff, 11 nodes, DESI only): smooth ~ +0.015-0.026 with a peak at z 3.6 (+0.035, Lya
+  at 5590 A, next to the b/r dichroic 5660-5930 A) and dips at z 3.2 and 2.2.
+- s_Lya_SiIII 1 node (on f_SiIIa_SiIIb 1 node, 788.57): 788.60, +0.04 for one parameter fewer, Delta2_star and n_star
+  unchanged (< 0.1 sigma): the second node is not constrained. (The two runs started at the previous best fit stalled
+  at 788.81; the run from the other start reached 788.60.)
+- New-baseline chain (configs/hires/hires_forestmpg7a_base2.yaml, job 63560206, 100k steps, NOT converged: steps/tau 20.9,
+  acceptance 0.05, tau(ns) 4182): Delta2_star 0.447 +- 0.038, n_star -2.320 +- 0.048 (blinded) vs the 4-node chain_2
+  0.448 +- 0.033, -2.339 +- 0.024. A tail to n_star -2.18 (13% of samples above -2.25 vs 1.3% in chain_2), the second
+  minimizer basin: higher n_star with higher HCD_damp1 (r +0.87) and lower tau_eff at every node (r -0.7). Figure
+  `$SCRATCH/emulator_eval/minimizer_study/chains/star_base2_vs_chain2.png`. Not yet separated: 5th tau_eff node vs the
+  metal changes.
+- CMA-ES (own implementation) started exactly at a best fit can drift off a narrow valley and report its start as the
+  result; fixed with elitist injection of the best point every generation (global_min.py, 2026-12-20).
+- Analytic marginalization of R_coeff in JAX (2026-12-20; analytic_marg {R_coeff: 0.1}, fid_syst R_form linear; one
+  coefficient per redshift, 49 -> 38 sampled). Exact: conditional best fit plugged into the sampled-linear likelihood
+  reproduces its chi2 to 5e-13. New baseline, CMA-ES best of 3 (common covariance): sampled exponential 788.60;
+  sampled linear 787.89 (Delta2_star 0.4287, n_star -2.2964); marginalized: profile objective 788.46 = data chi2
+  787.89 + prior 0.56 (0.4278, -2.2953); marginal posterior maximum -2 ln L_marg 908.61 (ln det F ~ 120), data chi2
+  there 787.91 (0.4288, -2.2971). Same chi2 and star values (< 0.05 sigma); linear form 0.7 better than exponential.
+  Second basin in both (n_star -2.18, +2.0). cup1d minimizer with marginalization: L-BFGS-B on -ln P_marg (fixed:
+  `run_minimizer` tested a missing attribute and would have run least squares on profile residuals; exact Hessian now
+  of the marginal posterior), 908.68 (stops short, #29). Exact Hessian at the CMA-ES minimum has 2 negative eigenvalues
+  (hull-edge constrained minimum), as the sampled fits ("not locally convex").
+- All-metals-one-node chain (hires_forestmpg7a_base2_metals1.yaml, job 63561512, 100k steps, NOT converged: steps/tau
+  32.7): Delta2_star 0.440 +- 0.038, n_star -2.334 +- 0.039 (blinded); n_star tail too (5.2% above -2.25 vs 13% in the
+  baseline, 1.3% in the 4-node chain_2): the tail comes with the 5th tau_eff node, the metal nodes only change its
+  weight. Figure `$SCRATCH/emulator_eval/minimizer_study/chains/star_base2_metals1.png`.
+- kF_filt_kms_1 (z 2.73) sits on its lower prior edge in the old 4-node chain_2 (31% of samples within 2%); with the
+  5th tau_eff node (new baseline, all-metals-1) it leaves the edge (cube median 0.27). Page
+  docs/reports/2026-12-20_chain_baseline_variants.html.
+- 4-node IGM + all metals 1 node + R_coeff marginalized (configs/hires/hires_forestmpg7a_igm4_metals1_rmarg.yaml, 34
+  sampled, own emulator covariance), CMA-ES 3 runs, none converged at 300k evaluations: -2 ln L_marg 944.70 / 947.42 /
+  951.71, data chi2 at the conditional best fit 822.56 / 825.24 / 829.54; best Delta2_star 0.385, n_star -2.371 (blinded).
+  Own-covariance comparison: cup1d minimizer new baseline 804.92, all metals 1 node 820.65. Chain job 63565068.

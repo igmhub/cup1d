@@ -70,14 +70,23 @@ class CompiledResiduals:
 
         def batch_posterior(cubes):
             out = evaluate(to_physical(cubes))
-            return {key: out[key] for key in ("legacy_log_posterior", "legacy_blob", "support", "chi2",
-                                              "log_density")}
+            keys = ("legacy_log_posterior", "legacy_blob", "support", "chi2", "log_density",
+                    # analytic marginalization of R_coeff (chi2 is then -2 ln L_marg)
+                    "chi2_profile", "objective_profile", "marg_best")
+            return {key: out[key] for key in keys if key in out}
 
         self._batch_posterior = jax.jit(batch_posterior)
         self._derived_function = None
         self._to_physical = to_physical
 
+        marginalized = bool(self.prepared.marg_names)
+
         def cost(cube):
+            if marginalized:
+                # analytic marginalization: -ln P = chi2_marg / 2 - ln prior (chi2_marg includes ln det F);
+                # the residual at the conditional best fit (least squares) is not this posterior
+                out = evaluate(to_physical(cube))
+                return 0.5 * out["chi2"][0] - out["log_prior"][0], out["support"][0]
             r, (support, _, _) = residual(cube)
             return 0.5 * jnp.sum(r**2), support
 
@@ -135,9 +144,9 @@ class CompiledResiduals:
         return jac if index is None else jac[:, index]
 
     def cost_and_gradient(self, x, base=None, index=None):
-        """``0.5 * sum(r**2)`` and its gradient in the coordinates of ``x``.
+        """``-ln P`` (``0.5 * sum(r**2)``; with analytic marginalization ``chi2_marg / 2``) and its gradient.
 
-        Same objective as the least-squares cost (``-ln P`` up to a constant);
+        Same objective as the least-squares cost (``-ln P`` up to a constant) without marginalization;
         reverse-mode gradient. ``(None, None)`` outside the support.
         """
         cube = self._full(x, base, index)

@@ -403,10 +403,14 @@ class Analysis(object):
             )
             self._save_fit()
             if estimate_errors:
-                self.fitter.estimate_mle_errors(
-                    hessian_step=hessian_step, zmask=zmask, method=error_method
-                )
-                self._save_fit()
+                try:
+                    self.fitter.estimate_mle_errors(
+                        hessian_step=hessian_step, zmask=zmask, method=error_method
+                    )
+                    self._save_fit()
+                except ValueError as error:
+                    # non-convex best fit (negative curvature eigenvalue): the fit stays saved without errors
+                    print(f"WARNING: no errors for this best fit ({error})", flush=True)
 
             # distribute best_fit to all tasks
             for irank in range(1, size):

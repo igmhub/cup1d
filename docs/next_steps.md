@@ -8,6 +8,44 @@ page in `docs/reports/` lists the next steps and open problems.
 
 ## Mocks (roadmap step 2)
 
+- **Emulator improvement plan** (agreed 2026-12-19; one idea at a time, one artifact per idea, always against
+  forest_mpg_gp, plus forest_mpg7 = A1 as a second reference; if A or B beats forest_mpg_gp, try A+B):
+  - A2 = forest_mpg7a: implemented and evaluated (2026-12-19, lessons_learned): more accurate than forest_mpg_gp, but
+    the DR1+hires best fit sits on the kF-kF_filt hull edge (chi2 +6.8 with the common covariance). Decide with the
+    user: freeze kF_filt to the fiducial history, a prior keeping kF_filt/kF in the training band, or widen the band.
+  - B = forest_mpg7b (6 inputs, linear mean + residual GP, no blend, nugget floor 1e-5) and A2+B = forest_mpg7ab
+    (7 inputs, own z_rei, sampled kF_filt): trained 2026-12-19 (transforms one at a time: v1 linear mean only, v2
+    + ln tau_eff input, v3 + log(-bias_eta), log(kp) outputs; v3 kept). Evaluated 2026-12-20 (page
+    `docs/reports/2026-12-20_emulator_comparison_7ab.html`): 7ab ~ 7a (same extrapolation, second blob +4.6, mpg_reio
+    -1.7 sigma), 7b worse (n_star -1 sigma on mpg_central/seed, second blob survives). Neither leaves the hull: the
+    7ab DR1 fit is on the kF-kF_filt hull edge like 7a. Production config `configs/hires/hires_forestmpg7ab.yaml`,
+    minimizer `global_opt/forest_mpg7ab/chain_1` (chi2 815.21, no errors) and smoke test done; chain only if asked
+    (expected to repeat the forest_mpg7a chain). No 7b production chains (user, 2026-12-19).
+  - **Minimizer: CMA-ES with evosax** (user, 2026-12-20; problem #29). The cup1d minimizer stops 1-4 above the minimum
+    on the hull edge (forest_mpg7a); CMA-ES on the compiled batch likelihood (`scripts/validation/emulator_eval/
+    global_min.py`, own implementation) is reproducible to 0.01 in chi2 and lands where the chain is. For the baseline:
+    rebuild it on evosax (https://github.com/RobertTLange/evosax; JAX, whole ask/evaluate/tell loop jitted, GPU,
+    BIPOP/IPOP restarts, several seeds or models in one call), add it as `minimizer.method: cmaes` (JAX backend),
+    check it reproduces the 4-node forest_mpg7a fit (789.97, Delta2_star 0.443) and the hull-edge cases, time it on a
+    GPU node. Installing evosax into env `lace` needs the user's OK.
+  - Soft hull (penalty for leaving the hull, growing with distance; never a parameter-dependent covariance): a
+    separate, independent test, not part of 7b/7ab; open whether needed (extrapolation test: forest_mpg7a error
+    0.3% inside, 0.7% at 0.5-1 sd outside).
+  - forest_mpg7a to replace forest_mpg_gp (user, 2026-12-20; extrapolation and soft hull parked): DR1+hires chain done
+    (page `docs/reports/2026-12-20_chain_forest_mpg7a_dr1hires.html`). Next: mock chains with forest_mpg7a (mpg_central,
+    mpg_seed, mpg_reio, nyx_central, nyx_seed, accel2, sherwood) and forest_mpg_gp references where missing (accel2,
+    sherwood; nyx ones are from 2026-12-17: check the baseline), DR1-only chain, and an emulator-exact mock. Decide the
+    gamma node count (1-2 nodes cost nothing in the minimizer scan) before the mock chains. Then switch the baseline.
+  - Checks per variant, from one reusable pipeline (scripts, not ad hoc): P1D accuracy (L1O vs simulation, mpg_seed,
+    mpg_reio); derivative smoothness along rays to the forest_mpg7 and forest_mpg_gp DR1+hires posteriors; minimizer
+    chi2 for DR1+hires (own and forest_mpg_gp covariance; the latter decides), mpg_central, mpg_seed, mpg_reio. If all
+    better: stop and ask; only sampler --test jobs without approval; then mock chains (accuracy and sigma of
+    Delta2_star, n_star), then a DR1+hires chain (two blobs?). Delta2_star-n_star figure: add the DR1 ellipsoid fit.
+  - C (separate test, later): control variates; first with mpg_central/mpg_seed pairs (cheap model = Arinyo fit or
+    an emulator), later possibly cheap low-resolution simulations.
+  - Reference: forest_mpg_gp DR1+hires chain on the current baseline (`forest_mpg_gp/chain_4`, done): two lobes remain.
+  - Possible later: P1D derivative studies with the Nyx (and Lyssa) suites — are the Delta2_p and mF derivatives
+    universal (independent of the IGM), so they could be enforced everywhere? (`derivatives.py` does it for MPG.)
 - **nyx_3 and nyx_3_ic miss by 2-3.4 sigma** (2026-12-17), with or without the model IC correction, while
   nyx_central and nyx_seed pass (< 0.75 sigma): not the broken z = 3.6 snapshot (nyx_3_ic has a healthy one).
   nyx_3 has the most distant cosmology (Delta2_star 0.434, n_star -2.249); the LLS amplitudes come out below

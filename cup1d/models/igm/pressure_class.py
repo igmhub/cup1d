@@ -18,9 +18,12 @@ class Pressure(IGM_model):
         """Initialize the inverse pressure-smoothing scale history model.
 
         Parameters are forwarded to :class:`IGM_model`; ``kF_kms`` remains a
-        velocity-space inverse length in s/km.
+        velocity-space inverse length in s/km. With a ``kF_filt_kms`` entry in
+        ``fid_vals`` (the family listed in ``igm_params``, forest_mpg7a) the
+        filtering scale is a sampled history too (same units, fiducial from
+        ``fid_igm["kF_filt_kms"]``) instead of the integral of the sigT history.
         """
-        list_coeffs = ["kF_kms"]
+        list_coeffs = ["kF_kms"] + (["kF_filt_kms"] if "kF_filt_kms" in fid_vals else [])
 
         if prop_coeffs is None:
             prop_coeffs = {}

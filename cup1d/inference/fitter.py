@@ -1046,6 +1046,13 @@ class Fitter(object):
         }
         return self.mle_errors
 
+    def _cube_from_input(self, point_or_cube):
+        """Unit-cube coordinates (free-parameter order) of named physical values or a unit-cube array."""
+        if isinstance(point_or_cube, Mapping):
+            values = parameter_space.values_from_point(self.like.free_params, point_or_cube)
+            return np.array([self.value_in_cube(name, values[name]) for name in self.like.free_params], dtype=float)
+        return np.asarray(point_or_cube, dtype=float)
+
     def _values_from_input(self, point_or_cube):
         """Normalize public points or unit-cube arrays to physical values.
 
@@ -1083,7 +1090,16 @@ class Fitter(object):
             Likelihood chi-squared.
         """
 
+        if self._jax_marginal() and not any(v is not None for v in kwargs.values()):
+            _, chi2, support = self.compiled_residuals.log_posterior(self._cube_from_input(point_or_cube))
+            return chi2 if support else np.inf
         return self.like.get_chi2(self._values_from_input(point_or_cube), **kwargs)
+
+    def _jax_marginal(self):
+        """JAX backend with analytic marginalization: single-point posteriors go through the compiled likelihood
+        (``-2 ln L_marg``), the NumPy one does not marginalize over the joint DESI x hires covariance."""
+        return (getattr(self, "compiled_residuals", None) is not None
+                and bool(getattr(self.like, "marg_names", None)))
 
     def log_prob(self, point_or_cube, **kwargs):
         """Evaluate log posterior from physical values or a cube point.
@@ -1101,6 +1117,8 @@ class Fitter(object):
             Log posterior, including configured priors.
         """
 
+        if self._jax_marginal() and not any(v is not None for v in kwargs.values()):
+            return self.compiled_residuals.log_posterior(self._cube_from_input(point_or_cube))[0]
         return self.like.log_prob(self._values_from_input(point_or_cube), **kwargs)
 
     def log_prob_and_blobs(self, point_or_cube, **kwargs):
@@ -1119,6 +1137,8 @@ class Fitter(object):
             Log posterior and the likelihood-defined sampler blobs.
         """
 
+        if self._jax_marginal() and not any(v is not None for v in kwargs.values()):
+            return self._jax_log_prob_and_blobs_batch(self._cube_from_input(point_or_cube)[None])[0]
         return self.like.log_prob_and_blobs(
             self._values_from_input(point_or_cube), **kwargs
         )
@@ -1151,6 +1171,8 @@ class Fitter(object):
                 f"expected sampling points with shape (n, {self.ndim}); "
                 f"got {values.shape}"
             )
+        if self._jax_marginal() and not any(v is not None for v in kwargs.values()):
+            return self._jax_log_prob_and_blobs_batch(values)
         parameters = self.parameters_from_sampling_points(values)
         return self.like.log_prob_and_blobs_batch(parameters, **kwargs)
 
@@ -1898,12 +1920,37 @@ class Fitter(object):
 
         return ind_free, expand
 
+    def _igm_fiducial_cube(self, cube):
+        """``cube`` with every free IGM coefficient at its fiducial value (the model's ``fid_vals``).
+
+        The fiducial IGM histories are those of the reference simulation (mpg_central), a training
+        point, so with them the emulator inputs usually lie inside the training hull even when the
+        prior centre does not (e.g. kF and kF_filt with few redshift nodes). Returns None if a
+        fiducial value cannot be placed in the cube.
+        """
+        out = np.asarray(cube, dtype=float).copy()
+        names = list(self.like.free_param_names)
+        for model in self.like.theory.model_igm.models.values():
+            for name in model.get_parameters():
+                if name not in names:
+                    continue
+                family, index = name.rsplit("_", 1)
+                fid = np.atleast_1d(np.asarray(model.fid_vals.get(family, []), dtype=float))
+                if fid.size == 0:
+                    return None
+                value = fid[int(index)] if fid.size > int(index) else fid[-1]
+                try:
+                    out[names.index(name)] = np.clip(self.value_in_cube(name, value), 0.0, 1.0)
+                except Exception:
+                    return None
+        return out
+
     def admissible_start(self, cube, zmask=None, n_bisect=None):
         """Closest point to ``cube`` accepted by the star priors and the training hull.
 
         Bisects along the segment from ``cube`` to the same point with the
-        IGM coordinates at the centre of their priors (then to the centre of
-        the whole cube if that is rejected too).
+        IGM coordinates at the centre of their priors (then at their fiducial
+        histories, then to the centre of the whole cube, if rejected too).
 
         Parameters
         ----------
@@ -1933,12 +1980,12 @@ class Fitter(object):
         igm = np.array([name in igm_names for name in self.like.free_param_names])
         target = cube.copy()
         target[igm] = 0.5
-        for candidate in (target, np.full_like(cube, 0.5)):
-            if np.isfinite(self.get_chi2(candidate, zmask=zmask)):
+        for candidate in (target, self._igm_fiducial_cube(cube), np.full_like(cube, 0.5)):
+            if candidate is not None and np.isfinite(self.get_chi2(candidate, zmask=zmask)):
                 break
         else:
-            raise ValueError("no admissible starting point: the IGM prior centre and the "
-                             "cube centre are both rejected (star priors or training hull)")
+            raise ValueError("no admissible starting point: the IGM prior centre, the fiducial IGM "
+                             "histories and the cube centre are all rejected (star priors or training hull)")
         low, high = 0.0, 1.0  # rejected at low, accepted at high
         for _ in range(n_bisect):
             middle = 0.5 * (low + high)
@@ -2157,13 +2204,18 @@ class Fitter(object):
         method = inference_setting(args, "minimizer", "method")
         # least squares needs the plain Gaussian posterior of the default objective (no redshift
         # mask, no analytic marginalization); otherwise Nelder-Mead
-        plain = (zmask is None and log_func_minimize == self.minus_log_prob
-                 and not getattr(self.like, "analytic_marg", None))
+        marginalized = bool(getattr(self.like, "marg_names", None))
+        plain = (zmask is None and log_func_minimize == self.minus_log_prob and not marginalized)
         if method not in ("least_squares", "lbfgsb", "nelder_mead"):
             raise ValueError(f"minimizer.method {method!r}: least_squares, lbfgsb or nelder_mead")
         if method == "lbfgsb" and getattr(self, "compiled_residuals", None) is None:
             raise ValueError("minimizer.method lbfgsb needs numerical_backend: jax (exact gradients)")
         use_lbfgsb = method == "lbfgsb" and plain
+        if (marginalized and zmask is None and log_func_minimize == self.minus_log_prob
+                and getattr(self, "compiled_residuals", None) is not None and method != "nelder_mead"):
+            # analytic marginalization: no least-squares form (ln det F); L-BFGS-B on -ln P_marg with the
+            # exact JAX gradient (CompiledResiduals.cost_and_gradient), then the Nelder-Mead check
+            use_lbfgsb = True
         use_lsq = method == "least_squares" and plain
         if use_lbfgsb:
             # bounded L-BFGS-B on 0.5 |r|^2 with the reverse-mode JAX gradient, then the
@@ -2887,14 +2939,20 @@ class Fitter(object):
 
         Notes
         -----
-        Missing MLE uncertainties are first computed with the Gauss--Newton
-        estimator so they are included in the saved fit state.
+        Missing MLE uncertainties are first computed (``errors.method`` of the
+        configuration) so they are included in the saved fit state; if that
+        fails (e.g. a best fit that is not locally convex), the best fit is
+        saved without them.
         """
 
         if self.save_directory is None:
             raise ValueError("This fitter has no output directory")
         if not hasattr(self, "mle_cosmo_errors"):
-            self.estimate_mle_errors()
+            try:
+                self.estimate_mle_errors()
+            except ValueError as error:
+                # e.g. a best fit that is not locally convex: keep the best fit, without errors
+                self.print(f"WARNING: saving the best fit without errors ({error})")
         out_file = Path(self.save_directory) / "minimizer_results.npy"
         payload = self._result_payload("minimizer")
         self.print(f"Saving data to {out_file}")

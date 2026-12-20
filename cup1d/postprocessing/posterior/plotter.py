@@ -337,10 +337,16 @@ class PosteriorPlotter:
         Uses ``fitter.mle_cube`` (the minimizer result the chain started from);
         needs ``fitter`` (given by :meth:`from_analysis`). As a check for a
         missed minimum, the highest-ln P sample of ``emcee_chain.h5`` is
-        compared with it and a warning is logged if its chi2 is lower.
+        compared with it and a warning is logged if its chi2 is lower. Skipped
+        with analytic marginalization.
         """
         if self.fitter is None or getattr(self.fitter, "mle_cube", None) is None:
             self.log("best_fit_minimizer skipped: no fitter with a minimizer result")
+            return []
+        if getattr(self.fitter.like, "marg_names", None):
+            # the prediction needs the conditional best fit of the marginalized coefficients, which only the
+            # compiled likelihood computes: no best-fit figures with analytic marginalization
+            self.log("best_fit_minimizer skipped: analytic marginalization")
             return []
         from cup1d.postprocessing.p1d import P1DPlotter
 

@@ -34,7 +34,7 @@ import numpy as np
 
 STAR = ("Delta2_star", "n_star")
 STAR_ALL = ("Delta2_star", "n_star", "alpha_star")  # alpha_star when the running is free
-EMULATOR_INPUTS = ("Delta2_p", "n_p", "mF", "sigT_Mpc", "gamma", "kF_Mpc")
+EMULATOR_INPUTS = ("Delta2_p", "n_p", "mF", "sigT_Mpc", "gamma", "kF_Mpc", "kF_filt_Mpc")  # the last: forest_mpg7 only
 CHUNK = 8192
 
 
@@ -132,7 +132,7 @@ def _numpy_arinyo(emulator, state, emu_call):
         return {}
     from forestflow.emulator.arinyo_gp_numerics import evaluate_numerical
 
-    physical = np.stack([np.asarray(emu_call[name], dtype=float) for name in EMULATOR_INPUTS], axis=-1)
+    physical = np.stack([np.asarray(emu_call[name], dtype=float) for name in state.input_labels], axis=-1)
     arinyo = np.asarray(evaluate_numerical(physical, state, xp=np))
     return {label: arinyo[..., i] for i, label in enumerate(state.output_labels)}
 

@@ -37,6 +37,10 @@ def get_training_hc(
         If the suite is unsupported or a required stored product is missing.
     """
 
+    # mpg_filt: the MPG suite with the filtering scale of each simulation (own z_rei; forest_mpg7a)
+    filtering = sim_suite == "mpg_filt"
+    if filtering:
+        sim_suite = "mpg"
     # get name of files storing cosmo and igm
     if sim_suite == "mpg":
         repo = get_path_repo("lace")
@@ -95,8 +99,13 @@ def get_training_hc(
         else:
             pars_cosmo = ["Delta2_p", "n_p"]
     pars_igm = ["mF", "sigT_Mpc", "gamma", "kF_Mpc"]
-    hc_params = pars_cosmo + pars_igm
+    if filtering:
+        from cup1d.models.igm.model_igm import _add_filtering_histories
 
+        _add_filtering_histories(igm_all)
+        pars_igm = pars_igm + ["kF_filt_Mpc"]
+    hc_params = pars_cosmo + pars_igm
+    # the hull's column order: cosmology, the four IGM inputs, then kF_filt_Mpc
     # extract data
     dict_out = {}
     for par in hc_params:

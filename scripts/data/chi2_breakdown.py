@@ -70,6 +70,9 @@ def main():
     for key, z, n, value, pte in rows:
         flag = "  <-- PTE < 0.01" if pte < 0.01 else ""
         print(f"  {key:<16} {z:5.2f} {n:4d} {value:8.2f} {value / n:7.2f} {pte:7.3f}{flag}")
+    block_sum = sum(r[3] for r in rows)
+    print(f"  sum of the blocks {block_sum:.2f} (total {total:.2f}): the total also counts the cross-redshift and "
+          "cross-data-set emulator covariance (emu_cov_type full), which the blocks leave out")
     for key in blocks:
         chi2_key = sum(r[3] for r in rows if r[0] == key)
         n_key = sum(r[2] for r in rows if r[0] == key)

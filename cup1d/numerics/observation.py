@@ -34,6 +34,12 @@ IGM_FAMILIES = (("F_model", "tau_eff"), ("T_model", "sigT_kms"),
                 ("T_model", "gamma"), ("P_model", "kF_kms"))
 
 
+def igm_families(theory):
+    """IGM_FAMILIES plus the sampled filtering scale (forest_mpg7a) when the pressure model has it."""
+    extra = (("P_model", "kF_filt_kms"),) if "kF_filt_kms" in theory.model_igm.models["P_model"].list_coeffs else ()
+    return IGM_FAMILIES + extra
+
+
 def _frozen(values, backend):
     if backend.name == "jax":
         return backend.xp.asarray(values)
@@ -179,6 +185,9 @@ class PreparedObservation:
     si_add_constants: tuple
     hcd_constants: tuple
     ic_correction: tuple | None = None  # Nyx IC factor per fine redshift (fixed: k, z only)
+    # analytic marginalization of R_coeff (YAML analytic_marg, R_form: linear): the resolution history of the
+    # marginalized coefficients at z_fine, (n_marg, n_fine), so R(z_i) = sum_j a_j marg_weights[j, i]; None otherwise
+    marg_weights: object = None
 
 
 def prepare_observation(like, backend: Backend):
@@ -218,7 +227,7 @@ def prepare_observation(like, backend: Backend):
     fine_to_union = tuple(int(i) for i in np.searchsorted(z_union, z_fine))
 
     igm = {}
-    for model_key, name in IGM_FAMILIES:
+    for model_key, name in igm_families(theory):
         model = theory.model_igm.models[model_key]
         fiducial = np.asarray(model.fid_interp[name](z_union), dtype=float)
         igm[name] = prepare_history(model, name, z_union, free_names, backend, fiducial=fiducial)
@@ -231,9 +240,29 @@ def prepare_observation(like, backend: Backend):
     hcd = {name: prepare_history(cont.hcd_model, name, z_fine, free_names, backend)
            for name in cont.hcd_model.list_coeffs}
     resolution_model = theory.model_syst.resolution_model
-    resolution = prepare_history(resolution_model, "R_coeff", z_fine, free_names, backend)
+    marg_names = list(getattr(like, "marg_names", None) or [])
+    marg_weights = None
+    if marg_names:
+        # only R_coeff can be marginalized here: linear in its coefficients with R_form linear (P = b + T a)
+        if any(not name.startswith("R_coeff_") for name in marg_names):
+            raise ValueError("the prepared likelihood marginalizes R_coeff only (analytic_marg: {R_coeff: sigma})")
+        if resolution_model.form != "linear":
+            raise ValueError("analytic marginalization of R_coeff needs fid_syst.R_form: linear")
+        if any(name.startswith("R_coeff") for name in free_names):
+            raise ValueError("R_coeff coefficients both sampled and marginalized")
+        augmented = free_names + marg_names
+        history = prepare_history(resolution_model, "R_coeff", z_fine, augmented, Backend("numpy", np))
+        if history.otype != "const":
+            raise ValueError("analytic marginalization of R_coeff needs R_coeff_otype: const")
+        unit = np.zeros((len(marg_names), len(augmented)))
+        unit[:, len(free_names):] = np.eye(len(marg_names))
+        weights = _constant_width(history, len(z_fine), np, evaluate_history(history, unit, np))
+        marg_weights = _frozen(weights, backend)
+        resolution = None
+    else:
+        resolution = prepare_history(resolution_model, "R_coeff", z_fine, free_names, backend)
     syst_labels = getattr(like.args, "syst_data_labels", None)
-    has_r = any(name.startswith("R_coeff") for name in free_names)
+    has_r = bool(marg_names) or any(name.startswith("R_coeff") for name in free_names)
     from cup1d.models.observation import applies_resolution
 
     synth_cov = getattr(like.args, "synth_cov_label", None)
@@ -250,7 +279,7 @@ def prepare_observation(like, backend: Backend):
         (si_mult.switches(), dict(si_mult.rat), dict(si_mult.dv)),
         (si_add.switches(), dict(si_add.rat), dict(si_add.dv)),
         (tuple(rogers.a_0), tuple(rogers.a_1), tuple(rogers.b_0), tuple(rogers.b_1), float(rogers.z_0)),
-        _ic_correction(cont, z_fine, k_fine, backend),
+        _ic_correction(cont, z_fine, k_fine, backend), marg_weights,
     )
 
 
@@ -283,7 +312,11 @@ def build_observation_evaluator(prepared: PreparedObservation, backend: Backend)
     observe : callable
         ``(theta, P1D_kms_fine, mF_union) -> {data key: [rows]}``: the
         contaminated fine P1D of the group, then each data set's own
-        resolution correction (DESI only in the baseline).
+        resolution correction (DESI only in the baseline). With R_coeff
+        marginalized (``prepared.marg_weights``) the rows are at R = 0 and the
+        mapping also has ``"_resolution_templates"``: ``{key: [rows]}`` of
+        ``dP/dR(z)`` (the group P1D times ``2 R_DESI(z)^2 k^2``) for the data
+        sets that take the resolution correction.
     """
     xp = backend.xp
     n_union = len(prepared.z_union)
@@ -330,6 +363,18 @@ def build_observation_evaluator(prepared: PreparedObservation, backend: Backend)
                   * (P1D_kms_fine[iz] if ic is None else ic[iz] * P1D_kms_fine[iz])
                   + cont["cont_add_metals"][iz]) for iz in range(n_fine)]
         out = {}
+        if prepared.marg_weights is not None:
+            # linear form: P = group (1 + R(z) x(z, k)), x = 2 R_DESI^2 k^2; base at R = 0 and the template
+            # group x for R(z) = 1 (mixed into the coefficients with marg_weights after rebinning)
+            unit = [resolution_correction(1.0, z, prepared.k_fine[iz][None, :], "linear", xp=xp) - 1.0
+                    for iz, z in enumerate(prepared.z_fine)]
+            templates = {}
+            for key in prepared.data_keys:
+                out[key] = list(group)
+                if key in prepared.resolution_keys:
+                    templates[key] = [power * x for power, x in zip(group, unit)]
+            out["_resolution_templates"] = templates
+            return out
         correction = resolution(theta) if prepared.resolution_keys else None
         for key in prepared.data_keys:
             if key in prepared.resolution_keys:

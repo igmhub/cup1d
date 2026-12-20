@@ -97,7 +97,9 @@ def validate_jax_baseline(args) -> None:
     # lace_mpg (LaCE GP, cup1d.numerics.lace_gp) instead of the ForestFlow projection
     allowed = {"data_label": (expected["data_label"], ["DESIY1_QMLE3"]),
                # arinyo_direct: the Arinyo histories instead of the GP, no training hull
-               "emulator_label": ("forest_mpg_gp", "lace_mpg", "arinyo_direct"),
+               # forest_mpg7: the seven-input GP (+ filtering scale, cup1d.numerics.filtering)
+               "emulator_label": ("forest_mpg_gp", "forest_mpg7", "forest_mpg7a", "forest_mpg7b", "lace_mpg",
+                                  "arinyo_direct"),
                # the DR1 paper baseline: no hull extension, no kmax cut (none binds DESI)
                "kmax_ikms": (0.07, None)}
     if getattr(args, "emulator_label", None) == "arinyo_direct":
@@ -106,9 +108,16 @@ def validate_jax_baseline(args) -> None:
             expected.pop(name)
         allowed["use_hull"] = (False,)
         expected["use_hull"] = False
+    if str(getattr(args, "emulator_label", "")).startswith("forest_mpg7"):
+        # trial variants of the seven-input GP (e.g. forest_mpg7_opt) share forest_mpg7's numerics
+        allowed["emulator_label"] = allowed["emulator_label"] + (args.emulator_label,)
     mismatches = [f"{name}={getattr(args, name, None)!r} (expected {value!r})"
                   for name, value in expected.items()
-                  if name != "hull_extend" and current(name) not in allowed.get(name, (value,))]
+                  if name not in ("hull_extend", "analytic_marg") and current(name) not in allowed.get(name, (value,))]
+    # analytic marginalization: R_coeff only (linear resolution form, checked below)
+    marg = current("analytic_marg") or {}
+    if not isinstance(marg, dict) or set(marg) - {"R_coeff"}:
+        mismatches.append(f"analytic_marg={marg!r} (expected {{}} or {{R_coeff: sigma}})")
     # any hull extension: the JAX likelihood takes the hull equations from the domain built
     # with the configured extension (prepare_likelihood)
     extension = current("hull_extend") if "hull_extend" in expected else None
@@ -131,8 +140,10 @@ def validate_jax_baseline(args) -> None:
         if contamination.get(f"{name}_otype") not in ("square", "exp", "exp_soft"):
             mismatches.append(f"fid_cont.{name}_otype must be 'square', 'exp' or 'exp_soft'")
     systematics = getattr(args, "fid_syst", {})
-    if systematics.get("R_form") != "exponential" or systematics.get("n_R_coeff") != 11:
-        mismatches.append("fid_syst must use exponential resolution with 11 nodes")
+    if systematics.get("R_form") not in ("exponential", "linear") or systematics.get("n_R_coeff") != 11:
+        mismatches.append("fid_syst must use exponential or linear resolution with 11 nodes")
+    if marg and systematics.get("R_form") != "linear":
+        mismatches.append("analytic_marg of R_coeff needs fid_syst.R_form: linear")
     if mismatches:
         raise ValueError("JAX currently supports only the DR1+hires (or DR1) baseline with forest_mpg_gp, "
-                         "arinyo_direct or lace_mpg: " + "; ".join(mismatches))
+                         "forest_mpg7(a/b), arinyo_direct or lace_mpg: " + "; ".join(mismatches))

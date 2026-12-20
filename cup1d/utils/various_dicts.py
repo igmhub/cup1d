@@ -35,6 +35,7 @@ for ii in range(11):
     )
     param_dict["gamma_" + str(ii)] = r"$f_{\gamma_{" + str(ii) + r"}}$"
     param_dict["kF_kms_" + str(ii)] = r"$f_{{{k_F}_{" + str(ii) + r"}}}$"
+    param_dict["kF_filt_kms_" + str(ii)] = r"$f_{k_{F,\rm filt}," + str(ii) + r"}$"
     param_dict["R_coeff_" + str(ii)] = r"$f_\mathrm{res_{" + str(ii) + r"}}$"
     param_dict["ln_SN_" + str(ii)] = r"$\log \mathrm{SN}_" + str(ii) + r"$"
     param_dict["ln_AGN_" + str(ii)] = r"$\log \mathrm{AGN}_" + str(ii) + r"$"

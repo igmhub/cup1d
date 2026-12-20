@@ -106,6 +106,9 @@ class Hull(object):
         """Emulator inputs of the hull of a training suite, in column order."""
         if suite == "mpg":
             return ["Delta2_p", "n_p", "mF", "sigT_Mpc", "gamma", "kF_Mpc"]
+        if suite == "mpg_filt":
+            # forest_mpg7a: the sampled filtering scale is checked too
+            return ["Delta2_p", "n_p", "mF", "sigT_Mpc", "gamma", "kF_Mpc", "kF_filt_Mpc"]
         if suite == "nyx":
             return ["Delta2_p", "n_p", "alpha_p", "mF", "sigT_Mpc", "gamma", "kF_Mpc"]
         raise ValueError(f"unknown training suite {suite!r}")

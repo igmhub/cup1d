@@ -51,6 +51,33 @@ def _history_ratio(z_sim, values_sim, z_fid, values_fid):
     return values_sim[inside] / np.interp(z_sim[inside], zf, vf)
 
 
+def _add_filtering_histories(igm_hist):
+    """Add ``kF_filt_Mpc`` and ``kF_filt_kms`` to the MPG IGM histories (in place).
+
+    Values: ForestFlow ``data/mpg_filtering_histories.npy`` (each simulation's own z_rei, the forest_mpg7a
+    training inputs), matched by simulation (every tau rescaling of a simulation shares them); km/s from the
+    entry's own ``kF_kms / kF_Mpc``.
+    """
+    import forestflow
+
+    path = os.path.join(os.path.dirname(forestflow.__path__[0]), "data", "mpg_filtering_histories.npy")
+    filt = np.load(path, allow_pickle=True).item()
+    for key, entry in igm_hist.items():
+        sim = key if key in filt else "_".join(key.split("_")[:2])
+        if sim not in filt or "kF_Mpc" not in entry:
+            continue
+        z, kf = np.asarray(filt[sim]["z"], dtype=float), np.asarray(filt[sim]["kF_filt_Mpc"], dtype=float)
+        order = np.argsort(z)
+        zs = np.asarray(entry["z"], dtype=float)
+        kfilt = np.interp(zs, z[order], kf[order], left=np.nan, right=np.nan)
+        kF_Mpc = np.asarray(entry["kF_Mpc"], dtype=float)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            conv = np.where(kF_Mpc != 0, np.asarray(entry["kF_kms"], dtype=float) / kF_Mpc, np.nan)
+        good = np.isfinite(kfilt) & np.isfinite(conv)
+        entry["kF_filt_Mpc"] = np.where(good, kfilt, 0.0)
+        entry["kF_filt_kms"] = np.where(good, kfilt * conv, 0.0)
+
+
 def _warn_literature_range(label, z):
     """Warn once that a literature fiducial is extrapolated outside its data."""
     warn_once(
@@ -102,7 +129,9 @@ class IGM(object):
 
         prop_coeffs = {}
         fid_vals = {}
-        for key in ["tau_eff", "gamma", "sigT_kms", "kF_kms"]:
+        # the filtering scale is a family of its own only when listed in igm_params (forest_mpg7a)
+        self.sample_filtering = "kF_filt_kms" in pars_igm
+        for key in ["tau_eff", "gamma", "sigT_kms", "kF_kms"] + (["kF_filt_kms"] if self.sample_filtering else []):
             if key in pars_igm:
                 fid_vals[key] = pars_igm[key]
             for key2 in ["otype", "ztype", "znodes"]:
@@ -195,6 +224,8 @@ class IGM(object):
                     self.fid_igm[key] = self.models[key].get_sigT_kms(zs)
                 elif key2 == "kF_kms":
                     self.fid_igm[key] = self.models[key].get_kF_kms(zs)
+                elif key2 == "kF_filt_kms":
+                    self.fid_igm["kF_filt_kms"] = self.models[key].get_kF_kms(zs, name_par="kF_filt_kms")
 
     @property
     def igm_hist_mpg(self):
@@ -209,6 +240,8 @@ class IGM(object):
                 raise ValueError(
                     fname + " not found. You can produce it using LaCE script save_mpg_IGM.py"
                 ) from error
+            if getattr(self, "sample_filtering", False):
+                _add_filtering_histories(self._igm_hist_mpg)
         return self._igm_hist_mpg
 
     @property
@@ -332,6 +365,11 @@ class IGM(object):
                 igms_return["kF_kms"] = igm_return["kF_kms"]
                 igms_return["kF_Mpc"] = igm_return["kF_Mpc"]
                 igms_return["P_suite"] = sim_igm
+                if getattr(self, "sample_filtering", False):
+                    if "kF_filt_kms" not in igm_return:
+                        raise ValueError(f"no filtering-scale history for {sim_igm} (sampled kF_filt_kms)")
+                    igms_return["kF_filt_kms_z"] = igm_return["z"]
+                    igms_return["kF_filt_kms"] = igm_return["kF_filt_kms"]
 
             # important for nyx simulations, not all have kF
             # if so, we assign the values for nyx_central
@@ -380,6 +418,10 @@ class IGM(object):
             elif (par == "kF_Mpc") | (par == "kF_kms"):
                 z = fid_igm["kF_kms_z"]
                 otype = prop_coeffs["kF_kms_otype"]
+                emu_suite = fid_igm["P_suite"]
+            elif par == "kF_filt_kms":
+                z = fid_igm["kF_filt_kms_z"]
+                otype = prop_coeffs["kF_filt_kms_otype"]
                 emu_suite = fid_igm["P_suite"]
             elif par == "gamma":
                 z = fid_igm["gamma_z"]

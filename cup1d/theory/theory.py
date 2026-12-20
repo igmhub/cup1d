@@ -13,7 +13,7 @@ from cup1d.utils.utils import is_number_string
 from cup1d.emulator.utils_sims import get_training_hc
 from cup1d.utils.batch import as_columns, as_redshift_rows, row
 from cup1d.emulator.factory import as_emulator
-from cup1d.theory.emulator_inputs import admissible_inputs, emulator_inputs
+from cup1d.theory.emulator_inputs import FILTERING_INPUT, admissible_inputs, emulator_inputs, filtering_factor
 from cup1d.models.observation import apply_observation_model
 from cup1d.theory.projection import admissible_p1d, interpolate_p1d, interpolate_signed
 
@@ -129,17 +129,19 @@ class Theory:
         # one interface to LaCE and ForestFlow (cup1d.emulator.factory)
         self.emulator = as_emulator(emulator)
         self.emu_kp_Mpc = self.emulator.kp_Mpc
-        res = get_training_hc(self.emulator.suite)
-        self.emu_pars = res[0]
-        self.hc_points = res[1]
-        self.emu_cosmo_all = res[2]
-        self.emu_igm_all = res[3]
-
         if model_igm is None or model_cont is None or model_syst is None:
             raise ValueError(
                 "Theory needs model_igm, model_cont and model_syst "
                 "(cup1d.theory.factory.set_theory builds them from the configuration)"
             )
+        # training hull: the emulator's suite, plus kF_filt_Mpc when the filtering scale is sampled (forest_mpg7a)
+        sampled_filtering = getattr(model_igm, "sample_filtering", False)
+        self.hull_suite = self.emulator.suite + ("_filt" if sampled_filtering else "")
+        res = get_training_hc(self.hull_suite)
+        self.emu_pars = res[0]
+        self.hc_points = res[1]
+        self.emu_cosmo_all = res[2]
+        self.emu_igm_all = res[3]
         self.model_igm = model_igm
         self.model_cont = model_cont
         self.model_syst = model_syst
@@ -180,7 +182,7 @@ class Theory:
         if self.use_hull:
             # the training domain shared with the Cobaya theory of lya_interface
             self.training_domain = TrainingDomain(
-                self.emulator.suite, zs, margin=self.hull_margin,
+                self.hull_suite, zs, margin=self.hull_margin,
                 reject=self._hull_reject, points=self.hc_points,
                 extend=self.hull_extend,
             )
@@ -394,9 +396,13 @@ class Theory:
         if scalar:
             linear = {name: value[0] for name, value in linear.items()}
             dkms_diMpc = dkms_diMpc[0]
+        factor = None
+        if FILTERING_INPUT in self.emulator.emu_params:
+            factor = np.array([filtering_factor(cosmo) for cosmo in cosmologies])
+            factor = factor[0] if scalar else factor
         emu_call = emulator_inputs(
             self.emulator.emu_params, zs, linear, dkms_diMpc, self.model_igm,
-            like_params=values if scalar else columns,
+            like_params=values if scalar else columns, filtering_factor=factor,
         )
         out = [emu_call]
         if return_dkms_diMpc:

@@ -22,8 +22,17 @@ _LACE_ALIASES = {
 # 2025 figures)
 # arinyo_direct: the Arinyo model with fitted coefficients, no GP
 # (cup1d.emulator.arinyo_direct); projected to P1D as forest_mpg_gp
-FORESTFLOW_LABELS = ("forest_mpg_gp", "arinyo_direct")
+# forest_mpg7: seven inputs (+ kF_filt_Mpc, the filtering scale from the sigT history)
+# forest_mpg7a: forest_mpg7 trained with each simulation's own z_rei; kF_filt sampled (igm_params kF_filt_kms)
+# forest_mpg7b: forest_mpg7 inputs, linear mean + residual GP blended out beyond the training rows
+FORESTFLOW_LABELS = ("forest_mpg_gp", "forest_mpg7", "forest_mpg7a", "forest_mpg7b", "arinyo_direct")
 _REMOVED_LABELS = ("forest_mpg", "forest_mpg_fix", "forest_mpg_old", "forest_mpg_cinn")
+
+
+def is_forestflow_label(label):
+    """ForestFlow emulator labels: FORESTFLOW_LABELS and trial variants of the seven-input GP (``forest_mpg7*``,
+    e.g. forest_mpg7_opt: ForestFlow loads any ``data/gp_emulators/forest_mpg7*.npz``)."""
+    return label in FORESTFLOW_LABELS or str(label).startswith("forest_mpg7")
 # lowest snapshot of the MPG and Nyx training suites, the lower redshift
 # limit of emulators whose bundle does not store one
 TRAINING_ZMIN = 2.0
@@ -70,7 +79,7 @@ class Emulator:
             )
         self.label = label
         # ForestFlow: Arinyo coefficients projected to P1D (also for a given model)
-        self.forestflow = label in FORESTFLOW_LABELS or (
+        self.forestflow = is_forestflow_label(label) or (
             model is not None and hasattr(model, "evaluate_arinyo"))
         if model is not None:
             self.model = model
