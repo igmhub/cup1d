@@ -129,8 +129,13 @@ def apply_observation_model(model_cont, model_syst, zs, k_ikms, P1D_kms, mean_fl
     terms : list of dict
         Per-redshift response components for diagnostics.
     """
+    # resolution: with like_params, only when they set R_coeff (otherwise it is fixed at its fiducial, no correction);
+    # without (synthetic data: the true theory, its own coefficients), always. Until 2026-12-20 a call without
+    # like_params skipped it, so no mock or forecast carried its true_syst resolution.
+    own = like_params is None
     like_params = {} if like_params is None else like_params
-    syst = model_syst.get_contamination(zs, k_ikms, like_params=like_params) if any(name.startswith("R_coeff") for name in like_params) else np.ones(len(zs))
+    syst = (model_syst.get_contamination(zs, k_ikms, like_params=like_params)
+            if own or any(name.startswith("R_coeff") for name in like_params) else np.ones(len(zs)))
     cont = model_cont.get_contamination(zs, k_ikms, mean_flux, dkms_diMpc, like_params=like_params, remove=remove, metal_moments=metal_moments)
     powers, terms = [], []
     for index, z in enumerate(zs):

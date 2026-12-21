@@ -1224,11 +1224,19 @@ class Fitter(object):
         # chi2 at the truth (NaN when a coefficient is not comparable): ~0
         # for a noiseless forecast, the emulator error budget for a mock
         point = {name: self.truth[name] for name in self.like.free_param_names}
-        self.truth_chi2 = (
-            float(self.like.get_chi2(parameters=point))
-            if np.all(np.isfinite(list(point.values()))) else np.nan
-        )
-        self.print(f"chi2 at the truth: {self.truth_chi2:.4g}")
+        if not np.all(np.isfinite(list(point.values()))):
+            self.truth_chi2 = np.nan
+        elif getattr(self.like, "marg_names", None):
+            # analytic marginalization: only the compiled likelihood can evaluate it, the chi2 at the truth is set
+            # when the JAX backend is built (set_numerical_backend)
+            self.truth_chi2 = np.nan
+            if getattr(self, "compiled_residuals", None) is None:
+                return
+            self.truth_chi2 = float(self.get_chi2(point))
+        else:
+            self.truth_chi2 = float(self.like.get_chi2(parameters=point))
+        self.print(f"chi2 at the truth: {self.truth_chi2:.4g}"
+                   + (" (-2 ln L_marg)" if getattr(self.like, "marg_names", None) else ""))
 
     def run_sampler(
         self,
@@ -1474,6 +1482,8 @@ class Fitter(object):
         if args is not None:
             validate_jax_baseline(args)
         self.compiled_residuals = CompiledResiduals(self.like)
+        if getattr(self.like, "marg_names", None) and getattr(self.like, "truth", None) is not None:
+            self.set_truth()
 
     def _gpu_walkers(self):
         """``mcmc.n_walkers_gpu`` when the JAX backend runs on a GPU, else 0."""
@@ -1795,20 +1805,29 @@ class Fitter(object):
         """Whether the chain reaches the convergence criterion.
 
         Every ``every`` steps the integrated autocorrelation time tau of each
-        parameter is estimated on the second half of the chain (free of the
-        start; the burn-in is decided once, at the end), thinned by
-        :attr:`thin`. The chain is converged when those steps exceed
-        ``target`` times the largest tau and no tau changed by more than
-        ``rtol`` since the previous check.
+        parameter is estimated, thinned by :attr:`thin`, on the chain kept
+        after a burn-in of ``min_tau`` times the largest tau of the second half
+        (at least :attr:`nburn`, at most half the chain), the rule of the final
+        adaptive burn-in. The chain is converged when the kept steps exceed
+        ``target`` times the largest tau of the kept chain (the quantity the
+        final diagnostics report) and no tau changed by more than ``rtol``
+        since the previous check. (Until 2026-12-20: steps and tau of the
+        second half, which ran chains to ~2x the target.)
         """
         if (settings["target"] is None or sampler.iteration < settings["first_check"]
                 or sampler.iteration % settings["every"]):
             return False
-        discard = max(self.nburn, sampler.iteration // 2)
-        production = sampler.iteration - discard
-        if production < 2 * self.thin:
+        half = max(self.nburn, sampler.iteration // 2)
+        if sampler.iteration - half < 2 * self.thin:
             return False
-        tau = np.asarray(sampler.get_autocorr_time(discard=discard, thin=self.thin, tol=0))
+        tau = np.asarray(sampler.get_autocorr_time(discard=half, thin=self.thin, tol=0))
+        if np.isfinite(tau).any():
+            discard = int(min(half, max(self.nburn, np.ceil(settings.get("min_tau", 0) * np.nanmax(tau)))))
+            if discard < half:
+                tau = np.asarray(sampler.get_autocorr_time(discard=discard, thin=self.thin, tol=0))
+        else:
+            discard = half
+        production = sampler.iteration - discard
         if not np.isfinite(tau).any():
             self.print(f"step {sampler.iteration}: autocorrelation time not finite, check skipped")
             settings["previous"] = None
@@ -1820,7 +1839,7 @@ class Fitter(object):
         converged = ratio > settings["target"] and change < settings["rtol"]
         self.print(
             f"step {sampler.iteration}: largest autocorrelation time {tau[worst]:.0f} steps "
-            f"({list(self.like.free_params)[worst]}, second half), steps/tau = {ratio:.1f} "
+            f"({list(self.like.free_params)[worst]}, kept chain after {discard} burn-in), steps/tau = {ratio:.1f} "
             f"(target {settings['target']:.0f}), largest change of tau "
             + (f"{100 * change:.1f}%" if np.isfinite(change) else "n/a")
             + (" -> converged, stopping" if converged else "")

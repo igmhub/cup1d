@@ -723,6 +723,11 @@ class BaseMockP1D(BaseDataP1D):
             ),
             "kF_kms": theory.model_igm.models["P_model"].get_kF_kms(truth_z),
         }
+        # filtering scale of emulators that take it (forest_mpg7, forest_mpg7a): the input the true theory gave
+        # the emulator (a sampled history, else the integral of the sigT history)
+        if "kF_filt_Mpc" in getattr(theory.emulator, "emu_params", ()) and len(truth_z):
+            emu_call, dkms = theory.get_emulator_calls(truth_z)
+            self.truth["igm"]["kF_filt_kms"] = np.asarray(emu_call["kF_filt_Mpc"], dtype=float) / np.asarray(dkms)
 
     # def _get_cosmo(self, nyx_version="Jul2024"):
     #     # get cosmology

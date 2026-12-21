@@ -1263,3 +1263,59 @@ at the previous best fit), no chain.
   sampled, own emulator covariance), CMA-ES 3 runs, none converged at 300k evaluations: -2 ln L_marg 944.70 / 947.42 /
   951.71, data chi2 at the conditional best fit 822.56 / 825.24 / 829.54; best Delta2_star 0.385, n_star -2.371 (blinded).
   Own-covariance comparison: cup1d minimizer new baseline 804.92, all metals 1 node 820.65. Chain job 63565068.
+- 4-node IGM + all metals 1 node + R_coeff marginalized chain (job 63565068, 34 sampled): converged (steps/tau 115,
+  acceptance 0.08, tau(ns) 763, 18 min on GPU). Delta2_star 0.436 +- 0.032, n_star -2.351 +- 0.021 (blinded), no n_star
+  tail (0.2% above -2.25). The tail of the 5-node chains comes with the 5th tau_eff node. kF_filt_kms_1 back on its
+  lower prior edge (27%). Fit probability (data chi2 822.56 at the conditional best fit, dof 757): 4.9%.
+- DECISION (user, 2026-12-20): new DR1+hires baseline = forest_mpg7a, IGM 4,4,4,4,4 (geometric nodes), all 8 metal
+  families with one node, 4 HCD amplitudes, R_coeff one per redshift marginalized analytically (linear form, prior
+  sigma 0.1, JAX): configs/hires/hires_forestmpg7a_igm4_metals1_rmarg.yaml, chain forest_mpg7a_igm4_metals1_rmarg/chain_1.
+- Chain length (job 63565068): the chain stops on the convergence check, not on a fixed step count. The check measures
+  steps/tau on the SECOND HALF of the chain (target 50) and needs tau to change by < 5% between checks (every 10k
+  steps); the reported diagnostic counts the whole kept chain, so it comes out ~2x the target (115). Here the binding
+  condition was the tau stability: steps/tau passed 50 at 70k steps, tau changed 10.8%, 6.4%, then 4.1% at 90k. tau
+  estimates grow with chain length (289 at 10k, 524 at 40k, 709 at 90k, 763 on the final kept chain).
+- Convergence check changed (user, 2026-12-20): steps/tau measured on the chain kept after the adaptive burn-in (3 tau of
+  the second half, >= n_burn_in, <= half), tau rtol 0.1 (was second half, 0.05); n_steps default 75000 (was 100000).
+  Replay on the baseline chain (job 63565068): stops at 40k steps (kept-chain tau 608, steps/tau 63) instead of 90k;
+  against the final tau 764 that chain has 38.4k/764 = 50 steps/tau, at the target with no margin.
+- New baseline, UNBLINDED: Delta2_star 0.388 +- 0.032, n_star -2.367 +- 0.021 (r -0.07); Planck 2018 0.350 +- 0.012,
+  -2.301 +- 0.004: 1.1 sigma and 3.1 sigma (1D); previous baseline chain_2 0.402, -2.352. Figure
+  $SCRATCH/emulator_eval/chains_baseline/star_literature_new_baseline.png (star_minima_literature.py --chains).
+- Mocks and forecasts never carried a resolution truth (fixed 2026-12-20): `apply_observation_model` applied R_coeff
+  only when like_params named it, and mock/forecast generation passes none (`theory.get_p1d_kms` passed `{}`), so
+  `true_syst` was ignored (harmless until now: every truth had R = 0). Now a call without like_params uses the model's
+  own coefficients, and synthetic data sets outside the resolution labels (hires) get no correction
+  (`p1ds/factory.py`, `_NoResolution`). Check: base3 forecast, best fit recovers the 11 true R_coeff to < 0.001.
+- Baseline (base3) forecast and mocks: configs from scripts/validation/baseline_mocks/make_configs.py (truth of
+  contaminants and R_coeff = baseline DR1+hires best fit; R_coeff the conditional best fit, linear). Forecast
+  minimizer: Delta2_star 0.3479 (truth 0.3466), n_star -2.2972 (truth -2.2968); data chi2 at the truth point 25.7
+  (truth IGM histories not representable with 4 nodes), at the best fit 0.005.
+- base3 mock minimizers (cup1d minimizer, 2026-12-20), best fit - truth in units of the baseline data posterior sigma
+  (0.032, 0.021): forecast +0.04/-0.02; mpg_central -0.8/-0.2; mpg_seed -0.5/-0.2; mpg_reio -2.2/+2.6; nyx_central
+  -0.6/-0.3; nyx_seed +3.3/+1.0; nyx_cgan_base +2.3/+2.4; nyx_cgan_val +1.0/+1.1; sherwood -3.2/+1.5; accel2 +3.7/+2.0
+  (Delta2_star/n_star). Chains jobs 63568173-63568207 ($SCRATCH/baseline_mocks/jobs.txt).
+- base3 mock chains (first 10, 2026-12-20) all stopped at the 75k-step cap (~15 min on GPU): steps/tau 35.5-51.8,
+  tau 1300-2000 steps (ns, HCD_damp1, tau_eff_1), 2-3x the data chain (760), and still growing at 70k (nyx_central:
+  629, 974, 1302, 1514, 1692, 1817, 1939 at 10k..70k). Mocks need ~100-120k steps at the target 50.
+- base3 validation (2026-12-21; chains at the 75k cap, steps/tau 35-52 for mocks). Forecast: Delta2_star -0.10, n_star
+  +0.05 sigma; sigma 0.0395 / 0.0314 (forest_mpg_gp forecast 0.0432 / 0.0381). Mocks in forecast sigma: mpg_central
+  -0.14/-0.05, mpg_seed +0.16/-0.01, mpg_reio -0.82/+0.75, mpg_neutrinos -0.17/+0.03, mpg_running -0.44/+0.14,
+  mpg_curved -0.06/0.00, mpg_growth -0.20/-0.01, nyx_central -0.10/-0.21, nyx_seed +1.94/+0.38, nyx_avg +0.94/-0.14,
+  nyx_cgan_base +0.84/+1.17, nyx_cgan_val +0.47/+0.81, sherwood -2.00/+1.26, accel2 +1.47/+0.73 (10 of 14 within 1).
+  Data, UNBLINDED: DR1+hires 0.388 +- 0.032, -2.367 +- 0.021 (chi2 822.6/757, 4.9%); DR1 only 0.391 +- 0.054,
+  -2.360 +- 0.039 (702.7/636, 3.4%; not converged, steps/tau 20.7); DR1 paper 0.379 +- 0.032, -2.309 +- 0.019.
+  The forecast sigma(n_star) is 1.5x the data posterior width with the same model. Pages
+  docs/reports/2026-12-21_base3_{forecast,mocks,data}.html (builder page_base3_validation.py).
+- base3 best fit vs posterior (2026-12-21, UNBLINDED): DR1+hires best fit Delta2_star 0.289, n_star -2.404 (data chi2
+  822.56, R_coeff at its conditional best fit) vs posterior 0.388 +- 0.032, -2.367 +- 0.021; DR1 only 0.334, -2.354 vs
+  0.391 +- 0.054, -2.360 +- 0.039. Not a minimizer failure: the DR1+hires chain's -2 ln P median is 30.5 above the
+  minimizer (chi2_34 median 33.3) and its lowest sample 8 above. The peak sits on lower prior edges (kF_filt_kms_1,
+  kF_kms_3, HCD_damp2/3 off): a projection effect. Best-fit figures under analytic marginalization:
+  scripts/validation/baseline_mocks/best_fit_marg.py (same model without marginalization at R = marg_best; its chi2
+  equals chi2_profile).
+- base3 on DR1 alone with lace_mpg instead of forest_mpg7a (2026-12-21, job 63596054, converged steps/tau 52.3, 30
+  sampled + 11 marginalized), UNBLINDED: Delta2_star 0.443 +- 0.053, n_star -2.316 +- 0.032 (forest_mpg7a: 0.388 +-
+  0.054, -2.350 +- 0.039; DR1 paper: 0.379 +- 0.032, -2.309 +- 0.019). Best-fit data chi2 692.6 / 640 (7.3%) vs
+  702.7 / 636 with forest_mpg7a. On DR1 alone the lower n_star of base3 comes mostly with forest_mpg7a (~1 sigma).
+  Posterior numbers on the base3 pages now from derived.npz (kept chain).

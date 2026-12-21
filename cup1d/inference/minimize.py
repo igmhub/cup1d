@@ -21,7 +21,7 @@ INFERENCE_DEFAULTS = {
                   "check_nelder_mead": True},
     "errors": {"method": "auto", "step": 1e-4, "flat_prior_curvature": True},
     "mcmc": {"init_scale": 1.0, "init_rms": 0.01, "init_max_sigma": 0.05, "init_region_prob": 0.68, "converged_steps_over_tau": 50,
-             "convergence_check_every": 10000, "convergence_tau_rtol": 0.05,
+             "convergence_check_every": 10000, "convergence_tau_rtol": 0.1,
              "adaptive_burn_in": True,
              # adaptive burn-in (decided at the end): this many autocorrelation times
              # (of the second half, then of the kept chain)

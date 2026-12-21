@@ -308,6 +308,13 @@ def is_synthetic_data_label(data_label):
     return sim.startswith(("mpg", "nyx", "forecast")) or sim in {"accel2", "sherwood"}
 
 
+class _NoResolution:
+    """Stand-in systematics model of the true theory for data without the DESI resolution correction."""
+
+    def get_contamination(self, z, k_ikms, like_params=None):
+        return [np.ones_like(np.asarray(k, dtype=float)) for k in k_ikms]
+
+
 def set_p1d(args, data_label, archive=None, theory=None):
     """Construct the P1D data object selected by a configuration label.
 
@@ -356,6 +363,15 @@ def set_p1d(args, data_label, archive=None, theory=None):
         emu_cov_p1d=getattr(args, "emu_cov_p1d", None) or "lya",
         smooth_settings=smooth_settings,
     )
+
+    if theory is not None:
+        from cup1d.models.observation import applies_resolution
+
+        if not applies_resolution(data_label, getattr(args, "syst_data_labels", None),
+                                  getattr(args, "synth_cov_label", None)):
+            # synthetic high-resolution data: no DESI resolution correction in the truth either
+            theory = copy.copy(theory)
+            theory.model_syst = _NoResolution()
 
     sim_label, mock_reference = split_mock_label(data_label)
     if sim_label.startswith(("mpg", "nyx")) or sim_label in ("accel2", "sherwood"):

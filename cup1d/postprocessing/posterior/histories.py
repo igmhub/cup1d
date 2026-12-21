@@ -11,6 +11,8 @@ from cup1d.postprocessing.style import styled
 
 # IGM history family -> sub-model of cup1d's IGM class
 _IGM_MODELS = {"tau_eff": "F_model", "sigT_kms": "T_model", "gamma": "T_model", "kF_kms": "P_model"}
+# sampled filtering scale (forest_mpg7a): a coefficient of the pressure model when present
+_FILTERING = ("kF_filt_kms", "P_model")
 
 def _family_history(igm, family, z, columns):
     """Physical history of one family for columnar parameter samples, shape (n, nz)."""
@@ -37,13 +39,18 @@ def igm_histories(igm, columns, z):
     -------
     dict
         ``tau_eff``, ``mF``, ``sigT_kms`` (km/s), ``T0`` (in 10^4 K),
-        ``gamma`` and ``kF_kms`` (s/km), each with shape ``(n, nz)``.
+        ``gamma`` and ``kF_kms`` (s/km), each with shape ``(n, nz)``; also ``kF_filt_kms`` (s/km) when the
+        model samples the filtering scale.
     """
     from lace.cosmo import thermal_broadening
 
     z = np.atleast_1d(np.asarray(z, dtype=float))
     columns = {name: np.atleast_1d(np.asarray(value, dtype=float)) for name, value in columns.items()}
     out = {family: _family_history(igm, family, z, columns) for family in _IGM_MODELS}
+    family, name = _FILTERING
+    model = igm.models.get(name)
+    if model is not None and family in getattr(model, "list_coeffs", []):
+        out[family] = model.get_value(family, z, columns) * model.fid_interp[family](z)[None, :]
     out["mF"] = np.exp(-out["tau_eff"])
     out["T0"] = thermal_broadening.T0_from_broadening_kms(out["sigT_kms"]) / 1e4
     return out
@@ -142,6 +149,12 @@ def mock_igm_truth(data):
         M = column("dkms_diMpc")
         truth = {"z": z, "mF": column("mF"), "gamma": column("gamma"),
                  "sigT_kms": column("sigT_Mpc") * M, "kF_kms": column("kF_Mpc") / M}
+        if any(s.get("kF_filt_Mpc") is not None for s in snapshots):
+            truth["kF_filt_kms"] = column("kF_filt_Mpc") / M
+        else:
+            kfilt = _filtering_truth(snapshots[0].get("sim_label"), z)
+            if kfilt is not None:
+                truth["kF_filt_kms"] = kfilt / M
         source = "simulation snapshots"
     else:
         igm = (getattr(data, "truth", None) or {}).get("igm")
@@ -150,7 +163,7 @@ def mock_igm_truth(data):
         truth = {"z": np.asarray(igm["z"], dtype=float)}
         if "tau_eff" in igm:
             truth["mF"] = np.exp(-np.asarray(igm["tau_eff"], dtype=float))
-        for key in ("gamma", "sigT_kms", "kF_kms"):
+        for key in ("gamma", "sigT_kms", "kF_kms", "kF_filt_kms"):
             if key in igm:
                 truth[key] = np.asarray(igm[key], dtype=float)
         source = "true IGM histories"
@@ -168,6 +181,26 @@ def mock_igm_truth(data):
             notes.append(f"IGM truth ({source}): {key} missing at z = "
                          + ", ".join(f"{zz:g}" for zz in truth["z"][bad]))
     return truth, notes
+
+
+def _filtering_truth(sim_label, z):
+    """Filtering scale kF_filt_Mpc of an MPG simulation at redshifts ``z`` (ForestFlow
+    ``data/mpg_filtering_histories.npy``, the forest_mpg7a training inputs), or None (other simulations)."""
+    import os
+
+    try:
+        import forestflow
+    except ImportError:
+        return None
+    path = os.path.join(os.path.dirname(forestflow.__path__[0]), "data", "mpg_filtering_histories.npy")
+    if not sim_label or not os.path.exists(path):
+        return None
+    filt = np.load(path, allow_pickle=True).item()
+    if sim_label not in filt:
+        return None
+    zf, kf = np.asarray(filt[sim_label]["z"], dtype=float), np.asarray(filt[sim_label]["kF_filt_Mpc"], dtype=float)
+    order = np.argsort(zf)
+    return np.interp(np.asarray(z, dtype=float), zf[order], kf[order], left=np.nan, right=np.nan)
 
 
 LITERATURE_STYLES = {"Gaikwad+21": ("C1", "--"), "Turner+24": ("C2", "-.")}

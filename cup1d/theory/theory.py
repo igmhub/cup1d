@@ -669,7 +669,10 @@ class Theory:
 
         powers, terms = apply_observation_model(
             self.model_cont, self.model_syst, zs, k_ikms, P1D_kms, batch_call["mF"],
-            M_batch, like_params=columns, remove=remove, metal_moments=metal_moments,
+            # without like_params (synthetic data from the true theory) the models use their own coefficients,
+            # the resolution included (apply_observation_model)
+            M_batch, like_params=columns if like_params is not None else None, remove=remove,
+            metal_moments=metal_moments,
         )
         if scalar:
             powers = [power[0] for power in powers]

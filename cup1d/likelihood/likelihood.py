@@ -880,7 +880,7 @@ class Likelihood(object):
         self.truth["like_params"] = {}
         self.truth["like_params_cube"] = {}
         pname2 = {"As": "Delta2_star", "ns": "n_star", "nrun": "alpha_star"}
-        igm_prefixes = ("tau_eff", "sigT_kms", "gamma", "kF_kms")
+        igm_prefixes = ("tau_eff", "sigT_kms", "gamma", "kF_kms", "kF_filt_kms")
         true_coefficients = self._true_coefficients()
         for name, parameter in self.free_params.items():
             if name in pname2:

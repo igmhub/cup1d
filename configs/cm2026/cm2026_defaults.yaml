@@ -826,9 +826,11 @@ mcmc:
   # Burn-in steps per walker: with adaptive_burn_in, the minimum discarded.
   n_burn_in: 500
   # The chain runs at most n_burn_in + n_steps steps: it stops earlier once
-  # converged (converged_steps_over_tau). 100000 (2026-12-16): with 256
-  # walkers ~9 min on an A100 (5.3 ms/step), steps/tau ~50 at tau ~1850.
-  n_steps: 100000
+  # converged (converged_steps_over_tau). 75000 (2026-12-20, user): the
+  # forest_mpg7a DR1+hires baseline (34 sampled + 11 marginalized) has tau ~760
+  # and converges by ~50k steps with the kept-chain check below (~18 min on an
+  # A100 for 90k steps).
+  n_steps: 75000
   # Walkers per free parameter (nwalkers = n_walkers x ndim; at least
   # 2 ndim + 1, the emcee minimum). With mpi_ensemble single the total is
   # rounded to the closest multiple of 2 x the MPI ranks (no idle rank).
@@ -876,20 +878,24 @@ mcmc:
   # chi2 with n_params degrees of freedom (0.68: the 1 sigma region); others
   # are drawn again. Null: only walkers at the posterior floor are redrawn.
   init_region_prob: 0.68
-  # Stop once the steps after the burn-in exceed this many times the largest
-  # autocorrelation time and no autocorrelation time changed by more than
+  # Stop once the steps kept after the burn-in (burn_in_min_tau x tau, at
+  # least n_burn_in, at most half the chain) exceed this many times the
+  # largest autocorrelation time of that kept chain (the quantity the final
+  # diagnostics report) and no autocorrelation time changed by more than
   # convergence_tau_rtol since the previous check (every
   # convergence_check_every steps, from step convergence_first_check);
-  # null runs every step.
+  # null runs every step. Until 2026-12-20 the check used the second half of
+  # the chain and rtol 0.05: chains ran ~2x the target (baseline chain: 115 at
+  # the stop; with this rule it would have stopped at 50k instead of 90k).
   converged_steps_over_tau: 50
   convergence_check_every: 10000
   convergence_first_check: 10000
-  convergence_tau_rtol: 0.05
+  convergence_tau_rtol: 0.1
   # Burn-in decided once, at the end of the chain (2026-12-18): burn_in_min_tau
   # x the largest autocorrelation time, of the second half of the chain first,
   # then of the chain kept after that burn-in (raised until it holds; at most
   # half the chain), and at least n_burn_in. During the run the convergence
-  # checks estimate tau on the second half of the chain.
+  # checks use the same rule on the chain so far.
   adaptive_burn_in: true
   burn_in_min_tau: 3.0
   # Thin the stored chain (chain.npy, derived.npz) to about

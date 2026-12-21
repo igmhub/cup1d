@@ -142,10 +142,10 @@ class PosteriorPlotter:
         if "param_truth" not in kwargs and kwargs["star_truth"] is not None:
             # same condition as the star truth: a mock or forecast, not blinded
             truth = (getattr(like, "truth", None) or {}).get("like_params") or {}
-            # IGM node entries are placeholders (the IGM truth is a history: igm_histories)
-            igm = ("tau_eff_", "sigT_kms_", "gamma_", "kF_kms_")
+            # IGM node truths are finite only when the true IGM is the fiducial one of the fit (forecasts; the
+            # likelihood sets them to NaN otherwise, the IGM truth of a simulation being a history: igm_histories)
             kwargs["param_truth"] = {**{k: float(v) for k, v in truth.items()
-                                        if np.ndim(v) == 0 and np.isfinite(v) and not k.startswith(igm)},
+                                        if np.ndim(v) == 0 and np.isfinite(v)},
                                      **kwargs["star_truth"]}
         if "reference" not in kwargs:
             kwargs["reference"] = cls._dr1_reference(like, kwargs.get("log", print))
@@ -265,7 +265,7 @@ class PosteriorPlotter:
         return self.save(fig, "systematics_vs_z")
 
     def igm_histories(self, n_z=60, include_dr1=None):
-        """``igm_histories``: mean flux, T0, gamma and k_F against redshift.
+        """``igm_histories``: mean flux, T0, gamma, k_F and, when sampled, the filtering scale against redshift.
 
         Mocks and forecasts (``truth`` set) are compared with the truth only;
         observational data with DESI DR1 (``include_dr1``, default True
@@ -287,7 +287,8 @@ class PosteriorPlotter:
                 dr1 = histories.load_dr1_igm(self.dkms_diMpc)
             except ImportError as error:
                 self.log(f"igm_histories: DESI DR1 IGM not shown ({error})")
-        fig = histories.plot_igm_histories(bands, z, best_fit=best, dr1=dr1, truth=self.truth,
+        quantities = ("mF", "T0", "gamma", "kF_kms") + (("kF_filt_kms",) if "kF_filt_kms" in bands else ())
+        fig = histories.plot_igm_histories(bands, z, best_fit=best, dr1=dr1, truth=self.truth, quantities=quantities,
                                            literature=self.truth is None,
                                            label=self.samples.label or "This work",
                                            fontsize=self.fontsize, nodes=self.igm_znodes or None)
