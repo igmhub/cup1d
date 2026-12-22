@@ -174,6 +174,9 @@ class Analysis(object):
                         self.args, data_label, theory=true_theory, archive=archive
                     )
 
+                if self.args.exclude_redshifts:
+                    for data_set in self.data.values():
+                        data_set.exclude_redshifts(self.args.exclude_redshifts)
                 fprint("Done setting P1Ds")
                 fprint("----------")
                 # distribute data to all tasks
@@ -289,7 +292,7 @@ class Analysis(object):
         if config_path is None and "config" in payload:
             # the frozen resolved configuration: independent of later changes
             # to the YAML or the defaults, programmatic overrides included
-            args = Args._from_overrides(payload["config"], verbose=False, synthetic=synthetic)
+            args = Args(synthetic=synthetic, _frozen=True, **payload["config"])
             args.config_path = recorded
             args.config_loader = payload.get("config_loader", "yaml")
             _warn_if_yaml_changed(args, recorded_path, payload, synthetic)

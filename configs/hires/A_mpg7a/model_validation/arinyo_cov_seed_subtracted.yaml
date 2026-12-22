@@ -1,0 +1,3 @@
+base_config: ../../DR1hires_A_mpg7a.yaml
+extra_cov_file: ${ARINYO_COV_DR1HIRES_SEED_SUBTRACTED}
+out_folder: ./DR1hires_A_mpg7a/model_validation/arinyo_cov_seed_subtracted

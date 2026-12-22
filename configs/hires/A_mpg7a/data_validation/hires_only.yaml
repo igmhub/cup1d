@@ -1,0 +1,10 @@
+base_config: ../../DR1hires_A_mpg7a.yaml
+data_label:
+- Karacayli2022
+analytic_marg: {}
+syst_data_labels: []
+fid_syst:
+  n_R_coeff: 0
+  R_coeff_fixed: true
+cov_factor_by_dataset: {}
+out_folder: ./DR1hires_A_mpg7a/data_validation/hires_only

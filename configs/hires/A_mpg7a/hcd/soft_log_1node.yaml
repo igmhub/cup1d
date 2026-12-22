@@ -1,0 +1,38 @@
+base_config: ../../DR1hires_A_mpg7a.yaml
+fid_cont:
+  flat_priors:
+    HCD_damp1:
+    - - -0.5
+      - 0.5
+    - - -2.5
+      - -0.030000000000000023
+    HCD_damp2:
+    - - -0.5
+      - 0.5
+    - - -5.0
+      - -1.0
+    HCD_damp3:
+    - - -0.5
+      - 0.5
+    - - -5.0
+      - -1.0
+    HCD_damp4:
+    - - -0.5
+      - 0.5
+    - - -5.0
+      - -1.0
+  n_HCD_damp1: 1
+  HCD_damp1_otype: exp_soft
+  n_HCD_damp2: 1
+  HCD_damp2_otype: exp_soft
+  n_HCD_damp3: 1
+  HCD_damp3_otype: exp_soft
+  n_HCD_damp4: 1
+  HCD_damp4_otype: exp_soft
+  fiducial_values:
+    HCD_damp1: -1.265
+    HCD_damp2: -3.0
+    HCD_damp3: -3.0
+    HCD_damp4: -3.0
+file_ic: null
+out_folder: ./DR1hires_A_mpg7a/hcd/soft_log_1node

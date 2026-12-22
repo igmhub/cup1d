@@ -95,7 +95,8 @@ def validate_jax_baseline(args) -> None:
 
     # DESI DR1 alone (DESI_only variation) shares the DESI grids and covariance block
     # lace_mpg (LaCE GP, cup1d.numerics.lace_gp) instead of the ForestFlow projection
-    allowed = {"data_label": (expected["data_label"], ["DESIY1_QMLE3"]),
+    allowed = {"data_label": (expected["data_label"], ["DESIY1_QMLE3"], ["Karacayli2022"]),
+               "syst_data_labels": (["DESIY1_QMLE3"], []),
                # arinyo_direct: the Arinyo histories instead of the GP, no training hull
                # forest_mpg7: the seven-input GP (+ filtering scale, cup1d.numerics.filtering)
                "emulator_label": ("forest_mpg_gp", "forest_mpg7", "forest_mpg7a", "forest_mpg7b", "lace_mpg",
@@ -137,11 +138,14 @@ def validate_jax_baseline(args) -> None:
     for name in ("HCD_damp1", "HCD_damp2", "HCD_damp3", "HCD_damp4",
                  "f_Lya_SiIII", "f_Lya_SiII", "f_SiIIa_SiIIb"):
         # square (A = s^2) or exp (log amplitudes, the DR1 paper): both in the prepared model
-        if contamination.get(f"{name}_otype") not in ("square", "exp", "exp_soft"):
-            mismatches.append(f"fid_cont.{name}_otype must be 'square', 'exp' or 'exp_soft'")
+        if contamination.get(f"{name}_otype") not in ("const", "square", "exp", "exp_soft"):
+            mismatches.append(f"fid_cont.{name}_otype must be 'const', 'square', 'exp' or 'exp_soft'")
     systematics = getattr(args, "fid_syst", {})
-    if systematics.get("R_form") not in ("exponential", "linear") or systematics.get("n_R_coeff") != 11:
-        mismatches.append("fid_syst must use exponential or linear resolution with 11 nodes")
+    no_resolution = not current("syst_data_labels") and not marg
+    if systematics.get("R_form") not in ("exponential", "linear") or (
+        systematics.get("n_R_coeff") != (0 if no_resolution else 11)
+    ):
+        mismatches.append("fid_syst needs 11 resolution nodes, or zero when resolution is disabled")
     if marg and systematics.get("R_form") != "linear":
         mismatches.append("analytic_marg of R_coeff needs fid_syst.R_form: linear")
     if mismatches:

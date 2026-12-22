@@ -1,0 +1,4 @@
+base_config: ../../DR1hires_A_mpg7a.yaml
+exclude_redshifts:
+- 2.4
+out_folder: ./DR1hires_A_mpg7a/data_validation/drop_z_2p4

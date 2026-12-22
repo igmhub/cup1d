@@ -266,6 +266,28 @@ class BaseDataP1D(object):
             if self.blinding is not None:
                 self.apply_blinding = True
 
+    def exclude_redshifts(self, redshifts):
+        """Select data rows and their full covariance submatrix in place."""
+        excluded = np.atleast_1d(redshifts)
+        def select(z):
+            return ~np.any(np.isclose(np.asarray(z)[:, None], excluded, rtol=0, atol=1e-6), axis=1)
+        keep = select(self.z)
+        if not np.any(keep):
+            raise ValueError("Redshift exclusion removed every measurement")
+        self.z = self.z[keep]
+        for name in ("k_ikms", "P1D_kms", "cov_P1D_kms", "P1Dsmooth_kms",
+                     "cov_stat_P1D_kms", "k_ikms_min", "k_ikms_max"):
+            rows = getattr(self, name)
+            if rows is not None:
+                setattr(self, name, [row for row, retain in zip(rows, keep) if retain])
+        self.full_k_ikms = np.concatenate(self.k_ikms)
+        if self.full_zs is not None:
+            rows = select(self.full_zs)
+            self.full_zs = self.full_zs[rows]
+            self.full_P1D_kms = self.full_P1D_kms[rows]
+            self.full_cov_P1D_kms = self.full_cov_P1D_kms[np.ix_(rows, rows)]
+            self.full_cov_stat_P1D_kms = self.full_cov_stat_P1D_kms[np.ix_(rows, rows)]
+
     def get_P1D_iz(self, iz):
         """Return the P1D vector at one redshift bin.
 

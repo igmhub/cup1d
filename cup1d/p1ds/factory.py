@@ -169,6 +169,11 @@ def average_snapshots(simulations, fprint=print):
         for r in group[1:]:
             if not np.allclose(r["k_iMpc"], rec["k_iMpc"]):
                 raise ValueError("mock_average_sims: snapshots on different k grids")
+            cp_a, cp_b = rec.get("cosmo_params", {}), r.get("cosmo_params", {})
+            fields = ("H0", "ombh2", "omch2", "As", "ns", "nrun", "mnu", "omk", "w")
+            for field in fields:
+                if field in cp_a and field in cp_b and not np.isclose(cp_a[field], cp_b[field], rtol=1e-5, atol=0):
+                    raise ValueError(f"mock_average_sims: inconsistent cosmology ({field})")
         new = dict(rec)
         with np.errstate(divide="ignore", invalid="ignore"):
             logp = np.mean([np.log(r["P1D_Mpc"]) for r in group], axis=0)

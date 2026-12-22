@@ -9,6 +9,7 @@ data_label:
 data_bias: 1.0
 # Minimum redshift included in the analysis.
 z_min: 2.2
+exclude_redshifts: []
 # Maximum redshift included in the analysis.
 z_max: 4.2
 # Redshift-bin width used to construct regular grids.
@@ -245,6 +246,7 @@ fid_arinyo:
   # over z_min-z_max otherwise) widened by this factor about its centre
   # (data/arinyo/training_arinyo.json).
   prior_width_factor: 2.0
+  use_training_priors: false
   # Explicit flat priors per coefficient, in the sampled space (ln|c| for otype
   # exp), replacing the training-derived ones (pivot: [[min, max] higher orders,
   # [min, max] constant]; nodes: [[min, max]]). Default: very wide, not tied to
@@ -302,6 +304,7 @@ fid_cont:
   metal_z_0: 3.0
   # Metal-contamination model: McDonald (CM2026 templates), SiVid or Kaiser.
   metal_model_type: McDonald
+  si2_si2_multiplicative: false
   # Kaiser model: line pairs with a larger velocity offset (km/s) are left
   # out (every Lya and silicon pair is below 26000 km/s).
   kaiser_dv_max_kms: 26000.0
@@ -688,6 +691,8 @@ analytic_marg: {}
 cov_syst_type: red
 # Emulator covariance representation: full, diagonal, or block.
 emu_cov_type: full
+# Interpolate emulator residuals in k and apply the measurement bin weights.
+emu_cov_bin_average: false
 # Use the leave-one-out covariance of another emulator (label); null: the emulator's own.
 emu_cov_label: null
 # Numerical representation used for the likelihood covariance quadratic form.
@@ -699,6 +704,9 @@ covariance_method: inverse
 # their cross-covariance is kept (one joint chi2). Null: none.
 extra_cov_file: null
 # Redshift-dependent covariance rescaling factors.
+# When set, factors are keyed by exact data label. Omitted factors and
+# datasets use unity. Null preserves the legacy global cov_factor behavior.
+cov_factor_by_dataset: null
 cov_factor:
   # Multiplicative factors for statistical errors.
   val_stat: 1.05

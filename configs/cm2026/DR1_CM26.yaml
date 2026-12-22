@@ -1,0 +1,3 @@
+# Published model settings through the current CM26 implementation.
+base_config: cm2026_base.yaml
+emulator_label: lace_mpg

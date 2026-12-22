@@ -112,6 +112,14 @@ def read_from_file(kmax_kms, kmin_kms=None, smooth_settings=None):
         settings=smooth_settings,
     )
 
+    # Four linear bins followed by bins of width 0.1 dex (Karaçaylı+22).
+    edges = np.r_[0.0022 * np.arange(4), 0.0088 * 10**(0.1 * np.arange(18))]
+    centers = (edges[:-1] + edges[1:]) / 2
+    bins = np.argmin(np.abs(k_ikms_raw[:, None] - centers), axis=1)
+    if not np.allclose(k_ikms_raw, centers[bins], rtol=5e-6, atol=1e-8):
+        raise ValueError("Unexpected Karaçaylı 2022 bin centers")
+    k_min_raw, k_max_raw = edges[bins], edges[bins + 1]
+
     zs = []
     k_ikms = []
     k_ikms_min = []
@@ -133,10 +141,8 @@ def read_from_file(kmax_kms, kmin_kms=None, smooth_settings=None):
         slice_cov = np.ix_(mask, mask)
 
         k_ikms.append(np.array(k_ikms_raw[mask]))
-        dk_ikms = 0.5 * (k_ikms[-1][1:] - k_ikms[-1][:-1])
-        dk_ikms = np.append(dk_ikms, dk_ikms[-1])
-        k_ikms_min.append(k_ikms[-1] - dk_ikms)
-        k_ikms_max.append(k_ikms[-1] + dk_ikms)
+        k_ikms_min.append(k_min_raw[mask])
+        k_ikms_max.append(k_max_raw[mask])
 
         _pk = np.array(P1D_kms_raw[mask])
         _cov = np.array(cov_raw[slice_cov])
@@ -157,12 +163,6 @@ def read_from_file(kmax_kms, kmin_kms=None, smooth_settings=None):
     # the whole measurement, for synthetic data on this layout. The conservative
     # covariance has no statistical/systematic split nor noise power: all of it is
     # treated as statistical with zero noise power (scales with the P1D).
-    k_min_raw, k_max_raw = np.empty_like(k_ikms_raw), np.empty_like(k_ikms_raw)
-    for z in z_unique:
-        rows = np.flatnonzero(zs_raw == z)
-        k = k_ikms_raw[rows]
-        dk = np.append(0.5 * (k[1:] - k[:-1]), 0.5 * (k[-1] - k[-2]))
-        k_min_raw[rows], k_max_raw[rows] = k - dk, k + dk
     zero = np.zeros_like(cov_raw)
     raw_layout = dict(
         z=np.asarray(zs_raw, dtype=float), k=np.asarray(k_ikms_raw, dtype=float),

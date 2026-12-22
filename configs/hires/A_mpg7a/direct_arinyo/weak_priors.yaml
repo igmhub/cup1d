@@ -1,0 +1,19 @@
+base_config: ../../DR1hires_A_mpg7a.yaml
+emulator_label: arinyo_direct
+use_hull: false
+file_ic: null
+fid_igm:
+  label_mF: Turner24
+igm_params:
+- tau_eff
+- sigT_kms
+- gamma
+- kF_kms
+cosmo_priors:
+  As:
+  - 2.0e-10
+  - 1.0e-08
+  ns:
+  - 0.5
+  - 1.5
+out_folder: ./DR1hires_A_mpg7a/direct_arinyo/weak_priors

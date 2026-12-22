@@ -1,0 +1,16 @@
+base_config: ../../DR1hires_A_mpg7a.yaml
+z_max: 3.0
+out_folder: ./DR1hires_A_mpg7a/data_validation/low_z
+fid_syst:
+  R_coeff_znodes:
+  - 2.2
+  - 2.4
+  - 2.6
+  - 2.8
+  - 3.0
+  - 3.2
+  - 3.4
+  - 3.6
+  - 3.8
+  - 4.0
+  - 4.2

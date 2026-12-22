@@ -54,14 +54,16 @@ def _history_ratio(z_sim, values_sim, z_fid, values_fid):
 def _add_filtering_histories(igm_hist):
     """Add ``kF_filt_Mpc`` and ``kF_filt_kms`` to the MPG IGM histories (in place).
 
-    Values: ForestFlow ``data/mpg_filtering_histories.npy`` (each simulation's own z_rei, the forest_mpg7a
+    Values: LaCE ``mpg_thermal_histories.csv`` (each simulation's own z_rei, the forest_mpg7a
     training inputs), matched by simulation (every tau rescaling of a simulation shares them); km/s from the
     entry's own ``kF_kms / kF_Mpc``.
     """
-    import forestflow
+    from importlib.resources import files
 
-    path = os.path.join(os.path.dirname(forestflow.__path__[0]), "data", "mpg_filtering_histories.npy")
-    filt = np.load(path, allow_pickle=True).item()
+    path = files("lace.archive").joinpath("mpg_thermal_histories.csv")
+    with path.open() as stream:
+        table = np.genfromtxt(stream, delimiter=",", names=True, dtype=None, encoding="utf-8")
+    filt = {sim: table[table["simulation"] == sim] for sim in np.unique(table["simulation"])}
     for key, entry in igm_hist.items():
         sim = key if key in filt else "_".join(key.split("_")[:2])
         if sim not in filt or "kF_Mpc" not in entry:

@@ -117,7 +117,7 @@ class ArinyoHistories(CoefficientHistories):
             if family in self.list_coeffs and self.prop_coeffs[family + "_ztype"] != "pivot" \
                     and family + "_znodes" not in self.prop_coeffs:
                 raise ValueError(f"fid_arinyo: {family}_znodes missing for a free interpolated history")
-        explicit_priors = pars.get("flat_priors") or {}
+        explicit_priors = {} if pars.get("use_training_priors") else (pars.get("flat_priors") or {})
         explicit_fid = pars.get("fiducial_values") or {}
         self.flat_priors, self.fid_vals = {}, {}
         n_free = {name: len([p for p in free if split_string(p)[0] == name]) for name in self.list_coeffs}

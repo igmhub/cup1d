@@ -33,3 +33,21 @@ extreme simulations to see whether it extrapolates better than today.
 ## Known bugs
 
 See `docs/problems.md`.
+
+## DR1hires_A_mpg7a validation
+
+- [ ] Retrieve and archive the mpg7a weights, matching leave-one-out covariance,
+  and CMA-ES optimizer results from NERSC. Verify round-trip reconstruction.
+- [ ] Verify on the originating simulation system that the archived Puchwein
+  UVB table matches the file used for mpg_reio.
+- [ ] Run mpg7a forecast truth end to end and verify simulation IGM inputs.
+- [ ] Calibrate the P1D Arinyo discrepancy using additional independent seeds.
+  Run raw and seed-subtracted covariance variations with a zero-mean model
+  discrepancy. Revisit a mean correction only with more simulations.
+- [ ] Push the current accepted mpg7a IGM hull through the GP to calibrate a
+  joint prior for direct Arinyo. Compare with the available coefficient ranges.
+- [ ] Validate the CGAN average with the matching Nyx archive and run the
+  configuration manifest on NERSC after the forward checks.
+- [ ] Rebuild the exact historical CM26 data, weights, priors and numerical
+  implementation and isolate differences with the analysis ladder.
+- [ ] Run independent cosmological recovery and coverage tests on NERSC.

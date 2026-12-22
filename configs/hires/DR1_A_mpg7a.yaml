@@ -1,0 +1,3 @@
+base_config: DR1hires_A_mpg7a.yaml
+data_label: [DESIY1_QMLE3]
+out_folder: ./DR1_A_mpg7a

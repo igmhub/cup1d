@@ -132,15 +132,21 @@ class Args:
         # Set by _from_overrides, whose options are an already-resolved
         # configuration including derived keys; unknown keys were checked then.
         warn_unknown = not options.pop("_resolved", False)
+        frozen = options.pop("_frozen", False)
         options = rename_legacy_keys(options)
         # kind of run: general defaults plus the layers of that kind (forecast, mock)
         self.run_kind = run_kind(synthetic, options.get("data_label"))
         self.synthetic = self.run_kind != "data"
         defaults = make_cm2026_defaults(self.run_kind)
-        config = apply_overrides(
-            defaults, options, verbose=False, warn_unknown=warn_unknown
-        )
-        config = update_cm2026_derived(config, options)
+        if frozen:
+            # Backfill new top-level settings. Preserve saved nested mappings,
+            # including deliberately empty dictionaries.
+            config = {**defaults, **options}
+        else:
+            config = apply_overrides(
+                defaults, options, verbose=False, warn_unknown=warn_unknown
+            )
+            config = update_cm2026_derived(config, options)
         # complete settings before the runtime derivations below, for to_config
         self._resolved_config = deepcopy(config)
         config = restore_runtime_types(config)
@@ -612,7 +618,7 @@ def _merge_overrides(base, updates):
 
     merged = deepcopy(base)
     for name, value in updates.items():
-        if isinstance(value, dict) and isinstance(merged.get(name), dict):
+        if name not in ("analytic_marg", "cov_factor_by_dataset") and isinstance(value, dict) and isinstance(merged.get(name), dict):
             merged[name] = _merge_overrides(merged[name], value)
         else:
             merged[name] = value

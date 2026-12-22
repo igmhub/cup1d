@@ -60,6 +60,8 @@ def set_theory(
         cosmo_label = args.fid_cosmo_label
     elif fid_or_true == "true":
         pars_igm = args.true_igm
+        if as_emulator(emulator).label == "forest_mpg7a":
+            pars_igm = {**pars_igm, "kF_filt_kms": 1.0}
         pars_cont = args.true_cont
         pars_syst = args.true_syst
         cosmo_label = args.true_cosmo_label

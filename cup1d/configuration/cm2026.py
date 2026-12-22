@@ -29,7 +29,7 @@ _CONFIG_GROUPS = (
         (
             "data_label",
             "data_bias",
-            "z_min",
+            "exclude_redshifts", "z_min",
             "z_max",
             "zbin_width",
             "k_rebin_factor",
@@ -73,7 +73,7 @@ _CONFIG_GROUPS = (
     ("IGM model", ("igm_params", "fid_igm", "fid_arinyo")),
     ("Contamination model", ("fid_cont",)),
     ("Instrumental systematics", ("fid_syst", "syst_data_labels", "ic_correction")),
-    ("Covariance", ("smooth_p1d", "include_logdet", "analytic_marg", "cov_syst_type", "emu_cov_type", "emu_cov_label", "covariance_method", "extra_cov_file", "cov_factor")),
+    ("Covariance", ("smooth_p1d", "include_logdet", "analytic_marg", "cov_syst_type", "emu_cov_type", "emu_cov_bin_average", "emu_cov_label", "covariance_method", "extra_cov_file", "cov_factor", "cov_factor_by_dataset")),
     ("Priors", ("use_star_priors", "prior_Gauss_rms", "cont_log_amp_min", "Gauss_priors", "cosmo_prior_nsigma", "cosmo_prior_expansion", "nrun_prior_half_width", "cosmo_priors", "use_hull", "hull_margin", "hull_reject", "hull_extend")),
     (
         "Inference",

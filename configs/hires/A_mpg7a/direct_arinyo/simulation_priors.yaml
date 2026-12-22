@@ -1,0 +1,5 @@
+base_config: weak_priors.yaml
+fid_arinyo:
+  use_training_priors: true
+  prior_width_factor: 1.0
+out_folder: ./DR1hires_A_mpg7a/direct_arinyo/simulation_priors

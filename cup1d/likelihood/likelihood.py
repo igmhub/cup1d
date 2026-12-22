@@ -51,7 +51,7 @@ def emulator_covariance_path(emulator, label=None):
     return os.path.join(root, f"l1O_cov_{label}.npy")
 
 
-def emulator_interpolation_weights(z, k_iMpc, emu_z, emu_k_iMpc):
+def emulator_interpolation_weights(z, k_iMpc, emu_z, emu_k_iMpc, *, linear_k=False):
     """Weights mapping data points onto the emulator-covariance grid.
 
     Parameters
@@ -68,7 +68,8 @@ def emulator_interpolation_weights(z, k_iMpc, emu_z, emu_k_iMpc):
         Matrix ``W`` of shape ``(n_data, n_emu)``. Each data point is linearly
         interpolated in redshift between the two bracketing emulator
         redshifts (clamped at the ends), using the nearest emulator
-        wavenumber at each of them, so the projected relative covariance is
+        wavenumber at each of them by default (or linear interpolation
+        with ``linear_k=True``), so the projected relative covariance is
         ``W @ cov_zk @ W.T``, positive semidefinite by construction.
 
     Notes
@@ -100,8 +101,19 @@ def emulator_interpolation_weights(z, k_iMpc, emu_z, emu_k_iMpc):
             if weight == 0:
                 continue
             candidates = members[z_node]
-            nearest = candidates[np.argmin(np.abs(emu_k_iMpc[candidates] - k_point))]
-            weights[index, nearest] += weight
+            if not linear_k:
+                nearest = candidates[np.argmin(np.abs(emu_k_iMpc[candidates] - k_point))]
+                weights[index, nearest] += weight
+                continue
+            candidates = candidates[np.argsort(emu_k_iMpc[candidates])]
+            k = emu_k_iMpc[candidates]
+            hi = np.searchsorted(k, k_point)
+            if hi == 0 or hi == len(k):
+                weights[index, candidates[0 if hi == 0 else -1]] += weight
+            else:
+                f = (k_point - k[hi - 1]) / (k[hi] - k[hi - 1])
+                weights[index, candidates[hi - 1]] += weight * (1 - f)
+                weights[index, candidates[hi]] += weight * f
     return weights
 
 
@@ -480,7 +492,23 @@ class Likelihood(object):
         self._emu_cov_zk = None
 
         # Iterate over both datasets: main dataset (idata = 0) and additional dataset (idata = 1)
+        by_dataset = getattr(self.args, "cov_factor_by_dataset", None) if hasattr(self, "args") else None
+        if by_dataset is not None and set(by_dataset) - self.data.keys():
+            raise ValueError(f"Unknown covariance datasets: {set(by_dataset) - self.data.keys()}")
         for key in self.data:
+            cov_factor = self.cov_factor
+            if by_dataset is not None:
+                from cup1d.configuration.cm2026 import _expand_cov_factor
+
+                z = cov_factor["z"]
+                factors = by_dataset.get(key, {})
+                names = ("val_stat", "val_syst", "val_emu", "val_full")
+                if set(factors) - set(names):
+                    raise ValueError(f"Unknown covariance factors for {key}: {set(factors) - set(names)}")
+                cov_factor = {"z": z, **{
+                    name: _expand_cov_factor(factors.get(name, 1.0), len(z), f"{key}.{name}")
+                    for name in names
+                }}
             data = self.data[key]
             # initialize, to store the results for different redshifts
             icov_P1D_kms = []
@@ -503,18 +531,19 @@ class Likelihood(object):
 
             # Process each redshift bin
             emu_cov_blocks = []
+            emu_weights = []
             for ii in range(len(data.z)):
                 # Copy the covariance matrix for the current redshift bin
                 cov_stat = data.cov_stat_P1D_kms[ii].copy()
                 cov_syst = data.cov_P1D_kms[ii] - cov_stat
 
                 # inflate errors
-                ind = np.argmin(np.abs(self.cov_factor["z"] - data.z[ii]))
+                ind = np.argmin(np.abs(cov_factor["z"] - data.z[ii]))
                 # inflate errors stat
-                cov_stat *= self.cov_factor["val_stat"][ind] ** 2
+                cov_stat *= cov_factor["val_stat"][ind] ** 2
                 # inflate errors syst
-                cov_syst *= self.cov_factor["val_syst"][ind] ** 2
-                emu_cov_factor = self.cov_factor["val_emu"][ind] ** 2
+                cov_syst *= cov_factor["val_syst"][ind] ** 2
+                emu_cov_factor = cov_factor["val_emu"][ind] ** 2
 
                 # Full covariance after inflating errors
                 cov = cov_stat + cov_syst
@@ -528,12 +557,19 @@ class Likelihood(object):
                 # relative emulator covariance interpolated in z to this
                 # redshift, rescaled by the smooth P1D since it stores the
                 # relative error
-                weights = emulator_interpolation_weights(
-                    np.full(k_iMpc.shape[0], data.z[ii]),
-                    k_iMpc,
-                    emu_cov["zz_zk"],
-                    emu_cov["k_iMpc_zk"],
-                )
+                if getattr(getattr(self, "args", None), "emu_cov_bin_average", False):
+                    fine = self.Rebin_data.k_ikms[key][ii] * dkms_diMpc
+                    fine_weights = emulator_interpolation_weights(
+                        np.full(fine.size, data.z[ii]), fine, emu_cov["zz_zk"],
+                        emu_cov["k_iMpc_zk"], linear_k=True,
+                    )
+                    weights = self.Rebin_data._weights(key)[ii] @ fine_weights
+                else:
+                    weights = emulator_interpolation_weights(
+                        np.full(k_iMpc.shape[0], data.z[ii]), k_iMpc,
+                        emu_cov["zz_zk"], emu_cov["k_iMpc_zk"],
+                    )
+                emu_weights.append(weights)
                 rel_emu_cov = weights @ emu_cov["cov_zk"] @ weights.T
                 add_emu_cov_kms = (
                     rel_emu_cov
@@ -547,8 +583,8 @@ class Likelihood(object):
                 emu_cov_blocks.append(add_emu_cov_kms)
 
                 # inflate errors full
-                ind = np.argmin(np.abs(self.cov_factor["z"] - data.z[ii]))
-                cov *= self.cov_factor["val_full"][ind] ** 2
+                ind = np.argmin(np.abs(cov_factor["z"] - data.z[ii]))
+                cov *= cov_factor["val_full"][ind] ** 2
 
                 # Factor once. Cholesky is used directly by the likelihood when
                 # requested; keep the inverse for established diagnostic APIs.
@@ -575,14 +611,14 @@ class Likelihood(object):
                 # inflation factor of each point: the cov_factor redshift closest to it
                 infl_index = np.argmin(
                     np.abs(
-                        np.asarray(self.cov_factor["z"])[None, :]
+                        np.asarray(cov_factor["z"])[None, :]
                         - np.asarray(data.full_zs)[:, None]
                     ),
                     axis=1,
                 )
-                fact = np.asarray(self.cov_factor["val_stat"])[infl_index]
+                fact = np.asarray(cov_factor["val_stat"])[infl_index]
                 cov_stat *= np.outer(fact, fact)
-                fact = np.asarray(self.cov_factor["val_syst"])[infl_index]
+                fact = np.asarray(cov_factor["val_syst"])[infl_index]
                 cov_syst *= np.outer(fact, fact)
                 cov = cov_stat + cov_syst
                 # diagonal emu, already inflated
@@ -616,30 +652,16 @@ class Likelihood(object):
                             "Per-redshift smooth P1D does not align with the full "
                             "data vector; cannot build the full emulator covariance"
                         )
-                    dkms_diMpc = {
-                        z: fiducial_conversion(z) for z in np.unique(data.full_zs)
-                    }
-                    full_k_iMpc = np.asarray(
-                        [
-                            k_ikms * dkms_diMpc[z]
-                            for k_ikms, z in zip(data.full_k_ikms, data.full_zs)
-                        ]
-                    )
-                    weights = emulator_interpolation_weights(
-                        data.full_zs,
-                        full_k_iMpc,
-                        emu_cov["zz_zk"],
-                        emu_cov["k_iMpc_zk"],
-                    )
+                    weights = np.vstack(emu_weights)
                     infl_index = np.argmin(
                         np.abs(
-                            np.asarray(self.cov_factor["z"])[None, :]
+                            np.asarray(cov_factor["z"])[None, :]
                             - np.asarray(data.full_zs)[:, None]
                         ),
                         axis=1,
                     )
                     scale = (
-                        full_pksmooth * self.cov_factor["val_emu"][infl_index]
+                        full_pksmooth * cov_factor["val_emu"][infl_index]
                     )
                     full_emu_cov = (
                         weights @ emu_cov["cov_zk"] @ weights.T
@@ -650,7 +672,7 @@ class Likelihood(object):
                     cov += full_emu_cov
 
                 # inflate errors full
-                fact = np.asarray(self.cov_factor["val_full"])[infl_index]
+                fact = np.asarray(cov_factor["val_full"])[infl_index]
                 cov = cov * np.outer(fact, fact)
 
                 try:
@@ -664,7 +686,7 @@ class Likelihood(object):
                 self.emu_full_cov_P1D_kms[key] = full_emu_cov
                 if key in self._emu_full_projection:
                     fact_full = np.asarray([
-                        self.cov_factor["val_full"][np.argmin(np.abs(self.cov_factor["z"] - z))]
+                        cov_factor["val_full"][np.argmin(np.abs(cov_factor["z"] - z))]
                         for z in data.full_zs])
                     self._emu_full_projection[key].append(fact_full)
 

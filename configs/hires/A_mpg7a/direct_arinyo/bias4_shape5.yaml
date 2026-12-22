@@ -1,0 +1,11 @@
+base_config: simulation_priors.yaml
+fid_arinyo:
+  n_bias: 4
+  n_bias_eta: 4
+  n_q1: 5
+  n_q2: 5
+  n_kvav: 5
+  n_av: 5
+  n_bv: 5
+  n_kp: 5
+out_folder: ./DR1hires_A_mpg7a/direct_arinyo/bias4_shape5

@@ -1,0 +1,55 @@
+base_config: ../../DR1hires_A_mpg7a.yaml
+fid_cont:
+  flat_priors:
+    HCD_damp1: &id001
+    - - -0.5
+      - 0.5
+    - - 0.0
+      - 0.8883605349246093
+    HCD_damp2: &id002
+    - - -0.5
+      - 0.5
+    - - 0.0
+      - 0.36114149417235686
+    HCD_damp3: &id003
+    - - -0.5
+      - 0.5
+    - - 0.0
+      - 0.36114149417235686
+    HCD_damp4: &id004
+    - - -0.5
+      - 0.5
+    - - 0.0
+      - 0.36114149417235686
+  n_HCD_damp1: 2
+  HCD_damp1_otype: const
+  n_HCD_damp2: 2
+  HCD_damp2_otype: const
+  n_HCD_damp3: 2
+  HCD_damp3_otype: const
+  n_HCD_damp4: 2
+  HCD_damp4_otype: const
+  fiducial_values:
+    HCD_damp1: 0.44418026746230466
+    HCD_damp2: 0.18057074708617843
+    HCD_damp3: 0.18057074708617843
+    HCD_damp4: 0.18057074708617843
+  const_otype_defaults:
+    HCD_damp1:
+      prior: *id001
+      fiducial: 0.44418026746230466
+      fixed: 0.0
+    HCD_damp2:
+      prior: *id002
+      fiducial: 0.18057074708617843
+      fixed: 0.0
+    HCD_damp3:
+      prior: *id003
+      fiducial: 0.18057074708617843
+      fixed: 0.0
+    HCD_damp4:
+      prior: *id004
+      fiducial: 0.18057074708617843
+      fixed: 0.0
+file_ic: null
+out_folder: ./DR1hires_A_mpg7a/hcd/linear_2node

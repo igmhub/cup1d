@@ -188,6 +188,7 @@ class PreparedObservation:
     # analytic marginalization of R_coeff (YAML analytic_marg, R_form: linear): the resolution history of the
     # marginalized coefficients at z_fine, (n_marg, n_fine), so R(z_i) = sum_j a_j marg_weights[j, i]; None otherwise
     marg_weights: object = None
+    si2_si2_multiplicative: bool = False
 
 
 def prepare_observation(like, backend: Backend):
@@ -280,6 +281,7 @@ def prepare_observation(like, backend: Backend):
         (si_add.switches(), dict(si_add.rat), dict(si_add.dv)),
         (tuple(rogers.a_0), tuple(rogers.a_1), tuple(rogers.b_0), tuple(rogers.b_1), float(rogers.z_0)),
         _ic_correction(cont, z_fine, k_fine, backend), marg_weights,
+        cont.si2_si2_multiplicative,
     )
 
 
@@ -340,7 +342,11 @@ def build_observation_evaluator(prepared: PreparedObservation, backend: Backend)
         for iz, z in enumerate(prepared.z_fine):
             k = prepared.k_fine[iz][None, :]
             mult.append(si_mult_row(metal, iz, mF, k, mult_off, mult_rat, mult_dv, xp=xp))
-            add.append(si_add_row(metal, iz, k, add_off, add_rat, add_dv, xp=xp))
+            pair = si_add_row(metal, iz, k, add_off, add_rat, add_dv, xp=xp)
+            if prepared.si2_si2_multiplicative:
+                mult[-1] = mult[-1] * (1 + pair)
+                pair = xp.zeros_like(pair)
+            add.append(pair)
             hcd_rows.append(hcd_rogers_row(hcd, iz, z, k, a_0, a_1, b_0, b_1, z_0, xp=xp))
         return {"cont_mul_metals": mult, "cont_add_metals": add, "cont_HCD": hcd_rows}
 

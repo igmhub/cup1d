@@ -2886,6 +2886,7 @@ class Fitter(object):
             raise ValueError("No fitted result is available to save")
         result = {
             "mle_cube": np.asarray(self.mle_cube).copy(),
+            "mle_physical": self.parameters_from_sampling_point(self.mle_cube),
             "mle_chi2": float(self.mle_chi2),
         }
         for name in self._PERSISTED_FIT_ATTRIBUTES:
@@ -2924,6 +2925,8 @@ class Fitter(object):
             "parameter_otypes": parameter_otypes(
                 self.like.args, self.like.free_param_names
             ),
+            "gaussian_prior_widths": copy.deepcopy(self.like.Gauss_priors),
+            "gaussian_prior_centers": copy.deepcopy(self.like.Gauss_priors_mean),
             "n_data": int(
                 sum(
                     len(data.full_P1D_kms)

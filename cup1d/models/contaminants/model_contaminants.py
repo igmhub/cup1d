@@ -80,6 +80,9 @@ class Contaminants(object):
         hcd_z_0 = pars_cont.get("hcd_z_0", DEFAULT_PIVOT_Z)
 
         # metal models that add to the P1D (the others multiply it)
+        self.si2_si2_multiplicative = bool(pars_cont.get('si2_si2_multiplicative', False))
+        if self.si2_si2_multiplicative and pars_cont.get('metal_model_type') != 'McDonald':
+            raise ValueError('The multiplicative Si II pair requires the McDonald model')
         self.metal_add = ["Si_add"]
 
         # setup metal models
@@ -204,7 +207,9 @@ class Contaminants(object):
             correction = model.get_contamination(
                 z, k_ikms, mF, like_params=like_params, remove=remove, **extra)
             for iz in range(len(z)):
-                if name in self.metal_add:
+                if name == 'Si_add' and self.si2_si2_multiplicative:
+                    mult[iz] *= 1 + correction[iz]
+                elif name in self.metal_add:
                     add[iz] = add[iz] + correction[iz]
                 else:
                     mult[iz] = mult[iz] * correction[iz]

@@ -7,7 +7,9 @@ from cup1d import Analysis, Args
 
 pytestmark = pytest.mark.external_model
 
-BASELINE_CHI2 = 802.6034802248378  # DR1+hires initial point, NumPy (baseline of 2026-12-18: one HCD node, exp_soft HCD, log metals, one s_Lya_SiII node)
+# Independently reconstructed Karaçaylı+22 bin edges shift the reference
+# from 802.6034802248378 at the same initial conditions.
+BASELINE_CHI2 = 803.2593289158941
 
 
 def test_jax_chi2_equals_numpy_baseline(tmp_path):

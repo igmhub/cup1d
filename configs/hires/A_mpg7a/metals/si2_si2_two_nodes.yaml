@@ -1,0 +1,5 @@
+base_config: ../../DR1hires_A_mpg7a.yaml
+fid_cont:
+  n_f_SiIIa_SiIIb: 2
+  n_s_SiIIa_SiIIb: 2
+out_folder: ./DR1hires_A_mpg7a/metals/si2_si2_two_nodes

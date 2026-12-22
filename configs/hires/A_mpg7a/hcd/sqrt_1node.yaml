@@ -1,0 +1,71 @@
+base_config: ../../DR1hires_A_mpg7a.yaml
+fid_cont:
+  flat_priors:
+    HCD_damp1:
+    - - -0.5
+      - 0.5
+    - - 0.0
+      - 0.9425287979285351
+    HCD_damp2:
+    - - -0.5
+      - 0.5
+    - - 0.0
+      - 0.6009504922806511
+    HCD_damp3:
+    - - -0.5
+      - 0.5
+    - - 0.0
+      - 0.6009504922806511
+    HCD_damp4:
+    - - -0.5
+      - 0.5
+    - - 0.0
+      - 0.6009504922806511
+  n_HCD_damp1: 1
+  HCD_damp1_otype: square
+  n_HCD_damp2: 1
+  HCD_damp2_otype: square
+  n_HCD_damp3: 1
+  HCD_damp3_otype: square
+  n_HCD_damp4: 1
+  HCD_damp4_otype: square
+  fiducial_values:
+    HCD_damp1: 0.47126439896426753
+    HCD_damp2: 0.30047524614032556
+    HCD_damp3: 0.30047524614032556
+    HCD_damp4: 0.30047524614032556
+  const_otype_defaults:
+    HCD_damp1:
+      prior:
+      - - -0.25
+        - 0.25
+      - - 0.0
+        - 0.8883605349246093
+      fiducial: 0.22209013373115233
+      fixed: 0.0
+    HCD_damp2:
+      prior:
+      - - -0.25
+        - 0.25
+      - - 0.0
+        - 0.3611414941723569
+      fiducial: 0.09028537354308923
+      fixed: 0.0
+    HCD_damp3:
+      prior:
+      - - -0.25
+        - 0.25
+      - - 0.0
+        - 0.3611414941723569
+      fiducial: 0.09028537354308923
+      fixed: 0.0
+    HCD_damp4:
+      prior:
+      - - -0.25
+        - 0.25
+      - - 0.0
+        - 0.3611414941723569
+      fiducial: 0.09028537354308923
+      fixed: 0.0
+file_ic: null
+out_folder: ./DR1hires_A_mpg7a/hcd/sqrt_1node
