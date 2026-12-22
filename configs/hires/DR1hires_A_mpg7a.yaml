@@ -1,0 +1,33 @@
+base_config: hires_forestflow.yaml
+emulator_label: forest_mpg7a
+numerical_backend: jax
+igm_params: [tau_eff, sigT_kms, gamma, kF_kms, kF_filt_kms]
+fid_igm:
+  n_tau_eff: 4
+  n_sigT_kms: 4
+  n_gamma: 4
+  n_kF_kms: 4
+  n_kF_filt_kms: 4
+fid_cont:
+  n_f_Lya_SiIII: 1
+  n_s_Lya_SiIII: 1
+  n_f_Lya_SiII: 1
+  n_s_Lya_SiII: 1
+  n_f_SiIIa_SiIIb: 1
+  n_s_SiIIa_SiIIb: 1
+  n_f_SiIIa_SiIII: 1
+  n_f_SiIIb_SiIII: 1
+  n_HCD_damp1: 1
+  n_HCD_damp2: 1
+  n_HCD_damp3: 1
+  n_HCD_damp4: 1
+# The Gaussian prior and linear resolution response match the documented JAX marginalization study.
+fid_syst:
+  n_R_coeff: 11
+  R_form: linear
+analytic_marg: {R_coeff: 0.1}
+syst_data_labels: [DESIY1_QMLE3]
+emu_cov_bin_average: true
+cov_factor_by_dataset:
+  DESIY1_QMLE3: {val_stat: 1.05}
+out_folder: ./DR1hires_A_mpg7a
