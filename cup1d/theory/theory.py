@@ -6,6 +6,7 @@ from lace.cosmo.parameters import COSMOLOGY_PARAMETERS, THETA_PARAMETERS
 from lace.cosmo import cosmology
 from lace.cosmo import rescale_cosmology
 
+from cup1d.theory.cosmology import set_cosmo
 from cup1d.theory.resolution_correction import resolution_factor
 from cup1d.likelihood.parameter import make_parameter
 from cup1d.emulator.hull import TrainingDomain
@@ -154,7 +155,7 @@ class Theory:
         zs : array_like
             Requested redshifts; ``z_star`` is added automatically.
         cosmo_label : str, optional
-            LaCE cosmology label.
+            LaCE cosmology label, or a PRIYA simulation (``priya_0``, ``priya_1``, ``priya_2``).
         cosmo_params_dict : mapping, optional
             Explicit cosmological parameters, overriding a label as defined by
             :class:`lace.cosmo.cosmology.Cosmology`. Without a label or
@@ -166,6 +167,9 @@ class Theory:
         if cosmo_label is None and cosmo_params_dict is None and getattr(self, "fid_cosmo", None):
             # new redshifts, same cosmology (e.g. a mock keeps its own truth)
             cosmo = self.fid_cosmo["cosmo"]
+        elif cosmo_params_dict is None and str(cosmo_label).startswith("priya_"):
+            # simulations defined in cup1d rather than in LaCE
+            cosmo = set_cosmo(cosmo_label)
         else:
             cosmo = cosmology.Cosmology(
                 cosmo_label=cosmo_label, cosmo_params_dict=cosmo_params_dict

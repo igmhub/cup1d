@@ -21,7 +21,7 @@ def set_cosmo(
     Parameters
     ----------
     cosmo_label : str, default: "mpg_central"
-        Simulation (``mpg_*``, ``nyx_*``, ``accel2``, ``sherwood``), Planck,
+        Simulation (``mpg_*``, ``nyx_*``, ``priya_*``, ``accel2``, ``sherwood``), Planck,
         DESI, or reference-cosmology label.
     return_all : bool, default: False
         For MPG and Nyx catalogue labels, return the complete stored catalogue
@@ -42,6 +42,11 @@ def set_cosmo(
     """
     if cosmo_label in COSMOLOGY_LABELS or cosmo_label in DEPRECATED_LABELS:
         cosmo = Cosmology(cosmo_label=cosmo_label)
+    elif cosmo_label.startswith("priya_"):
+        # PRIYA simulations live in cup1d (data/priya), not in a LaCE archive
+        from cup1d.p1ds.synthetic.data_priya import priya_cosmo_params
+
+        cosmo = Cosmology(cosmo_params_dict=priya_cosmo_params(cosmo_label))
     else:
         cosmo = Cosmology(
             cosmo_params_dict=get_cosmo_params_dict_from_label(

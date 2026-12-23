@@ -1,0 +1,23 @@
+# DR1 + high-resolution simulation mock: recover the true cosmology from the
+# high-resolution PRIYA simulation priya_2 (data/priya/README.md; 3072^3, 120 Mpc/h).
+# Two noiseless mocks of the simulation P1D, on the grids, bin edges and covariance of
+# DESI DR1 QMLE3 and of Karacayli et al. (2022), as configs/mocks/accel2. Bins beyond the
+# simulation (z = 2.2-4.6, k < 5.34 h/Mpc, 0.04-0.06 s/km) are dropped.
+data_label:
+  - priya_2@DESIY1_QMLE3
+  - priya_2@Karacayli2022
+kmax_ikms: 0.07
+emulator_label: forest_mpg_gp
+# Resolution corrections for the DESI mock only (the truth has none).
+syst_data_labels:
+  - priya_2@DESIY1_QMLE3
+true_cosmo_label: priya_2
+# IGM truth: the true_igm labels (default mpg_central) only feed data.truth["igm"] and
+# like.truth, which are NOT this simulation's IGM. Its mF, T0 and sigT_Mpc are in
+# analysis.data[<label>].testing_data; gamma and kF are not published.
+# No smoothing: the LaCE fit misses the large scales of PRIYA by 3-5% (k = 0.06-0.4 / Mpc),
+# against 1-2% for the MPG mocks, while the simulated P1D scatters by only 0.5%.
+apply_smoothing: false
+# Start from the model defaults, rather than DR1-derived initial conditions.
+file_ic: null
+out_folder: ./mock_priya_2/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg_gp
