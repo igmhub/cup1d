@@ -7,6 +7,7 @@ from cup1d.p1ds.synthetic import (
     data_gadget,
     data_nyx,
     data_accel2,
+    data_priya,
 )
 
 from cup1d.p1ds.synthetic import forecast
@@ -305,12 +306,12 @@ def is_synthetic_data_label(data_label):
     Returns
     -------
     bool
-        True for simulation, forecast, ACCEL2, and Sherwood labels that
+        True for simulation, forecast, PRIYA, ACCEL2, and Sherwood labels that
         require a theory prediction.
     """
 
     sim = split_mock_label(data_label)[0]
-    return sim.startswith(("mpg", "nyx", "forecast")) or sim in {"accel2", "sherwood"}
+    return sim.startswith(("mpg", "nyx", "priya", "forecast")) or sim in {"accel2", "sherwood"}
 
 
 class _NoResolution:
@@ -379,21 +380,25 @@ def set_p1d(args, data_label, archive=None, theory=None):
             theory.model_syst = _NoResolution()
 
     sim_label, mock_reference = split_mock_label(data_label)
-    if sim_label.startswith(("mpg", "nyx")) or sim_label in ("accel2", "sherwood"):
+    if sim_label.startswith(("mpg", "nyx", "priya")) or sim_label in ("accel2", "sherwood"):
         if theory is None:
             raise ValueError("Must provide theory to set P1D from simulation")
 
         # set P1D from simulation
 
         ## check if we need to load another archive
-        if archive is not None and sim_label in archive.list_sim:
+        is_priya = sim_label.startswith("priya")
+        if is_priya:
+            # P1D files in data/priya, no LaCE archive
+            archive_mock = None
+        elif archive is not None and sim_label in archive.list_sim:
             archive_mock = archive
         else:
             # MPG: Cabayol23_fixp3d post-processing; Nyx, ACCEL2 and Sherwood: the
             # LaCE Nyx archive NYX_MOCK_VERSION
             archive_mock = _mock_archive("mpg" if sim_label.startswith("mpg") else "nyx")
 
-        if sim_label not in archive_mock.list_sim:
+        if not is_priya and sim_label not in archive_mock.list_sim:
             raise ValueError(
                 sim_label + " not available in archive ",
                 archive_mock.list_sim,
@@ -401,7 +406,10 @@ def set_p1d(args, data_label, archive=None, theory=None):
 
         # get P1Ds from archive (copies: smoothing modifies them in place and
         # the archive is cached across data sets)
-        p1d_ideal = copy.deepcopy(archive_mock.get_testing_data(sim_label))
+        if is_priya:
+            p1d_ideal = data_priya.load_data(sim_label)
+        else:
+            p1d_ideal = copy.deepcopy(archive_mock.get_testing_data(sim_label))
         if len(p1d_ideal) == 0:
             raise ValueError("Could not set P1D data for", sim_label)
         replace_z = getattr(args, "mock_replace_z", None)
@@ -411,6 +419,8 @@ def set_p1d(args, data_label, archive=None, theory=None):
         if p1d_file:
             p1d_ideal = override_snapshots(p1d_ideal, p1d_file)
         average = getattr(args, "mock_average_sims", None)
+        if average and is_priya:
+            raise ValueError("mock_average_sims: the PRIYA simulations have different cosmologies")
         if average:
             others = []
             for other_label, other_replace in average.items():
@@ -426,6 +436,8 @@ def set_p1d(args, data_label, archive=None, theory=None):
             set_p1d_from_mock = data_gadget.Gadget_P1D
         elif sim_label.startswith("nyx") | (sim_label == "sherwood"):
             set_p1d_from_mock = data_nyx.Nyx_P1D
+        elif is_priya:
+            set_p1d_from_mock = data_priya.Priya_P1D
         else:
             set_p1d_from_mock = data_accel2.Accel2_P1D
 
@@ -442,10 +454,10 @@ def set_p1d(args, data_label, archive=None, theory=None):
         if ic_form and has_single_fluid_ic(sim_label):
             mock_options["single_fluid_ic"] = ic_form
             print(f"mock {sim_label}: corrected from single- to two-fluid initial conditions ({ic_form})")
-        if set_p1d_from_mock is data_accel2.Accel2_P1D:
+        if issubclass(set_p1d_from_mock, data_accel2.Accel2_P1D):
             # ACCEL2 snapshots are 0.4-1.0 apart in z: smooth them, then
             # interpolate the P1D to the data redshifts, each with its own
-            # data covariance
+            # data covariance (PRIYA: snapshots at the data redshifts, same loader)
             mock_options["interp_to_cov"] = True
         data = set_p1d_from_mock(
             theory,

@@ -20,7 +20,7 @@ def measurement_label(key, synth_cov_label=None):
     sim, sep, reference = key.partition("@")
     if sep:
         return reference
-    if sim.startswith(("mpg", "nyx")) or sim in ("accel2", "sherwood"):
+    if sim.startswith(("mpg", "nyx", "priya")) or sim in ("accel2", "sherwood"):
         return synth_cov_label or sim
     return key
 

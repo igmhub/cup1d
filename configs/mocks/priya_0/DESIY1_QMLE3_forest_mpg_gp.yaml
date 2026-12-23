@@ -1,0 +1,14 @@
+# DR1-only version of DESIY1_QMLE3__Karacayli2022_forest_mpg_gp.yaml (same settings,
+# without the Karacayli et al. (2022) mock; see there for the simulation and its truth).
+data_label:
+  - priya_0@DESIY1_QMLE3
+kmax_ikms: 0.07
+emulator_label: forest_mpg_gp
+syst_data_labels:
+  - priya_0@DESIY1_QMLE3
+true_cosmo_label: priya_0
+# No smoothing: the LaCE fit misses the large scales of PRIYA by 3-5% (k = 0.06-0.4 / Mpc),
+# against 1-2% for the MPG mocks, while the simulated P1D scatters by only 0.5%.
+apply_smoothing: false
+file_ic: null
+out_folder: ./mock_priya_0/DESIY1_QMLE3/global_opt/forest_mpg_gp
