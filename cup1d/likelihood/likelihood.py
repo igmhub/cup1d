@@ -51,6 +51,34 @@ def emulator_covariance_path(emulator, label=None):
     return os.path.join(root, f"l1O_cov_{label}.npy")
 
 
+def emulator_error_covariance(l1o_path, names):
+    """Emulator covariance as the sum of named error terms (configuration key ``emu_cov_terms``).
+
+    Parameters
+    ----------
+    l1o_path : str
+        Leave-one-out covariance file of the emulator (:func:`emulator_covariance_path`); the terms are in
+        ``error_terms_<label>.npz`` next to it.
+    names : sequence of str
+        Terms to add, from :data:`forestflow.emulator.error_terms.TERMS`.
+
+    Returns
+    -------
+    dict
+        ``zz_zk``, ``k_iMpc_zk``, ``cov_zk`` (the sum) and ``terms`` (``{name: covariance}``).
+    """
+    from forestflow.emulator.error_terms import sum_terms
+
+    folder, name = os.path.split(l1o_path)
+    path = os.path.join(folder, name.replace("l1O_cov_", "error_terms_").replace(".npy", ".npz"))
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f"{path}: write it with ForestFlow scripts/training_emulators/error_terms.py <label>")
+    with np.load(path, allow_pickle=False) as stored:
+        terms = {key: stored[key] for key in stored.files}
+    return {"zz_zk": terms["zz_zk"], "k_iMpc_zk": terms["k_iMpc_zk"], "cov_zk": sum_terms(terms, names),
+            "terms": {name: terms[name] for name in names}}
+
+
 def emulator_interpolation_weights(z, k_iMpc, emu_z, emu_k_iMpc, *, linear_k=False):
     """Weights mapping data points onto the emulator-covariance grid.
 
@@ -456,8 +484,13 @@ class Likelihood(object):
             full_path = emulator_covariance_path(
                 self.theory.emulator, getattr(self.args, "emu_cov_label", None)
             )
-            # covariance files written before the k_iMpc convention store k_Mpc_zk
-            emu_cov = canonicalize_unit_keys(np.load(full_path, allow_pickle=True).item())
+            error_terms = getattr(self.args, "emu_cov_terms", None)
+            # arinyo_direct has no emulator: its covariance is set to zero below, only the grid is read
+            if error_terms is not None and getattr(self.theory.emulator, "label", None) != "arinyo_direct":
+                emu_cov = emulator_error_covariance(full_path, error_terms)
+            else:
+                # covariance files written before the k_iMpc convention store k_Mpc_zk
+                emu_cov = canonicalize_unit_keys(np.load(full_path, allow_pickle=True).item())
             fiducial_conversion = self.theory.fid_cosmo["cosmo"].get_dkms_dMpc
         else:
             emu_cov = emulator_covariance
@@ -902,7 +935,7 @@ class Likelihood(object):
         self.truth["like_params"] = {}
         self.truth["like_params_cube"] = {}
         pname2 = {"As": "Delta2_star", "ns": "n_star", "nrun": "alpha_star"}
-        igm_prefixes = ("tau_eff", "sigT_kms", "gamma", "kF_kms", "kF_filt_kms")
+        igm_prefixes = ("tau_eff", "sigT_kms", "gamma", "kF_kms", "kF_filt_kms", "u0_eV_per_mp")
         true_coefficients = self._true_coefficients()
         for name, parameter in self.free_params.items():
             if name in pname2:

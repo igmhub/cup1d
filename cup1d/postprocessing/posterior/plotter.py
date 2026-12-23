@@ -287,7 +287,7 @@ class PosteriorPlotter:
                 dr1 = histories.load_dr1_igm(self.dkms_diMpc)
             except ImportError as error:
                 self.log(f"igm_histories: DESI DR1 IGM not shown ({error})")
-        quantities = ("mF", "T0", "gamma", "kF_kms") + (("kF_filt_kms",) if "kF_filt_kms" in bands else ())
+        quantities = ("mF", "T0", "gamma", "kF_kms") + tuple(n for n in ("kF_filt_kms", "u0_eV_per_mp") if n in bands)
         fig = histories.plot_igm_histories(bands, z, best_fit=best, dr1=dr1, truth=self.truth, quantities=quantities,
                                            literature=self.truth is None,
                                            label=self.samples.label or "This work",

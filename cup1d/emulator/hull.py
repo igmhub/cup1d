@@ -109,6 +109,9 @@ class Hull(object):
         if suite == "mpg_filt":
             # forest_mpg7a: the sampled filtering scale is checked too
             return ["Delta2_p", "n_p", "mF", "sigT_Mpc", "gamma", "kF_Mpc", "kF_filt_Mpc"]
+        if suite == "mpg_u0":
+            # forest_mpg7p_u0: the sampled cumulative heating is checked too
+            return ["Delta2_p", "n_p", "mF", "sigT_Mpc", "gamma", "kF_Mpc", "u0_eV_per_mp"]
         if suite == "nyx":
             return ["Delta2_p", "n_p", "alpha_p", "mF", "sigT_Mpc", "gamma", "kF_Mpc"]
         raise ValueError(f"unknown training suite {suite!r}")

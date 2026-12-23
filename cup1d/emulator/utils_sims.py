@@ -38,8 +38,9 @@ def get_training_hc(
     """
 
     # mpg_filt: the MPG suite with the filtering scale of each simulation (own z_rei; forest_mpg7a)
-    filtering = sim_suite == "mpg_filt"
-    if filtering:
+    # mpg_u0: the MPG suite with the cumulative heating u0 of each simulation (forest_mpg7p_u0)
+    filtering, heating = sim_suite == "mpg_filt", sim_suite == "mpg_u0"
+    if filtering or heating:
         sim_suite = "mpg"
     # get name of files storing cosmo and igm
     if sim_suite == "mpg":
@@ -104,6 +105,11 @@ def get_training_hc(
 
         _add_filtering_histories(igm_all)
         pars_igm = pars_igm + ["kF_filt_Mpc"]
+    if heating:
+        from cup1d.models.igm.model_igm import _add_heating_histories
+
+        _add_heating_histories(igm_all)
+        pars_igm = pars_igm + ["u0_eV_per_mp"]
     hc_params = pars_cosmo + pars_igm
     # the hull's column order: cosmology, the four IGM inputs, then kF_filt_Mpc
     # extract data

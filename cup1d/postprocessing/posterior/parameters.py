@@ -18,6 +18,7 @@ PARAMETER_GROUPS = {
     "Temperature-density slope": ["gamma"],
     "Pressure smoothing": ["kF_kms"],
     "Filtering scale": ["kF_filt_kms"],
+    "Cumulative heating": ["u0_eV_per_mp"],
     r"Ly$\alpha$-Si metals": ["f_Lya_SiIII", "s_Lya_SiIII", "f_Lya_SiII", "s_Lya_SiII"],
     "Si-Si metals": ["f_SiIIa_SiIIb", "s_SiIIa_SiIIb", "f_SiIIa_SiIII", "f_SiIIb_SiIII"],
     "Kaiser metals": ["b_SiIII", "b_SiIIa", "b_SiIIb", "b_SiIIc", "beta_SiIII", "beta_SiII",

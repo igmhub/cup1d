@@ -18,6 +18,8 @@ from cup1d.utils.batch import as_columns
 LINEAR_POWER_INPUTS = ("Delta2_p", "n_p", "alpha_p")
 #: filtering wavenumber of the gas (forest_mpg7), from the sigT history and the background
 FILTERING_INPUT = "kF_filt_Mpc"
+#: cumulative photoheating in eV per proton mass (forest_mpg7p_u0), a sampled history
+HEATING_INPUT = "u0_eV_per_mp"
 
 
 def filtering_factor(cosmology):
@@ -118,6 +120,8 @@ def emulator_inputs(emu_params, zs, linP_Mpc_params, dkms_diMpc, model_igm, like
             if filtering_factor is None:
                 raise ValueError("kF_filt_Mpc needs filtering_factor (the background of each point)")
             inputs[key] = filtering_input(zs, models["T_model"], columns, filtering_factor)
+        elif key == HEATING_INPUT and HEATING_INPUT in models["P_model"].list_coeffs:
+            inputs[key] = models["P_model"].get_u0(zs, like_params=columns)
         elif key == "lambda_P":
             inputs[key] = 1000 / (models["P_model"].get_kF_kms(zs, like_params=columns) * dkms_diMpc)
         elif key in ARINYO_LABELS and "A_model" in models:
@@ -134,7 +138,7 @@ def emulator_inputs(emu_params, zs, linP_Mpc_params, dkms_diMpc, model_igm, like
 
 # emulator inputs that are positive by definition (amplitude of the linear
 # power, slope of the temperature-density relation, thermal and pressure scales)
-POSITIVE_INPUTS = ("Delta2_p", "gamma", "sigT_Mpc", "kF_Mpc", "lambda_P", FILTERING_INPUT)
+POSITIVE_INPUTS = ("Delta2_p", "gamma", "sigT_Mpc", "kF_Mpc", "lambda_P", FILTERING_INPUT, HEATING_INPUT)
 
 
 def admissible_inputs(emu_call, emu_params=None):

@@ -45,6 +45,8 @@ from .observation import build_observation_evaluator, prepare_observation
 GP_INPUTS = ("Delta2_p", "n_p", "mF", "sigT_Mpc", "gamma", "kF_Mpc")
 # forest_mpg7: + the filtering scale (cup1d.numerics.filtering)
 GP7_INPUTS = GP_INPUTS + ("kF_filt_Mpc",)
+# forest_mpg7p_u0: + the cumulative heating (a sampled history)
+GP7_U0_INPUTS = GP_INPUTS + ("u0_eV_per_mp",)
 # reference redshift of the derived quantities beside the data redshifts
 # (effective redshift of the DESI Lya BAO measurements)
 Z_REF = (2.33,)
@@ -165,7 +167,7 @@ def prepare_projection(like, backend: Backend):
         arinyo_histories = prepare_arinyo_histories(like, z_union, backend)
     elif not lace:
         state = emulator.model.emulator.numerical_state(xp=backend.xp)
-        if tuple(state.input_labels) not in (GP_INPUTS, GP7_INPUTS):
+        if tuple(state.input_labels) not in (GP_INPUTS, GP7_INPUTS, GP7_U0_INPUTS):
             raise ValueError(f"unexpected GP input order {state.input_labels}")
     gp_inputs, filtering = GP_INPUTS, None
     if state is not None and tuple(state.input_labels) == GP7_INPUTS:
@@ -174,6 +176,8 @@ def prepare_projection(like, backend: Backend):
             from .filtering import prepare_filtering
 
             filtering = prepare_filtering(theory, z_union, names, backend)
+    if state is not None and tuple(state.input_labels) == GP7_U0_INPUTS:
+        gp_inputs = GP7_U0_INPUTS
     frozen = lambda values: None if values is None else _frozen(values, backend)
     return PreparedProjection(
         _frozen(z_union, backend), _frozen(M, backend), _frozen(k_emu_kms, backend),
@@ -297,6 +301,8 @@ def _gp_inputs(linear, igm, M, kF_filt=None):
         inputs["kF_filt_Mpc"] = kF_filt
     elif "kF_filt_kms" in igm:
         inputs["kF_filt_Mpc"] = igm["kF_filt_kms"] * M[None, :]
+    if "u0_eV_per_mp" in igm:
+        inputs["u0_eV_per_mp"] = igm["u0_eV_per_mp"]
     return inputs
 
 
@@ -400,16 +406,7 @@ def build_forward_model(prepared: PreparedForwardModel, backend: Backend, safe_i
         theta = xp.atleast_2d(xp.asarray(theta))
         As, ns = theta[:, proj.index_As], theta[:, proj.index_ns]
         _, linear, star = primordial(As, ns)
-        igm = igm_histories(theta)
-        inputs = {
-            "Delta2_p": linear["Delta2_p"], "n_p": linear["n_p"], "mF": igm["mF"],
-            "sigT_Mpc": igm["sigT_kms"] / proj.M[None, :], "gamma": igm["gamma"],
-            "kF_Mpc": igm["kF_kms"] * proj.M[None, :],
-        }
-        if proj.filtering is not None:
-            inputs["kF_filt_Mpc"] = _kF_filt(proj.filtering, theta, xp)
-        elif "kF_filt_kms" in igm:
-            inputs["kF_filt_Mpc"] = igm["kF_filt_kms"] * proj.M[None, :]
+        inputs = _gp_inputs(linear, igm_histories(theta), proj.M, _kF_filt(proj.filtering, theta, xp))
         return inputs, star
 
     def projected(theta, inputs):

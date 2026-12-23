@@ -34,7 +34,8 @@ import numpy as np
 
 STAR = ("Delta2_star", "n_star")
 STAR_ALL = ("Delta2_star", "n_star", "alpha_star")  # alpha_star when the running is free
-EMULATOR_INPUTS = ("Delta2_p", "n_p", "mF", "sigT_Mpc", "gamma", "kF_Mpc", "kF_filt_Mpc")  # the last: forest_mpg7 only
+EMULATOR_INPUTS = ("Delta2_p", "n_p", "mF", "sigT_Mpc", "gamma", "kF_Mpc", "kF_filt_Mpc",
+                   "u0_eV_per_mp")  # the last two: forest_mpg7* only
 CHUNK = 8192
 
 

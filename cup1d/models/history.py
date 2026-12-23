@@ -195,7 +195,10 @@ class CoefficientHistories:
                 set_prior = False
                 for key2 in self.flat_priors:
                     if key2 == key:
-                        if self.prop_coeffs[key + "_ztype"] == "pivot":
+                        if isinstance(self.flat_priors[key2], dict):
+                            # bounds of each node (IGM prior_range: training)
+                            xmin, xmax = self.flat_priors[key2]["nodes"][ii]
+                        elif self.prop_coeffs[key + "_ztype"] == "pivot":
                             # xmin = self.flat_priors[key2][-(ii + 1)][0]
                             # xmax = self.flat_priors[key2][-(ii + 1)][1]
                             if ii == 0:

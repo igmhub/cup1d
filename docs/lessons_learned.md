@@ -3,6 +3,31 @@
 Short, dated notes on what was tried, what was measured and what was decided,
 so that the same questions are not reopened. Newest first.
 
+## 2026-12-23 — Recovery test of the pressure emulators: the hull with cosmology inputs decides n_star, not the data
+
+- 18 chains (A kF + ln(kF_filt/kF), B kF + u0, D kF + ln kF_filt; five mocks, DR1+hires), `scripts/validation/pressure_recovery/README.md`.
+- Priors and hull alone (2D projections of all the inputs, 5%), no data: n_star -2.298 +- 0.023; Delta2_star 0.314 +- 0.052 (A, D),
+  0.350 +- 0.057 (B). Mock posteriors: about +-0.021 and +-0.038. A good recovery of n_star with this hull says little about the emulator.
+- DR1+hires (unblinded for this test, user): best fits on the hull for the three, chi2 832-834 for 757 dof (3%), gamma at low z against its
+  limit. B stays farthest from the limits in cosmology; D piles up at the low n_star edge; A gains most if the hull is relaxed (14.4).
+- Mocks with the corrected Nyx truth: RMS of the mean in Delta2_star 0.78 (A), 0.51 (B), 0.66 (D) forecast sigma. B leads by little.
+- The fraction of samples in the 5% margin is 67% with no data: compare with that, not with zero.
+- Always compare a mock posterior with the priors-and-hull-only one (`prior_only.py`) before reading a recovery as a success.
+- `interior_minimum.py` (Newton with a logarithmic wall, exact Hessian) finds best fits on the hull where L-BFGS and Nelder-Mead stop.
+
+## 2026-12-22 — Pressure-input campaign: a second pressure input helps; fixp3d targets kept
+
+- Nested leave-one-box-out, kernel chosen from the inner loss (ForestFlow `scripts/training_emulators/pressure_v2/README.md`).
+  Held-out P1D error vs fit, k > 3/Mpc: kF 1.77%, kF + kF_filt 1.27%, kF + u0 1.48%; all k 1.07 / 0.96 / 0.94%.
+  Only the kF_filt gain at k > 3 is significant; kF_filt and u0 are tied.
+- Best candidate on P1D accuracy (nothing selected before the cosmology recovery test): kF + kF_filt as ln(kF_filt/kF), Matern-5/2, constant mean, tuned nugget, `arinyo_fixp3d`. Gain over the
+  forest_mpg7a recipe is small: -0.08% vs simulation (95% -0.26 to +0.10).
+- Joint-redshift Arinyo targets are not significantly better than fixp3d in any band.
+- The inner loss is optimistic by 1.1-2.2 (fixp3d): quote held-out errors only.
+- mpg_reio stays at 1.8%: 2.3-2.9% at z = 2.25-3 (2.6-3.9 times the pooled left-out error, coherent in k and z), normal
+  from z = 3.5. It is realistic: T0 peaks at z = 3.0 as in Gaikwad+21 and Villasenor+22, all 30 training boxes at z = 3.5.
+  chi2 of T0 against Gaikwad+21 (10 points, diagonal): mpg_reio 19.9, next box 32.4, mpg_central 33.3.
+
 ## 2026-12-20 — forest_mpg7a DR1+hires chain and redshift-node scan
 
 - Chain (`forest_mpg7a/chain_2`, steps/tau 68): one blob, Delta2_star 0.448 +- 0.033, n_star -2.339 +- 0.024 (blinded;
@@ -1307,8 +1332,9 @@ at the previous best fit), no chain.
   -2.360 +- 0.039 (702.7/636, 3.4%; not converged, steps/tau 20.7); DR1 paper 0.379 +- 0.032, -2.309 +- 0.019.
   The forecast sigma(n_star) is 1.5x the data posterior width with the same model. Pages
   docs/reports/2026-12-21_base3_{forecast,mocks,data}.html (builder page_base3_validation.py).
-- base3 best fit vs posterior (2026-12-21, UNBLINDED): DR1+hires best fit Delta2_star 0.289, n_star -2.404 (data chi2
-  822.56, R_coeff at its conditional best fit) vs posterior 0.388 +- 0.032, -2.367 +- 0.021; DR1 only 0.334, -2.354 vs
+- base3 best fit vs posterior (2026-12-21, UNBLINDED; best fits corrected 2026-12-22, the offsets had been
+  subtracted twice): DR1+hires best fit Delta2_star 0.337, n_star -2.388 (data chi2
+  822.56, R_coeff at its conditional best fit) vs posterior 0.388 +- 0.032, -2.367 +- 0.021; DR1 only 0.382, -2.338 vs
   0.391 +- 0.054, -2.360 +- 0.039. Not a minimizer failure: the DR1+hires chain's -2 ln P median is 30.5 above the
   minimizer (chi2_34 median 33.3) and its lowest sample 8 above. The peak sits on lower prior edges (kF_filt_kms_1,
   kF_kms_3, HCD_damp2/3 off): a projection effect. Best-fit figures under analytic marginalization:
@@ -1319,3 +1345,112 @@ at the previous best fit), no chain.
   0.054, -2.350 +- 0.039; DR1 paper: 0.379 +- 0.032, -2.309 +- 0.019). Best-fit data chi2 692.6 / 640 (7.3%) vs
   702.7 / 636 with forest_mpg7a. On DR1 alone the lower n_star of base3 comes mostly with forest_mpg7a (~1 sigma).
   Posterior numbers on the base3 pages now from derived.npz (kept chain).
+
+## 2026-12-22: DR1 lace_mpg posterior against the paper; what the hull extension does (UNBLINDED)
+
+Stored chains reweighted to other hulls (exact: a hard prior only removes samples; no new chain). Scripts and logs:
+`$SCRATCH/likelihood_review_20261222/` (`j_ladder.py`, `l_bands.py`, `m_window.py`). Un-extended = `hull_extend: null`,
+which also narrows the flat As and ns box to the training range.
+
+| DR1 chain | stored D2* / n* | un-extended D2* / n* | samples kept |
+|---|---|---|---|
+| lace_mpg, log HCD (paper model but for the hull) | 0.456 +- 0.037 / -2.334 +- 0.027 | 0.423 +- 0.033 / -2.308 +- 0.020 | 12% |
+| lace_mpg, square amplitudes | 0.449 +- 0.045 / -2.306 +- 0.032 | 0.425 +- 0.034 / -2.300 +- 0.019 | 38% |
+| lace_mpg, soft floor, 2 HCD nodes | 0.466 +- 0.042 / -2.326 +- 0.029 | 0.428 +- 0.035 / -2.302 +- 0.019 | 18% |
+| lace_mpg, soft floor, 1 HCD node | 0.456 +- 0.049 / -2.295 +- 0.034 | 0.426 +- 0.038 / -2.295 +- 0.020 | 34% |
+| lace_mpg, base3 | 0.443 +- 0.053 / -2.316 +- 0.032 | 0.411 +- 0.038 / -2.302 +- 0.021 | 33% |
+| forest_mpg7a, base3 | 0.388 +- 0.054 / -2.351 +- 0.038 | 0.355 +- 0.042 / -2.313 +- 0.022 | 16% |
+| DR1 paper | 0.379 +- 0.032 / -2.309 +- 0.019 | | |
+
+- The extension raises D2* by 0.02-0.04 and widens n* by 1.6 (lace_mpg). Without it n* and both widths equal the paper's.
+- Emulator step on DR1: lace_mpg -> forest_mpg7a lowers n* by 0.034 with the extension, 0.011 (0.5 sigma) without: most
+  of the "mpg7a lowers n* by 1 sigma" is the n_p extension. D2* drops by 0.055 either way.
+- Left over: D2* 0.423 against the paper's 0.379 with the same model. Not blinding (paper code blinds once, subtracts
+  once; blinding-free quantities differ too: gamma(3.4), mean flux(3.4) 2 sigma, LLS amplitude 0.16 against 0.25). Not chain
+  length alone (steps 1500-3500 of today's chain already give 0.452). The paper fit had no hull (problem #34): to test.
+- lace_mpg best fits are all 0.398-0.406 / -2.307 to -2.321: the posterior moves, the minimum does not.
+
+Emulator covariance and the Arinyo misfit: `l1O_cov_forest_mpg7a.npy` is emulator against Arinyo fit, so the error of
+the Arinyo form is NOT in it (nor for forest_mpg_gp). RMS in % at k 0.09-1 / 1-3 / 3-5.5 per Mpc: emulator/fit 0.64 / 0.66 /
+0.83, fit/simulation 1.14 / 0.59 / 0.71, emulator/simulation 1.30 / 0.88 / 1.09 = quadrature sum; pooled correlation of the two
+errors <= 0.01. So keep two separate terms. fit/simulation includes the cosmic variance of the box: remove it with paired
+seeds before using it as a model error.
+
+Unblinding rule: `Fitter.best_fit_star(blinded=False)` or `like.blind.unblind`, never by hand. Theory values are true.
+
+Decisions (user, 2026-12-22): n_p extrapolation waits for the new emulator; resolution prior kept (R per redshift bin
+independent, it is an error per wavelength; sigma 0.1 -> 0.03 moves D2* by < 0.2 sigma); wait for Naim on HIRES.
+
+## 2026-12-22: emulator covariance = leave-one-out + smooth Arinyo misfit and bias; baseline without hull
+
+Covariance = sum of named terms (`forestflow.emulator.error_terms`, file `error_terms_<label>.npz` written by
+`scripts/training_emulators/error_terms.py <label>`, YAML `emu_cov_terms`; null = leave-one-out alone, as before).
+**Baseline (user): emulator + arinyo_scatter + arinyo_bias.** RMS in % for forest_mpg7a at k 0.09-1 / 1-3 / 3-5.5 per Mpc:
+
+| Term | k 0.09-1 | 1-3 | 3-5.5 | in the baseline |
+|---|---|---|---|---|
+| emulator (leave-one-out, against the fits) | 0.65 | 0.66 | 0.84 | yes |
+| arinyo_scatter (fit/simulation, box to box, smoothed) | 0.17 | 0.19 | 0.60 | yes |
+| arinyo_bias (fit/simulation, common, smooth size) | 0.15 | 0.10 | 0.30 | yes |
+| baseline sum | 0.69 | 0.70 | 1.07 | |
+| cosmic_variance (mpg_seed against mpg_central phases) | 0.24 | 0.15 | 0.28 | no |
+
+- Smoothing of arinyo_scatter: raw, it has peaks (0.29 / 0.30 / 0.57%). A degree-5 polynomial in k per box and redshift leaves
+  residuals uncorrelated between k bins (-0.13) but shared by neighbouring redshifts (0.68): band-power noise of the box
+  modes. The variance of the smooth part still dips where the misfit of every box changes sign, so it is replaced by
+  exp(polynomial, degree 2 in z and 3 in k), keeping the measured correlations.
+- The MPG boxes share their phases: the mean fit/simulation pattern follows mpg_central (r = 1.00 / 0.98 / 0.90), not
+  mpg_seed (0.28 / 0.07 / 0.74). Most of the 1.14% at low k is one noise realization, not an error of the form.
+- Mean leave-one-out error: consistent with zero (0.77 of its uncertainty), no bias term.
+- arinyo_bias: b b^T vanishes where b changes sign, so the term is e e' exp(-dk^2/2Lk^2 - dz^2/2Lz^2), with e the smooth envelope of
+  |b|, Lk 0.6 per Mpc (the measured autocorrelation of b) and Lz 1.0 (chosen: the measured one is noisy). Never subtracted from
+  the prediction.
+- Effect at the best fit (no hull): none; with and without arinyo_bias D2* 0.2657 / 0.2658, n* -2.2883 / -2.2885. The +0.2 sigma in n*
+  quoted for the first version (b b^T, base3 samples reweighted) does not apply to this form.
+
+Decision (user): baseline without training hull, flat priors only (`DR1hires_A_mpg7a.yaml`): As 0.95-3.6e-9, ns 0.84-1.10
+(the box of the extended hull), IGM and contaminant priors unchanged. The JAX backend now accepts `use_hull: false` for the
+emulators. Distance from the hull stays a diagnostic. Why:
+
+**First fit without hull (UNBLINDED, `$SCRATCH/out_DESI_DR1/DR1hires_A_mpg7a/chain_1`): the priors alone do not hold it.** `-2 ln P` includes
+the marginalization terms.
+
+| Minimum | data chi2 | -2 ln P | D2* | n* | parameters at a prior edge |
+|---|---|---|---|---|---|
+| lowest (starts: lace_mpg IC, 2 of 5 base3 samples) | 818.60 | 940.33 | 0.266 | -2.288 | 8 |
+| second (starts: base3 best fit, 3 of 5 base3 samples) | 826.91 | 948.69 | 0.304 | -2.343 | 7 |
+| base3 best fit, not refitted | 833.31 | 955.07 | 0.337 | -2.388 | |
+
+- Exact-Hessian errors at the lowest one with the edge parameters fixed (too small): 0.025 / 0.012.
+- It sits at gamma 1.97 at z = 2 (training maximum 1.82), kF_filt nodes 0 and 1 at the lower edge, sigT and kF at the upper edge at
+  z 4.2, kF_filt/kF from 0.8 at z = 2 to above 2 at z = 4.5. Distance from the 6D hull 1.7-2.5 (1 = on it); the base3 best fit is at 2.0-2.9.
+- IGM priors: one range per history from the largest deviation of any simulation at any redshift, +5%, for every node. kF_filt follows
+  the same rule as the others, but its range (0.72-2.51) comes from z = 4.5 (mpg_1: 2.39); at z = 2.75 the simulations span 0.84-1.31.
+
+Hull ignoring redshift, un-extended 2D projections (gauge: 1 = on it; `$SCRATCH/emu_error_terms/igmhull.py`, `zfree.py`):
+- IGM inputs only: lowest no-hull fit up to 2.4 (kF_filt/kF 0.77-0.97 at z <= 2.5; training 1.03-2.57); base3 best fit up to 1.3; base3
+  posterior inside at every z with 5% margin 36%, and that subset has D2* 0.394 +- 0.033, n* -2.362 +- 0.021 (all: 0.389 +- 0.032, -2.364 +- 0.021).
+- All 7 inputs: 2% inside; the pairs that exclude it are those with n_p. A hull with n_p acts as a prior on n*.
+- Leave-one-out error against distance (Spearman): mean distance to the 5 nearest training points 0.57, ellipsoid 0.44, 2D hull 0.41.
+
+Hull (6 inputs, without kF_filt). The six-dimensional hull is 18% of the volume the 15 2D projections accept.
+- Not well estimated: each simulation against the hull of the other 29: 67% of the snapshots are inside in 2D, 34% in 6D.
+- Leaving it costs accuracy gradually. Leave-one-out error (%) inside 6D / outside 6D but inside 2D / outside 2D:
+  0.28 / 0.62 / 0.88, 0.26 / 0.67 / 0.89, 0.52 / 0.73 / 1.14 (same k bands). No cliff.
+- Posterior samples inside at all redshifts, un-extended hull with 5% margin, 2D / 6D: lace_mpg DR1 base3 44% / 0.1%,
+  forest_mpg7a DR1 22% / 0.2%, DR1+hires 6% / 0%. A hard 6D cut would reject almost everything.
+- Speed is not a reason for 2D: 46487 facets, 24 ms for 64 walkers x 11 z on the login CPU (not timed on GPU).
+
+## 2026-12-23: dependence of the pressure emulators on Delta2_p, n_p, and extrapolation in them
+
+`scripts/validation/cosmology_extrapolation/extrapolate.py` (forest_mpg7p_ratio / u0 / kfilt; GP refitted without the boxes under test,
+bundle hyperparameters; RMS of P1D in % at k 1-3 per Mpc).
+
+- The total response is small, the emulated part is not: a step 0.05 in n_p changes P1D by 3.4%, the sum of 15% from the linear power
+  (exact) and -12% from the Arinyo coefficients (emulated). Step 0.2 in ln Delta2_p: 2.8% = 27% - 25%.
+- The slope outside is set by the kernel, not by simulations: the n_p correlation lengths are 55 / 62 / 103 training sd. It still changes
+  by 1.1-1.3% per 0.05 step when moved 0.05 below the training points, and by 2.0-2.5% when moved 0.10.
+- Real extrapolation test, 6 boxes with the lowest n_p left out (they reach 0.020 beyond the others): error 0.96 / 0.85 / 1.40%, against
+  0.51 / 0.41 / 0.37% for the same boxes left out one at a time. 6 middle boxes: 0.37 / 0.61 / 0.39%. Highest n_p: 2.1 / 1.9 / 2.0%. Highest
+  Delta2_p: 1.4 / 2.3 / 2.0%, and 3-9% at k 3-5.5.
+- So similar derivatives in and out do not show that the emulator extrapolates. The suite can test 0.02 in n_p, not the 0.08 of the old hull_extend.

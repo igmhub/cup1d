@@ -729,6 +729,9 @@ class BaseMockP1D(BaseDataP1D):
             emu_call, dkms = theory.get_emulator_calls(truth_z)
             self.truth["igm"]["kF_filt_kms"] = np.asarray(emu_call["kF_filt_Mpc"], dtype=float) / np.asarray(dkms)
 
+        if "u0_eV_per_mp" in theory.model_igm.models["P_model"].list_coeffs:
+            self.truth["igm"]["u0_eV_per_mp"] = theory.model_igm.models["P_model"].get_u0(truth_z)
+
     # def _get_cosmo(self, nyx_version="Jul2024"):
     #     # get cosmology
     #     fname = get_nyx_path() / ("nyx_emu_cosmo_" + nyx_version + ".npy")

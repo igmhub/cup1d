@@ -122,7 +122,8 @@ def prepare_likelihood(like, backend: Backend):
     domain = theory.training_domain
     use_hull = bool(theory.use_hull)
     params = list(domain.hull.params) if use_hull else list(GP_INPUTS)
-    if use_hull and params not in (list(GP_INPUTS), list(GP_INPUTS) + ["kF_filt_Mpc"]):
+    if use_hull and params not in (list(GP_INPUTS), list(GP_INPUTS) + ["kF_filt_Mpc"],
+                                    list(GP_INPUTS) + ["u0_eV_per_mp"]):
         raise ValueError(f"unexpected hull inputs {params}")
     rows, offsets = [], []
     if use_hull:

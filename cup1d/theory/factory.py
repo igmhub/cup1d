@@ -60,8 +60,12 @@ def set_theory(
         cosmo_label = args.fid_cosmo_label
     elif fid_or_true == "true":
         pars_igm = args.true_igm
-        if as_emulator(emulator).label == "forest_mpg7a":
-            pars_igm = {**pars_igm, "kF_filt_kms": 1.0}
+        # the filtering or heating history of the label_kF simulation, unscaled, for emulators that sample it: the
+        # last coefficient of the pivot polynomial is the constant (a scalar would fill all of them)
+        extra = {"kF_filt_kms": "kF_filt_Mpc", "u0_eV_per_mp": "u0_eV_per_mp"}
+        for family, name in extra.items():
+            if family in args.fid_igm and name in getattr(as_emulator(emulator), "emu_params", ()):
+                pars_igm = {**pars_igm, family: [0.0, 0.0, 0.0, 1.0]}
         pars_cont = args.true_cont
         pars_syst = args.true_syst
         cosmo_label = args.true_cosmo_label

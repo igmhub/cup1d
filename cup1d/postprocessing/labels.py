@@ -25,6 +25,7 @@ IGM_LABELS = {
     "gamma": r"$\gamma$",
     "kF_kms": r"$k_F\,[\mathrm{s\,km^{-1}}]$",
     "kF_filt_kms": r"$k_{F,\mathrm{filt}}\,[\mathrm{s\,km^{-1}}]$",
+    "u0_eV_per_mp": r"$u_0\,[\mathrm{eV}/m_p]$",
 }
 
 K_KMS_LABEL = r"$k_\parallel\,[\mathrm{s\,km^{-1}}]$"

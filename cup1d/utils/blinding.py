@@ -5,6 +5,29 @@ import numpy as np
 from cup1d.utils.various_dicts import blob_strings_orig, conv_strings
 
 
+class StarValues(dict):
+    """Compressed cosmology ``{"Delta2_star": ..., ...}`` that knows whether it is blinded.
+
+    ``blinded`` is True when the offsets are in the values, False for true values. The blinding
+    functions refuse to unblind values labelled as true and to blind values labelled as blinded, so
+    offsets cannot be removed or added twice. Plain mappings and arrays carry no label and are not checked.
+    """
+
+    def __init__(self, values, blinded):
+        super().__init__(values)
+        self.blinded = bool(blinded)
+
+    def copy(self):
+        """Copy with the same label (``dict.copy`` would drop it)."""
+        return StarValues(self, self.blinded)
+
+    def __reduce__(self):
+        return StarValues, (dict(self), self.blinded)
+
+    def __repr__(self):
+        return f"StarValues({dict(self)}, blinded={self.blinded})"
+
+
 def set_blinding(apply_blinding, seed):
     """Generate deterministic compressed-cosmology blinding offsets.
 
@@ -66,6 +89,11 @@ def _apply_blinding_offset(blind, values, sign):
     """
     if not isinstance(blind, Mapping):
         raise TypeError("blind must be a dictionary of cosmology offsets")
+    if isinstance(values, StarValues) and any(offset != 0 for offset in blind.values()):
+        if values.blinded == (sign > 0):
+            raise ValueError("star parameters already " + ("blinded" if sign > 0 else "unblinded")
+                             + f": the offsets would be {'added' if sign > 0 else 'subtracted'} twice")
+        values.blinded = sign > 0
 
     if isinstance(values, np.ndarray) and values.dtype.names is None:
         # Unnamed blobs hold the leading fields of the legacy order:
@@ -116,21 +144,30 @@ def apply_blinding(blind, dict_cosmo):
 
 
 def apply_unblinding(blind, dict_cosmo):
-    """Remove cosmology blinding offsets in place.
+    """Copy of the values with the cosmology blinding offsets removed.
+
+    The input is never modified, so running it again on the same input (a
+    notebook cell) cannot remove the offsets twice.
 
     Parameters
     ----------
     blind : dict
         Offsets returned by :func:`set_blinding`.
     dict_cosmo : mapping or ndarray
-        Mutable cosmology representation to unblind.
+        Blinded cosmology representation.
 
     Returns
     -------
     mapping or ndarray
-        The modified input object.
+        Unblinded copy: a :class:`StarValues` labelled as true for a mapping.
+
+    Raises
+    ------
+    ValueError
+        If ``dict_cosmo`` is a :class:`StarValues` that is not blinded.
     """
-    return _apply_blinding_offset(blind, dict_cosmo, sign=-1)
+    values = _apply_blinding_offset(blind, _copy(dict_cosmo), sign=-1)
+    return values if isinstance(values, np.ndarray) else StarValues(values, blinded=False)
 
 
 class Blinding(Mapping):
@@ -184,12 +221,13 @@ class Blinding(Mapping):
 
     def unblind(self, values):
         """Copy of ``values`` with the offsets removed."""
-        return apply_unblinding(self, _copy(values))
+        return apply_unblinding(self, values)
 
 
 def _copy(values):
     """Copy of a mapping (values as float arrays/scalars) or an array."""
     if isinstance(values, np.ndarray):
         return values.copy()
-    return {key: np.array(value, dtype=float) if np.ndim(value) else float(value)
-            for key, value in values.items()}
+    out = {key: np.array(value, dtype=float) if np.ndim(value) else float(value)
+           for key, value in values.items()}
+    return StarValues(out, values.blinded) if isinstance(values, StarValues) else out

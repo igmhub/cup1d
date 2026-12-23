@@ -640,6 +640,22 @@ class Fitter(object):
             return self.mle[name]["value"]
         return self.mle_cosmo[name]
 
+    def best_fit_star(self, blinded=True):
+        """Compressed cosmology of the best fit: the one place to get it unblinded.
+
+        Parameters
+        ----------
+        blinded : bool, default=True
+            Keep the blinding offsets (as in ``mle_cosmo``) or remove them.
+
+        Returns
+        -------
+        cup1d.utils.blinding.StarValues
+            ``Delta2_star``, ``n_star`` and ``alpha_star``, labelled as blinded
+            or true. Unblinding the true values raises ValueError.
+        """
+        return self.mle_cosmo.copy() if blinded else self.like.blind.unblind(self.mle_cosmo)
+
     def get_mle_latex(self):
         """Return best-fit free-parameter values keyed by LaTeX labels.
 
@@ -2366,11 +2382,9 @@ class Fitter(object):
             self.print("Fit params no cube:", mle_no_cube)
 
         star_pars = self.like.theory.get_star_params_for_parameters(like_pars)
-        self.mle_cosmo = {}
-        self.mle_cosmo["Delta2_star"] = star_pars[0]
-        self.mle_cosmo["n_star"] = star_pars[1]
-        self.mle_cosmo["alpha_star"] = star_pars[2]
-        # apply blinding
+        # true values; labelled as blinded once the offsets are added
+        self.mle_cosmo = blinding.StarValues(
+            {"Delta2_star": star_pars[0], "n_star": star_pars[1], "alpha_star": star_pars[2]}, blinded=False)
         self.mle_cosmo = blinding.apply_blinding(self.like.blind, self.mle_cosmo)
 
         self.lnprop_mle, *blobs = self.log_prob_and_blobs(self.mle_cube)

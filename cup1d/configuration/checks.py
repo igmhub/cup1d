@@ -74,7 +74,8 @@ def ineffective_options(args):
     if not getattr(args, "use_hull", True):
         for name in ("hull_margin", "hull_reject", "hull_extend"):
             if changed(name):
-                out.append((name, "used only with use_hull: true"))
+                out.append((name, "without a hull it only widens the As, ns priors not set in cosmo_priors"
+                            if name == "hull_extend" else "used only with use_hull: true"))
     if changed("cosmo_prior_expansion") and getattr(args, "cosmo_prior_nsigma", None) is not None:
         out.append(("cosmo_prior_expansion", "As/ns bounds come from cosmo_prior_nsigma"))
     if changed("nrun_prior_half_width") and not (

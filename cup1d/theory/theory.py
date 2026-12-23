@@ -135,8 +135,9 @@ class Theory:
                 "(cup1d.theory.factory.set_theory builds them from the configuration)"
             )
         # training hull: the emulator's suite, plus kF_filt_Mpc when the filtering scale is sampled (forest_mpg7a)
-        sampled_filtering = getattr(model_igm, "sample_filtering", False)
-        self.hull_suite = self.emulator.suite + ("_filt" if sampled_filtering else "")
+        # or the cumulative heating when it is (forest_mpg7p_u0)
+        self.hull_suite = (self.emulator.suite + "_filt" * getattr(model_igm, "sample_filtering", False)
+                           + "_u0" * getattr(model_igm, "sample_heating", False))
         res = get_training_hc(self.hull_suite)
         self.emu_pars = res[0]
         self.hc_points = res[1]
@@ -455,7 +456,9 @@ class Theory:
         -------
         tuple of float
             Compressed linear-power parameters, independent of
-            :attr:`blob_names`.
+            :attr:`blob_names`. TRUE values, also in a blinded run: never
+            subtract the blinding offsets from them. For the best fit use
+            :meth:`cup1d.inference.fitter.Fitter.best_fit_star`.
         """
         params = cosmo.get_linP_kms_params(self.z_star, self.kp_kms)
         return params["Delta2_star"], params["n_star"], params["alpha_star"]

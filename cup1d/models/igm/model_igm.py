@@ -27,7 +27,14 @@ PRIOR_OPTIONS = {
     # amplitude bound at the highest redshift
     "prior_slope_factor": 2.0,
     "tau_training_rescalings": TAU_TRAINING_RESCALINGS,
+    # range of the amplitude bounds: "deviation" (one range of the factor, the largest deviation of any simulation
+    # from the fiducial at its own redshift) or "training" (the same range of the physical emulator input at every
+    # redshift: all the training values of all redshifts; :meth:`IGM.set_training_priors`)
+    "prior_range": "deviation",
 }
+#: families of the emulator inputs (comoving units of the training set) used by ``prior_range: training``
+TRAINING_INPUT = {"tau_eff": "tau_eff", "sigT_kms": "sigT_Mpc", "gamma": "gamma", "kF_kms": "kF_Mpc",
+                  "kF_filt_kms": "kF_filt_Mpc", "u0_eV_per_mp": "u0_eV_per_mp"}
 
 
 
@@ -51,6 +58,34 @@ def _history_ratio(z_sim, values_sim, z_fid, values_fid):
     return values_sim[inside] / np.interp(z_sim[inside], zf, vf)
 
 
+def _thermal_table_histories(igm_hist, column):
+    """``(entry, values)`` for every MPG history: a column of LaCE ``mpg_thermal_histories.csv`` at the redshifts of
+    the entry (NaN outside the table)."""
+    from importlib.resources import files
+
+    path = files("lace.archive").joinpath("mpg_thermal_histories.csv")
+    with path.open() as stream:
+        table = np.genfromtxt(stream, delimiter=",", names=True, dtype=None, encoding="utf-8")
+    by_sim = {sim: table[table["simulation"] == sim] for sim in np.unique(table["simulation"])}
+    for key, entry in igm_hist.items():
+        sim = key if key in by_sim else "_".join(key.split("_")[:2])
+        if sim not in by_sim or "kF_Mpc" not in entry:
+            continue
+        rows = np.sort(by_sim[sim], order="z")
+        zs = np.asarray(entry["z"], dtype=float)
+        yield entry, np.interp(zs, rows["z"].astype(float), rows[column].astype(float), left=np.nan, right=np.nan)
+
+
+def _add_heating_histories(igm_hist):
+    """Add ``u0_eV_per_mp`` to the MPG IGM histories (in place).
+
+    ``u0``: energy injected by photoheating per unit gas mass up to that redshift (eV per proton mass), the training
+    input of forest_mpg7p_u0; every tau rescaling of a simulation shares it. 0 where the table has no value.
+    """
+    for entry, u0 in _thermal_table_histories(igm_hist, "u0_eV_per_mp"):
+        entry["u0_eV_per_mp"] = np.where(np.isfinite(u0), u0, 0.0)
+
+
 def _add_filtering_histories(igm_hist):
     """Add ``kF_filt_Mpc`` and ``kF_filt_kms`` to the MPG IGM histories (in place).
 
@@ -58,20 +93,7 @@ def _add_filtering_histories(igm_hist):
     training inputs), matched by simulation (every tau rescaling of a simulation shares them); km/s from the
     entry's own ``kF_kms / kF_Mpc``.
     """
-    from importlib.resources import files
-
-    path = files("lace.archive").joinpath("mpg_thermal_histories.csv")
-    with path.open() as stream:
-        table = np.genfromtxt(stream, delimiter=",", names=True, dtype=None, encoding="utf-8")
-    filt = {sim: table[table["simulation"] == sim] for sim in np.unique(table["simulation"])}
-    for key, entry in igm_hist.items():
-        sim = key if key in filt else "_".join(key.split("_")[:2])
-        if sim not in filt or "kF_Mpc" not in entry:
-            continue
-        z, kf = np.asarray(filt[sim]["z"], dtype=float), np.asarray(filt[sim]["kF_filt_Mpc"], dtype=float)
-        order = np.argsort(z)
-        zs = np.asarray(entry["z"], dtype=float)
-        kfilt = np.interp(zs, z[order], kf[order], left=np.nan, right=np.nan)
+    for entry, kfilt in _thermal_table_histories(igm_hist, "kF_filt_Mpc"):
         kF_Mpc = np.asarray(entry["kF_Mpc"], dtype=float)
         with np.errstate(divide="ignore", invalid="ignore"):
             conv = np.where(kF_Mpc != 0, np.asarray(entry["kF_kms"], dtype=float) / kF_Mpc, np.nan)
@@ -133,7 +155,10 @@ class IGM(object):
         fid_vals = {}
         # the filtering scale is a family of its own only when listed in igm_params (forest_mpg7a)
         self.sample_filtering = "kF_filt_kms" in pars_igm
-        for key in ["tau_eff", "gamma", "sigT_kms", "kF_kms"] + (["kF_filt_kms"] if self.sample_filtering else []):
+        # likewise the cumulative heating (forest_mpg7p_u0)
+        self.sample_heating = "u0_eV_per_mp" in pars_igm
+        for key in (["tau_eff", "gamma", "sigT_kms", "kF_kms"] + ["kF_filt_kms"] * self.sample_filtering
+                    + ["u0_eV_per_mp"] * self.sample_heating):
             if key in pars_igm:
                 fid_vals[key] = pars_igm[key]
             for key2 in ["otype", "ztype", "znodes"]:
@@ -173,6 +198,10 @@ class IGM(object):
             slope_factor=prior_options["prior_slope_factor"],
             tau_training_rescalings=prior_options["tau_training_rescalings"],
         )
+        if prior_options["prior_range"] == "training":
+            self.set_training_priors(fid_igm, prop_coeffs, prior_options["prior_margin"])
+        elif prior_options["prior_range"] != "deviation":
+            raise ValueError(f"prior_range must be 'deviation' or 'training', not {prior_options['prior_range']!r}")
 
         self.models = {
             "F_model": F_model,
@@ -228,6 +257,8 @@ class IGM(object):
                     self.fid_igm[key] = self.models[key].get_kF_kms(zs)
                 elif key2 == "kF_filt_kms":
                     self.fid_igm["kF_filt_kms"] = self.models[key].get_kF_kms(zs, name_par="kF_filt_kms")
+                elif key2 == "u0_eV_per_mp":
+                    self.fid_igm["u0_eV_per_mp"] = self.models[key].get_u0(zs)
 
     @property
     def igm_hist_mpg(self):
@@ -244,6 +275,8 @@ class IGM(object):
                 ) from error
             if getattr(self, "sample_filtering", False):
                 _add_filtering_histories(self._igm_hist_mpg)
+            if getattr(self, "sample_heating", False):
+                _add_heating_histories(self._igm_hist_mpg)
         return self._igm_hist_mpg
 
     @property
@@ -372,6 +405,11 @@ class IGM(object):
                         raise ValueError(f"no filtering-scale history for {sim_igm} (sampled kF_filt_kms)")
                     igms_return["kF_filt_kms_z"] = igm_return["z"]
                     igms_return["kF_filt_kms"] = igm_return["kF_filt_kms"]
+                if getattr(self, "sample_heating", False):
+                    if "u0_eV_per_mp" not in igm_return:
+                        raise ValueError(f"no heating history for {sim_igm} (sampled u0_eV_per_mp)")
+                    igms_return["u0_eV_per_mp_z"] = igm_return["z"]
+                    igms_return["u0_eV_per_mp"] = igm_return["u0_eV_per_mp"]
 
             # important for nyx simulations, not all have kF
             # if so, we assign the values for nyx_central
@@ -421,9 +459,9 @@ class IGM(object):
                 z = fid_igm["kF_kms_z"]
                 otype = prop_coeffs["kF_kms_otype"]
                 emu_suite = fid_igm["P_suite"]
-            elif par == "kF_filt_kms":
-                z = fid_igm["kF_filt_kms_z"]
-                otype = prop_coeffs["kF_filt_kms_otype"]
+            elif par in ("kF_filt_kms", "u0_eV_per_mp"):
+                z = fid_igm[par + "_z"]
+                otype = prop_coeffs[par + "_otype"]
                 emu_suite = fid_igm["P_suite"]
             elif par == "gamma":
                 z = fid_igm["gamma_z"]
@@ -511,6 +549,46 @@ class IGM(object):
                     [-y1 * slope_factor, y1 * slope_factor],
                     [y0_min * lower * (1 - fact), y0_max * upper * (1 + fact)],
                 ]
+
+    def set_training_priors(self, fid_igm, prop_coeffs, margin):
+        """Flat priors that allow the whole training range of each emulator input at every redshift.
+
+        The emulator does not know the redshift, so neither does the range: for each family it runs from the smallest
+        to the largest training value over all simulations and redshifts, widened by ``margin`` times its width on
+        each side (never narrower than the training hull with the same margin). The sampled coefficients are factors
+        of the fiducial history, so each node gets its own bounds, range / fiducial(z_node) (their logarithms for
+        ``otype: exp``); the physical range is the same at all of them. Correlations between inputs are left to the
+        training hull. The histories hold every mean-flux rescaling of the training set (``mpg_<i>_<j>``).
+        """
+        if not str(fid_igm["P_suite"]).startswith("mpg"):
+            raise ValueError("prior_range: training needs MPG fiducial histories")
+        for family, name in TRAINING_INPUT.items():
+            nodes = np.atleast_1d(np.asarray(prop_coeffs.get(family + "_znodes", []), dtype=float))
+            if family not in self.priors or len(nodes) == 0:  # not modelled, or not sampled
+                continue
+            if not str(prop_coeffs[family + "_ztype"]).startswith("interp"):
+                raise ValueError(f"prior_range: training needs redshift nodes, {family} is "
+                                 f"{prop_coeffs[family + '_ztype']!r}")
+            values = np.concatenate([np.asarray(entry[name], dtype=float) for sim, entry in self.igm_hist_mpg.items()
+                                     if sim[4:5].isdigit() and name in entry])
+            values = values[np.isfinite(values) & (values != 0)]
+            low, high = values.min(), values.max()
+            pad = margin * (high - low)
+            low, high = max(low - pad, 0.5 * low), high + pad
+            # the fiducial in the units of the training input, at the nodes
+            z = np.asarray(fid_igm[family + "_z"], dtype=float)
+            reference = np.asarray(fid_igm[name if name in fid_igm else family], dtype=float)
+            if family == "kF_filt_kms":  # km/s to Mpc with the conversion of the same history
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    reference = reference * np.asarray(fid_igm["kF_Mpc"]) / np.asarray(fid_igm["kF_kms"])
+            good = np.isfinite(reference) & (reference != 0)
+            order = np.argsort(z[good])
+            fiducial = np.interp(nodes, z[good][order], reference[good][order])
+            bounds = np.stack([low / fiducial, high / fiducial], axis=1)
+            otype = prop_coeffs[family + "_otype"]
+            if otype not in ("exp", "const"):
+                raise ValueError(f"otype of {family} must be 'exp' or 'const'")
+            self.priors[family] = {"nodes": (np.log(bounds) if otype == "exp" else bounds).tolist()}
 
     # def set_metric(self, emu_igm_params, tol_factor=95):
     #     # get all individual points separately

@@ -35,9 +35,9 @@ IGM_FAMILIES = (("F_model", "tau_eff"), ("T_model", "sigT_kms"),
 
 
 def igm_families(theory):
-    """IGM_FAMILIES plus the sampled filtering scale (forest_mpg7a) when the pressure model has it."""
-    extra = (("P_model", "kF_filt_kms"),) if "kF_filt_kms" in theory.model_igm.models["P_model"].list_coeffs else ()
-    return IGM_FAMILIES + extra
+    """IGM_FAMILIES plus the sampled filtering scale (forest_mpg7a) or heating (forest_mpg7p_u0) when the pressure model has it."""
+    sampled = theory.model_igm.models["P_model"].list_coeffs
+    return IGM_FAMILIES + tuple(("P_model", name) for name in ("kF_filt_kms", "u0_eV_per_mp") if name in sampled)
 
 
 def _frozen(values, backend):

@@ -8,7 +8,7 @@ from cup1d.postprocessing.posterior.stats import weighted_quantile
 # quantity -> key of the fiducial IGM nodes (args.fid_igm) that sets its nodes
 NODE_KEYS = {"mF": "tau_eff_znodes", "tau_eff": "tau_eff_znodes", "T0": "sigT_kms_znodes",
              "sigT_kms": "sigT_kms_znodes", "gamma": "gamma_znodes", "kF_kms": "kF_kms_znodes",
-             "kF_filt_kms": "kF_filt_kms_znodes"}
+             "kF_filt_kms": "kF_filt_kms_znodes", "u0_eV_per_mp": "u0_eV_per_mp_znodes"}
 
 
 def point_columns(point):

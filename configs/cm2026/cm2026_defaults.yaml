@@ -162,6 +162,12 @@ fid_igm:
   prior_percentile: 100.0
   # Fractional margin added to the amplitude bounds (1 +- margin).
   prior_margin: 0.05
+  # Range of the amplitude bounds. deviation: one range of the factor for
+  # every node, from the largest deviation of any simulation. training: the
+  # same range of the physical emulator input at every redshift, all the
+  # training values of all redshifts (the emulator does not know z); the
+  # training hull then holds the correlations.
+  prior_range: deviation
   # Slope bounds: +- this factor times the slope reaching the central
   # amplitude bound at the highest redshift.
   prior_slope_factor: 2.0
@@ -173,6 +179,7 @@ fid_igm:
     gamma: 1.0
     kF_kms: 1.0
     kF_filt_kms: 1.0
+    u0_eV_per_mp: 1.0
   # Value of a family that is not fitted (n_<family>: 0), for the whole
   # analysis; for amplitudes the smallest allowed (contribution switched off).
   fixed_values:
@@ -181,6 +188,7 @@ fid_igm:
     gamma: 1.0
     kF_kms: 1.0
     kF_filt_kms: 1.0
+    u0_eV_per_mp: 1.0
   # Simulation or observational reference for `mF`.
   label_mF: mpg_central
   # Simulation or observational reference for `T`.
@@ -231,6 +239,16 @@ fid_igm:
   kF_filt_kms_otype: const
   # Whether the filtering scale is fixed.
   kF_filt_kms_fixed: false
+  # Cumulative photoheating u0 (eV per proton mass) as a sampled history: used
+  # only when u0_eV_per_mp is listed in igm_params (emulator forest_mpg7p_u0).
+  # Number of free redshift nodes.
+  n_u0_eV_per_mp: 0
+  # Redshift interpolation scheme of the cumulative heating.
+  u0_eV_per_mp_ztype: interp_lin
+  # Coefficient parameterization (factor of the fiducial mpg_central history).
+  u0_eV_per_mp_otype: const
+  # Whether the cumulative heating is fixed.
+  u0_eV_per_mp_fixed: false
 
 ## Arinyo model (emulator_label: arinyo_direct)
 # The eight Arinyo coefficients fitted as redshift histories instead of the
@@ -695,6 +713,9 @@ emu_cov_type: full
 emu_cov_bin_average: false
 # Use the leave-one-out covariance of another emulator (label); null: the emulator's own.
 emu_cov_label: null
+# Terms added to build the emulator covariance: a list among emulator (leave-one-out), arinyo_scatter, arinyo_bias
+# and cosmic_variance (forestflow.emulator.error_terms). null: the leave-one-out covariance alone.
+emu_cov_terms: null
 # Numerical representation used for the likelihood covariance quadratic form.
 covariance_method: inverse
 # Extra covariance added to the data covariance (.npz with cov, data_labels,

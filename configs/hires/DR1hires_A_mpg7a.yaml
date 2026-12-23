@@ -28,6 +28,17 @@ fid_syst:
 analytic_marg: {R_coeff: 0.1}
 syst_data_labels: [DESIY1_QMLE3]
 emu_cov_bin_average: true
+# Emulator covariance = sum of these terms (2026-12-22, forestflow.emulator.error_terms)
+emu_cov_terms:
+  - emulator        # interpolation error of the GP (leave-one-out)
+  - arinyo_scatter  # misfit of the Arinyo form from box to box, smoothed
+  - arinyo_bias     # misfit of the Arinyo form common to all boxes: smooth size, coherent in z and k
+# No training hull (2026-12-22): flat priors only. As, ns: the box used with the extended hull, rounded outwards
+# (3.4 times the training ns range). IGM: fid_igm.priors; contaminants: fid_cont.flat_priors, both unchanged.
+use_hull: false
+cosmo_priors:
+  As: [0.95e-9, 3.6e-9]
+  ns: [0.84, 1.10]
 cov_factor_by_dataset:
   DESIY1_QMLE3: {val_stat: 1.05}
 out_folder: ./DR1hires_A_mpg7a

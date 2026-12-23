@@ -22,8 +22,10 @@ class Pressure(IGM_model):
         ``fid_vals`` (the family listed in ``igm_params``, forest_mpg7a) the
         filtering scale is a sampled history too (same units, fiducial from
         ``fid_igm["kF_filt_kms"]``) instead of the integral of the sigT history.
+        Likewise ``u0_eV_per_mp``, the cumulative photoheating (eV per proton
+        mass), the pressure input of forest_mpg7p_u0.
         """
-        list_coeffs = ["kF_kms"] + (["kF_filt_kms"] if "kF_filt_kms" in fid_vals else [])
+        list_coeffs = ["kF_kms"] + [name for name in ("kF_filt_kms", "u0_eV_per_mp") if name in fid_vals]
 
         if prop_coeffs is None:
             prop_coeffs = {}
@@ -81,3 +83,7 @@ class Pressure(IGM_model):
         kF_kms = self.get_value(name_par, z, like_params=like_params)
         kF_kms *= self.fid_interp[name_par](z)
         return kF_kms
+
+    def get_u0(self, z, like_params=None):
+        """Cumulative photoheating ``u0`` (eV per proton mass) at ``z``: the sampled factor times its fiducial."""
+        return self.get_value("u0_eV_per_mp", z, like_params=like_params) * self.fid_interp["u0_eV_per_mp"](z)

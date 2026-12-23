@@ -147,6 +147,24 @@ minimizers in `$SCRATCH/mocks_dr1cont_ictc`.
 - Production chain: the DR1+hires data chain of 2026-12-17 (job 63372982, chain_2, steps/tau 65, burn-in
   re-extracted at 1.5 tau of the kept chain) is converged; minimizer chi2 785.39.
 
+- **Hull and IGM priors: decided** (user, 2026-12-23; used first in the recovery test of the pressure emulators): 2D projections of
+  ALL the emulator inputs, Delta2_p and n_p included, the same at every redshift, 5% margin, no extension
+  (`use_hull: true, hull_extend: null`); IGM priors = the whole training range of each input at every redshift
+  (`fid_igm.prior_range: training`), because z is not an emulator input. DR1+hires is expected to press on this hull (only 6% of
+  the base3 posterior is inside): accepted for the selection of the emulator, to be revisited for the final analysis.
+- **Hull test** (user, 2026-12-22; after the new emulator): the same model with the 2D-projection hull and with the
+  full-dimensional hull (`Hull(multi_dim=True)`, needs a YAML option and its JAX version) against the baseline without hull.
+  Compare Delta2_star, n_star, widths. As a hard cut the full one would reject nearly all of today's posterior.
+- **Checks to repeat with the new emulator** (user, 2026-12-22):
+  1. n_p extrapolation: posterior against the same samples reweighted to the un-extended one, DR1 and
+     DR1+hires (forest_mpg7a: n_star moves by up to 1 sigma).
+  2. Fraction of the posterior below the training n_p range (forest_mpg7a DR1+hires: 84%).
+  3. kF_filt nodes against their lower prior edge (forest_mpg7a: 48% of kF_filt_1, z = 2.7, within 3% of it).
+  4. sigma(n_star) of the forecast against the data (forest_mpg7a: 1.5 times the data's).
+  5. Accuracy at the low n_p the data prefer: the emulator against a simulation there, if the new suite has one.
+- **Emulator covariance of the new emulator** (2026-12-22): write its `error_terms_<label>.npz` (ForestFlow
+  `scripts/training_emulators/error_terms.py <label>`) before any fit: the baseline needs it.
+
 ## Variations (roadmap step 4)
 
 - DR1 + hires ForestFlow variations written (35 files in
@@ -161,6 +179,20 @@ minimizers in `$SCRATCH/mocks_dr1cont_ictc`.
 
 Ideas kept on record, not planned: decide before moving one to the sections above.
 
+- **Systematic error from the external simulations** (user, 2026-12-22): the seven non-MPG base3 mocks are noiseless
+  and scatter by 1.3 sigma (rms) in Delta2_star and 0.8 sigma in n_star. Each simulation has its own problems, so
+  their scatter is not directly an error bar. Decide later whether, and how, to quote one.
+- **Systematic error from He II reionization timing** (user, 2026-12-23: as a term of the emulator covariance, not as an error on
+  Delta2_star and n_star; never both). Fixed covariance, coherent in z and k, with the shape of the mpg_reio emulator error of each
+  emulator. mpg_reio is realistic (T0 peak at z = 3.0, as Gaikwad+21 and Villasenor+22; all training boxes at 3.5). It is one
+  simulation: with the term, mpg_reio stops being an independent recovery test, so run the recovery without it first.
+- **Choice of the pressure emulator** (user, 2026-12-23): no recovery tests on other mocks. Use the emulator that does best on the five
+  mocks and whose DR1+hires fit tries to stay inside the priors and the hull. By that rule B (kF + u0) leads by a small margin
+  (`scripts/validation/pressure_recovery/README.md`); the user has not decided yet.
+- **Relabel the Nyx cosmologies** (n_s applied twice, problem 36) and find out whether cgan and ACCEL2 are affected: did their IC code read
+  a transfer function or an already tilted power spectrum? (n_s = 0.96 in both.)
+- **Hull in n_p for the final analysis:** with the 5% hull the DR1+hires error of n_star is close to that of the hull alone. Decide what to
+  quote, or whether boxes with a wider range of slopes are needed.
 - **How the model is evaluated in a P1D bin (DESI QMLE)** (2026-12-17, read in lyspeq commit c670d59,
   `$SCRATCH/external/lyspeq`): the estimator models the signal as S_fid + sum_b theta_b Q_b, with a smooth fiducial
   (PD13 fit or a table; on by default) and top-hat k bands by default (`KBinningMethod` 0; also linear and Hanning),

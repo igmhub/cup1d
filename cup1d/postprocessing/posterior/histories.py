@@ -12,7 +12,7 @@ from cup1d.postprocessing.style import styled
 # IGM history family -> sub-model of cup1d's IGM class
 _IGM_MODELS = {"tau_eff": "F_model", "sigT_kms": "T_model", "gamma": "T_model", "kF_kms": "P_model"}
 # sampled filtering scale (forest_mpg7a): a coefficient of the pressure model when present
-_FILTERING = ("kF_filt_kms", "P_model")
+_FILTERING = (("kF_filt_kms", "P_model"), ("u0_eV_per_mp", "P_model"))  # the latter: forest_mpg7p_u0
 
 def _family_history(igm, family, z, columns):
     """Physical history of one family for columnar parameter samples, shape (n, nz)."""
@@ -47,10 +47,10 @@ def igm_histories(igm, columns, z):
     z = np.atleast_1d(np.asarray(z, dtype=float))
     columns = {name: np.atleast_1d(np.asarray(value, dtype=float)) for name, value in columns.items()}
     out = {family: _family_history(igm, family, z, columns) for family in _IGM_MODELS}
-    family, name = _FILTERING
-    model = igm.models.get(name)
-    if model is not None and family in getattr(model, "list_coeffs", []):
-        out[family] = model.get_value(family, z, columns) * model.fid_interp[family](z)[None, :]
+    for family, name in _FILTERING:
+        model = igm.models.get(name)
+        if model is not None and family in getattr(model, "list_coeffs", []):
+            out[family] = model.get_value(family, z, columns) * model.fid_interp[family](z)[None, :]
     out["mF"] = np.exp(-out["tau_eff"])
     out["T0"] = thermal_broadening.T0_from_broadening_kms(out["sigT_kms"]) / 1e4
     return out
@@ -155,6 +155,9 @@ def mock_igm_truth(data):
             kfilt = _filtering_truth(snapshots[0].get("sim_label"), z)
             if kfilt is not None:
                 truth["kF_filt_kms"] = kfilt / M
+        u0 = _heating_truth(snapshots[0].get("sim_label"), z)
+        if u0 is not None:
+            truth["u0_eV_per_mp"] = u0
         source = "simulation snapshots"
     else:
         igm = (getattr(data, "truth", None) or {}).get("igm")
@@ -163,7 +166,7 @@ def mock_igm_truth(data):
         truth = {"z": np.asarray(igm["z"], dtype=float)}
         if "tau_eff" in igm:
             truth["mF"] = np.exp(-np.asarray(igm["tau_eff"], dtype=float))
-        for key in ("gamma", "sigT_kms", "kF_kms", "kF_filt_kms"):
+        for key in ("gamma", "sigT_kms", "kF_kms", "kF_filt_kms", "u0_eV_per_mp"):
             if key in igm:
                 truth[key] = np.asarray(igm[key], dtype=float)
         source = "true IGM histories"
@@ -181,6 +184,16 @@ def mock_igm_truth(data):
             notes.append(f"IGM truth ({source}): {key} missing at z = "
                          + ", ".join(f"{zz:g}" for zz in truth["z"][bad]))
     return truth, notes
+
+
+def _heating_truth(sim_label, z):
+    """Cumulative photoheating u0 (eV per proton mass) of an MPG simulation at redshifts ``z``, or None."""
+    from cup1d.models.igm.model_igm import _thermal_table_histories
+
+    history = {str(sim_label): {"z": np.asarray(z, dtype=float), "kF_Mpc": None}}
+    for _, values in _thermal_table_histories(history, "u0_eV_per_mp"):
+        return values
+    return None
 
 
 def _filtering_truth(sim_label, z):

@@ -39,6 +39,7 @@ cup1d performs cosmological inference from Lyman-alpha P1D. LaCE owns cosmology,
 - Rebinning factor one must be identity. For larger factors, respect the measurement bin edges and estimator weights; verify convergence rather than only scalar/batch agreement.
 - Selecting redshifts must select the corresponding full covariance submatrix when cross-redshift covariance exists. Per-redshift diagnostics need not sum to the full correlated chi-squared.
 - Verify identical finite posteriors between scalar/list and columnar batch paths, for inverse and Cholesky methods, with/without log determinants, invalid inputs, multiple data groups, and ragged grids.
+- Unblind only with `like.blind.unblind(...)` or `Fitter.best_fit_star(blinded=False)`, never by subtracting offsets by hand: `mle_cosmo` and `derived.npz` are blinded, `theory.get_star_params*` and the compiled likelihood return TRUE values (subtracting there unblinds twice).
 - Preserve blinding in analysis products and plots. Do not expose unblinded values or change seeds/default blinding as an incidental refactor.
 - Distinguish frozen data-scaled emulator covariance from parameter-dependent covariance. Dropping its log determinant is harmless for inference only when the covariance is fixed.
 

@@ -107,8 +107,11 @@ def validate_jax_baseline(args) -> None:
         # no training hull: its options do not matter
         for name in ("use_hull", "hull_reject", "hull_margin", "hull_extend"):
             expected.pop(name)
-        allowed["use_hull"] = (False,)
         expected["use_hull"] = False
+    elif getattr(args, "use_hull", True) is False:
+        # an emulator without its training hull (priors only): the hull options do not matter
+        for name in ("use_hull", "hull_reject", "hull_margin", "hull_extend"):
+            expected.pop(name)
     if str(getattr(args, "emulator_label", "")).startswith("forest_mpg7"):
         # trial variants of the seven-input GP (e.g. forest_mpg7_opt) share forest_mpg7's numerics
         allowed["emulator_label"] = allowed["emulator_label"] + (args.emulator_label,)

@@ -36,3 +36,8 @@ The Arinyo discrepancy was measured after the P1D projection and belongs at
 that level. A covariance in the fitted coefficients would require a
 calibrated coefficient residual distribution and would only span
 coefficient-induced P1D shapes. No mean shift is applied.
+
+Since 2026-12-22 the reference has no training hull (flat priors only) and its
+emulator covariance is emulator + arinyo_scatter + arinyo_bias (emu_cov_terms). The arinyo_cov
+files hold the same misfit, so those two configurations set
+emu_cov_terms: [emulator].
