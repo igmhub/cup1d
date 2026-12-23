@@ -1,0 +1,8 @@
+# The 2026-12-20 baseline (hires_forestmpg7a_igm4_metals1_rmarg.yaml) on DESI DR1 alone: what the high-resolution
+# data add.
+base_config: /global/cfs/cdirs/desicollab/users/jjchaves/packages/cup1d/configs/hires/hires_forestmpg7a_igm4_metals1_rmarg.yaml
+data_label:
+  - DESIY1_QMLE3
+syst_data_labels:
+  - DESIY1_QMLE3
+out_folder: ./DESIY1_QMLE3/DESI_only/forest_mpg7a_base3

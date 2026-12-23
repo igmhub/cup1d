@@ -1,0 +1,11 @@
+# Variation of hires_forestmpg7a_base2_metals1.yaml (2026-12-20): IGM with 4 nodes in every family (tau_eff 5 -> 4;
+# the 5th node opens an n_star tail in the chains), every metal family with one node, and R_coeff (one per redshift)
+# marginalized analytically (linear resolution form, Gaussian prior sigma 0.1; JAX only).
+base_config: /global/cfs/cdirs/desicollab/users/jjchaves/packages/cup1d/configs/hires/hires_forestmpg7a_base2_metals1.yaml
+out_folder: ./DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg7a_igm4_metals1_rmarg
+fid_igm:
+  n_tau_eff: 4
+fid_syst:
+  R_form: linear
+analytic_marg:
+  R_coeff: 0.1

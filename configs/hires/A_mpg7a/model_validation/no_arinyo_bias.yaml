@@ -1,0 +1,3 @@
+base_config: ../../DR1hires_A_mpg7a.yaml
+emu_cov_terms: [emulator, arinyo_scatter]
+out_folder: ./DR1hires_A_mpg7a/model_validation/no_arinyo_bias

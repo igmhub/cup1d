@@ -25,3 +25,8 @@ docs/generated/
 
 # Planck linear-power chains (~66 MB): kept on disk, not tracked.
 /data/planck_linP_chains/COM_CosmoParams_fullGrid_*/
+
+# Job and run logs (Slurm output, minimizers, validation scripts): kept on disk, not tracked.
+logs/
+*.log
+slurm-*.out

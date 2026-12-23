@@ -1,0 +1,23 @@
+# DR1+hires with forest_mpg7a and the IGM/metal model chosen on 2026-12-20 (CMA-ES fits, docs/lessons_learned.md
+# "IGM node placement and the stepwise node test"): IGM 5 tau_eff, 4 sigT, 4 gamma, 4 kF, 4 kF_filt (geometric nodes);
+# metals as cm2026_defaults but f_SiIIa_SiIIb and s_Lya_SiIII with one node (f_Lya_SiIII, s_SiIIa_SiIIb and
+# f_SiIIb_SiIII keep two). Resolution unchanged (11 R_coeff nodes). forest_mpg7a's own emulator covariance, as the
+# previous chain (forest_mpg7a/chain_2) for a like-for-like comparison.
+base_config: /global/cfs/cdirs/desicollab/users/jjchaves/packages/cup1d/configs/hires/hires_forestflow.yaml
+emulator_label: forest_mpg7a
+out_folder: ./DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg7a_base2
+igm_params:
+- tau_eff
+- sigT_kms
+- gamma
+- kF_kms
+- kF_filt_kms
+fid_igm:
+  n_tau_eff: 5
+  n_sigT_kms: 4
+  n_gamma: 4
+  n_kF_kms: 4
+  n_kF_filt_kms: 4
+fid_cont:
+  n_f_SiIIa_SiIIb: 1
+  n_s_Lya_SiIII: 1

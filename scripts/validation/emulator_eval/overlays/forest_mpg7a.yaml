@@ -1,0 +1,10 @@
+# forest_mpg7a (idea A2): the filtering scale is sampled, 4 redshift nodes like kF (factor of the mpg_central
+# history with its own z_rei = 10.25); the training hull includes kF_filt_Mpc.
+igm_params:
+- tau_eff
+- sigT_kms
+- gamma
+- kF_kms
+- kF_filt_kms
+fid_igm:
+  n_kF_filt_kms: 4

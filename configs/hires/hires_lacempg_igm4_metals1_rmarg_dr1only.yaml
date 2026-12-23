@@ -1,0 +1,12 @@
+# The 2026-12-20 baseline on DESI DR1 alone (hires_forestmpg7a_igm4_metals1_rmarg_dr1only.yaml) with the emulator of
+# the DR1 paper, lace_mpg, instead of forest_mpg7a: everything else the same (IGM 4 nodes per family, all metals one
+# node, 4 HCD amplitudes, R_coeff marginalized), except kF_filt_kms, which lace_mpg does not take. lace_mpg's own
+# emulator covariance.
+base_config: /global/cfs/cdirs/desicollab/users/jjchaves/packages/cup1d/configs/hires/hires_forestmpg7a_igm4_metals1_rmarg_dr1only.yaml
+emulator_label: lace_mpg
+igm_params:
+  - tau_eff
+  - sigT_kms
+  - gamma
+  - kF_kms
+out_folder: ./DESIY1_QMLE3/DESI_only/lace_mpg_base3

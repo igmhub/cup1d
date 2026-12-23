@@ -1,0 +1,6 @@
+# mpg_reio DR1-contaminant mock on DESI DR1 + Karacayli 2022, as
+# DESIY1_QMLE3__Karacayli2022_forest_mpg_gp_dr1cont.yaml but fitted with forest_mpg7
+# (ForestFlow GP with seven inputs: + the filtering scale from the sigT history).
+base_config: DESIY1_QMLE3__Karacayli2022_forest_mpg_gp_dr1cont.yaml
+emulator_label: forest_mpg7
+out_folder: ./mock_mpg_reio_dr1cont/DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg7

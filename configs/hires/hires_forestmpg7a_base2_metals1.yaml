@@ -1,0 +1,14 @@
+# Variation of hires_forestmpg7a_base2.yaml (2026-12-20): every metal family with one redshift node (f_Lya_SiIII,
+# s_SiIIa_SiIIb and f_SiIIb_SiIII drop their second node; 46 free parameters). CMA-ES (common covariance):
+# chi2 802.76 vs 788.60 for the baseline, +14.2 for 3 parameters (docs/lessons_learned.md).
+base_config: /global/cfs/cdirs/desicollab/users/jjchaves/packages/cup1d/configs/hires/hires_forestmpg7a_base2.yaml
+out_folder: ./DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg7a_base2_metals1
+fid_cont:
+  n_f_Lya_SiIII: 1
+  n_s_Lya_SiIII: 1
+  n_f_Lya_SiII: 1
+  n_s_Lya_SiII: 1
+  n_f_SiIIa_SiIIb: 1
+  n_s_SiIIa_SiIIb: 1
+  n_f_SiIIa_SiIII: 1
+  n_f_SiIIb_SiIII: 1

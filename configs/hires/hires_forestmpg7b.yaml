@@ -1,0 +1,6 @@
+# DR1 + hires with forest_mpg7b (forest_mpg7 inputs; linear mean + residual GP blended out beyond the training
+# rows). Same data and model as hires_forestflow.yaml; only the emulator changes. Minimizers only (no production
+# chains with forest_mpg7b, user decision 2026-12-19).
+base_config: hires_forestflow.yaml
+emulator_label: forest_mpg7b
+out_folder: ./DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg7b

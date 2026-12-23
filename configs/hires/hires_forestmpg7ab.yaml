@@ -1,0 +1,14 @@
+# DR1 + hires with forest_mpg7ab (ideas A2+B): ForestFlow GP (linear mean + residual GP, nugget >= 1e-5) with the filtering scale as a 7th input, trained with each
+# simulation's own z_rei, and the filtering scale sampled (kF_filt_kms, 4 redshift nodes: a factor of the
+# mpg_central history); the training hull includes kF_filt_Mpc. Otherwise as hires_forestflow.yaml.
+base_config: hires_forestflow.yaml
+emulator_label: forest_mpg7ab
+out_folder: ./DESIY1_QMLE3__Karacayli2022/global_opt/forest_mpg7ab
+igm_params:
+  - tau_eff
+  - sigT_kms
+  - gamma
+  - kF_kms
+  - kF_filt_kms
+fid_igm:
+  n_kF_filt_kms: 4
